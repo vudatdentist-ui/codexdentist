@@ -72,8 +72,13 @@ def prepare(directory, base_image, hostname):
     image=json.loads(run(['docker','image','inspect',base_image]))[0]
     if image['Config'].get('Labels',{}).get('org.opencontainers.image.revision')!=revision:
         raise ValueError('Base image identity differs')
+    dependencies=json.loads((source/'package.json').read_text(encoding='utf-8'))['dependencies']
+    nodemailer_version=dependencies.get('nodemailer')
+    if not isinstance(nodemailer_version,str) or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',nodemailer_version):
+        raise ValueError('Exact Nodemailer version required in the reviewed source')
     run(['docker','run','--rm','--network','none','--read-only','--cap-drop','ALL','--entrypoint','node',base_image,'-e',
-        'if(require("nodemailer/package.json").version!=="10.4.0")process.exitCode=1;require("node:sqlite")'])
+        'if(require("nodemailer/package.json").version!==process.argv[1])process.exitCode=1;require("node:sqlite")',
+        nodemailer_version])
     if directory.exists():
         raise ValueError('Existing owned mail installation must be verified/upgraded, never replaced by prepare')
     directory.mkdir(mode=0o700)
