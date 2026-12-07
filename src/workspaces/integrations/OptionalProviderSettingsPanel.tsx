@@ -75,8 +75,12 @@ export function OptionalProviderSettingsPanel({ provider }: { provider: Optional
       </select></label>
     <fieldset className={styles.credentials} disabled={disabled}><legend>{vi ? "Thông tin kết nối" : "Connection details"}</legend>
       <p className={styles.description}>{vi ? "Thông tin được mã hóa và không hiển thị lại. Lưu thông tin chưa đồng nghĩa với kết nối đã hoạt động." : "Details are encrypted and never read back. Saving does not mean the service is operational."}</p>
-      <div className={styles.fields}>{workspace?.definition.fields.map(field => <label key={field.key} className={styles.field} htmlFor={`${id}-${field.key}`}>{field.label}
-        {field.options ? <select id={`${id}-${field.key}`} aria-label={field.label} value={fields[field.key] ?? field.defaultValue ?? ""}
+      <div className={styles.fields}>{workspace?.definition.fields.filter(field => !scope || !["socialClinicId", "messengerInboxId", "websiteInboxId"].includes(field.key)).map(field => <label key={field.key} className={styles.field} htmlFor={`${id}-${field.key}`}>{field.label}
+        {field.key === "socialClinicId" ? <select id={`${id}-${field.key}`} value={fields[field.key] ?? ""}
+          onChange={event => setFields(current => ({ ...current, [field.key]: event.target.value }))}>
+          <option value="">{vi ? "Chưa dùng hộp thư đa kênh" : "Social inbox disabled"}</option>
+          {workspace.clinics.map(clinic => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
+        </select> : field.options ? <select id={`${id}-${field.key}`} aria-label={field.label} value={fields[field.key] ?? field.defaultValue ?? ""}
           onChange={event => setFields(current => ({ ...current, [field.key]: event.target.value }))}>
           {field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
           : <input id={`${id}-${field.key}`} type={field.secret ? "password" : "text"} value={fields[field.key] ?? field.defaultValue ?? ""} autoComplete="off" spellCheck={false}

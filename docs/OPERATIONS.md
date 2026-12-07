@@ -1073,6 +1073,23 @@ Use the private gateway URL for Chatwoot API calls and the separate approved
 `publicBaseUrl` for staff browser links; service credentials never need to traverse
 the public edge proxy. Both configured origins must be operator-approved.
 
+To enable the CRM inbox on Chatwoot Community, create Facebook Messenger and
+Website inboxes under the same owned Chatwoot account. Grant the Codexdentist
+service agent access to those inboxes, keep the existing API inbox for patient
+links, and install the Website inbox's generated widget on the clinic's public
+website. For Messenger, configure the owned Meta app through Chatwoot and verify
+its Page permissions and incoming webhook. The worker needs HTTPS egress to the
+Meta API for replies. Use a synthetic Page/tester and a synthetic website
+conversation before enabling clinical staff access.
+In Codexdentist Settings → Integrations → Chatwoot, select the organization
+scope, the clinic responsible for these conversations, and either or both
+channel inbox IDs. Keep the original API inbox ID. Verify the account or rotate
+the current service credentials from Settings if patient links already exist.
+Both social inboxes belong to the selected clinic. Clinic overrides keep their
+existing isolation and prevent use of this organization-wide social inbox for
+that clinic. Clear the social inbox IDs while retaining the responsible clinic
+to turn off the CRM inbox while keeping existing patient links.
+
 Production release `87f06bd` has all four organization-owned connections enabled
 for `phuongthao`. Core joins `codexdentist-optional_gateway`; private origins and
 `OPTIONAL_OHIF_BASE_URL` are approved explicitly. The latest optional snapshot

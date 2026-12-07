@@ -233,6 +233,12 @@ Rules:
 - **Orthanc + OHIF**: optional DICOM/PACS + viewer sidecar; Codexdentist stores authorized study references and metadata, not DICOM blobs in PostgreSQL.
 - **Notification provider/Novu**: optional implementation behind a Codexdentist notification abstraction.
 - **Chatwoot**: optional conversation system; Codexdentist remains Patient/CRM source of truth.
+  The CRM can expose an explicitly configured Messenger inbox and website chat
+  inbox to owners and front desk staff of one designated clinic per organization.
+  Conversation and message reads are bound to the verified account and inbox.
+  Replies reserve a unique operation and audit the actor without storing message
+  bodies in the audit. Booking retains the native scheduling conflict and clinic
+  checks; staff explicitly select or create the patient in Codexdentist.
 - **FHIR/Medplum**: optional interoperability adapter; FHIR is an external representation, not the internal domain model.
 
 Large sidecars must be opt-in deployment profiles, not mandatory dependencies for a small self-host clinic.

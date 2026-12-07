@@ -7,6 +7,7 @@ const { Client } = require('pg');
 const { PrismaClient } = require('@prisma/client');
 const { PrismaPg } = require('@prisma/adapter-pg');
 const { chromium } = require('playwright');
+const { startSocialChatwoot, checkSocialInbox } = require('./chatwoot-social-browser-fixture.cjs');
 const source = process.env.DATABASE_URL && new URL(process.env.DATABASE_URL);
 assert.ok(process.env.NODE_ENV === 'test' && source && ['127.0.0.1','localhost','[::1]'].includes(source.hostname) &&
   ![...source.searchParams.keys()].some(key => /^(host|hostaddr|database|dbname|port|service|connectionstring)$/i.test(key)), 'Explicit loopback test administrator required');
@@ -19,7 +20,7 @@ if (live) {
 }
 fs.mkdirSync(output, { recursive: true });
 const admin = new Client({ connectionString: source.toString() });
-let created = false, prisma, app, browser, log, page;
+let created = false, prisma, app, browser, log, page, socialProvider;
 const ownedStudies = [];
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
@@ -39,11 +40,12 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const invoice = await prisma.invoice.create({ data: { organizationId: org.id, clinicId: clinic.id, patientId: patient.id,
       invoiceNo: 'QA-OFFLINE-001', amount: 150000, paidAmount: 0, dueDate: new Date(), items: { create: { organizationId: org.id,
         clinicId: clinic.id, patientId: patient.id, description: 'Synthetic acceptance', quantity: 1, unitPrice: 150000, amount: 150000 } } } });
+    if (!live) socialProvider = await startSocialChatwoot();
     log = fs.openSync(output + '/app.log', 'w');
     app = spawn(process.execPath, ['node_modules/next/dist/bin/next','dev','--webpack','-H','127.0.0.1','-p','3002'], {
       env: { ...process.env, NODE_ENV: 'development', DATABASE_URL: target.toString(), APP_BASE_URL: base, SESSION_COOKIE_SECURE: 'false',
         PATIENT_FILE_STORAGE_DRIVER: 'local', AUTH_SECRET: 'synthetic-app-qa-secret-at-least-32-characters',
-        OPTIONAL_PROVIDER_ALLOWED_ORIGINS: live ? [...['orthanc','chatwoot','medplum','novu'].map(key => live[key].baseUrl),live.chatwoot.publicBaseUrl,'http://127.0.0.1:24805'].filter(Boolean).join(',') : '',
+        OPTIONAL_PROVIDER_ALLOWED_ORIGINS: live ? [...['orthanc','chatwoot','medplum','novu'].map(key => live[key].baseUrl),live.chatwoot.publicBaseUrl,'http://127.0.0.1:24805'].filter(Boolean).join(',') : socialProvider.origin,
         OPTIONAL_OHIF_BASE_URL: live ? 'http://127.0.0.1:24805/imaging/ohif' : '' },
       stdio: ['ignore', log, log], windowsHide: true });
     let ready = false;
@@ -113,7 +115,8 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
         const workspace = await (await page.request.get('/api/integrations/optional-providers/'+provider)).json();
         for (const field of workspace.definition.fields) {
           const element = panel.getByLabel(field.label,{ exact:true });
-          if (field.options) await element.selectOption(live[provider][field.key]);
+          if (field.key === 'socialClinicId') await element.selectOption('');
+          else if (field.options) await element.selectOption(live[provider][field.key]);
           else await element.fill(live[provider][field.key] ?? field.defaultValue ?? '');
         }
         await panel.getByRole('button',{name:'Lưu kết nối',exact:true}).click();
@@ -194,6 +197,9 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
       await viewer.close();
       console.log('PASS actual app provider verification, Novu worker confirmation, patient Chatwoot/Medplum/Novu and private OHIF pixels');
     }
+    if (socialProvider) await checkSocialInbox({
+      page, browser, loginForBrowserAudit, clinic, org, password, passwordHash, prisma, provider: socialProvider, base, output,
+    });
     assert.deepEqual(errors, []);
     console.log('PASS full Next + disposable PostgreSQL: provider settings, encrypted bank account, local QR dialog, unchanged ledger, disabled patient services, CSRF/login, 1440/390/320');
   } catch (error) {
@@ -204,6 +210,7 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
     throw error;
   } finally {
     await browser?.close();
+    await socialProvider?.close();
     if (app && app.exitCode === null) { app.kill(); await new Promise(resolve => app.once('exit', resolve)); }
     if (log !== undefined) fs.closeSync(log);
     await prisma?.$disconnect();

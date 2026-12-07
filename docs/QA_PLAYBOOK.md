@@ -3,6 +3,13 @@
 Last updated: 2026-11-20
 Status: ACTIVE
 
+The Chatwoot social inbox acceptance in `npm run browser:optional` uses a
+loopback Chatwoot API fixture with the full Next.js app and a disposable
+PostgreSQL database. It exercises staff sign-in, Messenger and website inbox
+verification, text replies and a booking through the native scheduling command.
+Inspect the CRM and booking at mobile and desktop widths. On real activation,
+verify inbound and outbound traffic with owned synthetic accounts on each channel.
+
 Nightly CI keeps the same dependency audit thresholds as release CI. Its audit
 reads current advisory data, so a previously green commit can fail after a new
 advisory is published. The Effect override addresses GHSA-7589-6fvf-x4pw through

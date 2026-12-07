@@ -7,6 +7,44 @@ const { fixture } = require('./chatwoot-test-fixture.cjs');
 
 function count(f, endpoint) { return f.provider.calls.filter(call => call.method === 'POST' && call.path.endsWith(endpoint)).length; }
 
+test('social inboxes validate channel types, scope every row, and omit private message content', async () => {
+  const calls = [];
+  const channels = { 3: 'Channel::FacebookPage', 4: 'Channel::WebWidget' };
+  const conversation = { account_id: 1, id: 30, inbox_id: 3, can_reply: true,
+    meta: { channel: channels[3], sender: { name: 'Visitor', email: 'omitted@example.test' } } };
+  const publicMessage = { id: 1, inbox_id: 3, conversation_id: 30, message_type: 0, private: false, content: 'Hello' };
+  const f = fixture({
+    secrets: { socialClinicId: 'clinic', messengerInboxId: '3', websiteInboxId: '4' },
+    optionalProviderFetch: async (url, init) => {
+      const parsed = new URL(url);
+      const path = parsed.pathname.replace('/api/v1/accounts/1', '');
+      calls.push({ path, query: parsed.searchParams, method: init.method });
+      if (!path) return Response.json({ id: 1 });
+      if (path === '/inboxes/2') return Response.json({ id: 2, channel_type: 'Channel::Api', greeting_enabled: false });
+      if (path.startsWith('/inboxes/')) {
+        const id = Number(path.split('/').at(-1));
+        return Response.json({ id, channel_type: channels[id] });
+      }
+      if (path === '/conversations') return Response.json({ data: { payload: [conversation] } });
+      if (path === '/conversations/30') return Response.json(conversation);
+      if (init.method === 'GET') return Response.json({ payload: [publicMessage, { ...publicMessage, id: 2, private: true, content: 'Private note' }] });
+      const body = JSON.parse(init.body);
+      return Response.json({ ...publicMessage, id: 3, message_type: 1, content: body.content, echo_id: body.echo_id });
+    },
+  });
+  await f.adapter.verifyChatwootConnection(f.secrets);
+  await assert.rejects(f.adapter.verifyChatwootConnection({ ...f.secrets, messengerInboxId: '4', websiteInboxId: '3' }), /chatwoot-inbox-unsafe/);
+  const list = await f.adapter.listSocialConversations(f.secrets, 'messenger', 2);
+  assert.equal(calls.at(-1).query.get('inbox_id'), '3');
+  assert.equal(calls.at(-1).query.get('page'), '2');
+  assert.equal(list.conversations[0].name, 'Visitor');
+  assert.doesNotMatch(JSON.stringify(list), /omitted@example.test/);
+  await assert.rejects(f.adapter.getSocialConversation(f.secrets, 'website', '30'), /chatwoot-conversation-mismatch/);
+  const history = await f.adapter.listSocialMessages(f.secrets, 'messenger', '30');
+  assert.deepEqual(history.messages.map(row => row.content), ['Hello']);
+  assert.equal((await f.adapter.sendSocialMessage(f.secrets, 'messenger', '30', 'Reply', 'op')).content, 'Reply');
+});
+
 test('verifies actual account identity and a safe API inbox, rejecting unsafe settings/provider identity', async () => {
   const f = fixture(); assert.equal((await f.adapter.verifyChatwootConnection(f.secrets)).identity, 'https://chatwoot.example.test/accounts/1');
   f.provider.wrongAccount = true; await assert.rejects(f.adapter.verifyChatwootConnection(f.secrets), /chatwoot-account-mismatch/);
