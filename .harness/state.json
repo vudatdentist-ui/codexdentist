@@ -1,0 +1,89 @@
+{
+  "version": 5,
+  "repository": "vudatdentist-ui/codexdentist",
+  "baseline_sha": "94a2e2b4bec66c0e5d8260e1d4f992d8c1745d17",
+  "reviewed_at": "2026-12-07",
+  "selected_task": null,
+  "next_action": "Reconcile #117/#119 and later exact-main CI, current production SHA and accepted maintenance scope.",
+  "blockers": [
+    "Current release, restore and runtime acceptance were not independently verified."
+  ],
+  "tasks": [
+    {
+      "id": "CXD-H01",
+      "goal": "Reconcile release and regression baseline",
+      "status": "PROPOSED",
+      "scope": [
+        "docs/",
+        "scripts/"
+      ],
+      "checks": [
+        "encoding",
+        "typecheck",
+        "architecture",
+        "security",
+        "runtime"
+      ],
+      "acceptance": [
+        "Current accepted release and gaps reconciled against canonical context and exact-SHA evidence."
+      ],
+      "depends_on": [],
+      "approval": null,
+      "evidence": [],
+      "blockers": []
+    },
+    {
+      "id": "CXD-H02",
+      "goal": "Continue accepted bounded modularization",
+      "status": "PROPOSED",
+      "scope": [
+        "src/",
+        "scripts/",
+        "docs/"
+      ],
+      "checks": [
+        "encoding",
+        "typecheck",
+        "architecture",
+        "security",
+        "build",
+        "runtime"
+      ],
+      "acceptance": [
+        "Preserve domain rules, tenant isolation and real user workflow; no unapproved rewrite."
+      ],
+      "depends_on": [
+        "CXD-H01"
+      ],
+      "approval": null,
+      "evidence": [],
+      "blockers": []
+    }
+  ],
+  "crypto_inventory": [
+    {
+      "boundary": "Browser/CDN/origin TLS",
+      "status": "UNKNOWN",
+      "algorithm": null,
+      "evidence": []
+    },
+    {
+      "boundary": "Clinical files and encrypted backups",
+      "status": "UNKNOWN",
+      "algorithm": null,
+      "evidence": []
+    },
+    {
+      "boundary": "Session and provider credentials",
+      "status": "UNKNOWN",
+      "algorithm": null,
+      "evidence": []
+    },
+    {
+      "boundary": "Release signing and dependency inventory",
+      "status": "UNKNOWN",
+      "algorithm": null,
+      "evidence": []
+    }
+  ]
+}
