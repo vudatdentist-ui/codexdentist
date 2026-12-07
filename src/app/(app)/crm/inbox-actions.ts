@@ -55,7 +55,11 @@ export async function createSocialAppointmentPatientAction(channel: SocialChanne
 
 export async function bookSocialAppointmentAction(channel: SocialChannel, conversationId: string, fields: FormData) {
   return run(async session => {
-    const appointment = await bookSocialAppointment(session, channel, conversationId, fields);
+    const field = (key: string) => { const value = fields.get(key); return typeof value === "string" ? value.trim() : ""; };
+    const appointment = await bookSocialAppointment(session, channel, conversationId, {
+      patientId: field("patientId"), providerId: field("providerId"), reason: field("reason"),
+      date: field("date"), time: field("time"), duration: Number(field("duration")),
+    });
     revalidatePath("/schedule");
     return appointment;
   });

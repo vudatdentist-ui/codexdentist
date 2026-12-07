@@ -3,15 +3,11 @@
 import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { CalendarPlus, Inbox, RefreshCw, Send, X } from "lucide-react";
 import { OperationalDialog } from "@/components/ui/WorkspaceControls";
-import {
-  bookSocialAppointmentAction, createSocialAppointmentPatientAction, findSocialAppointmentPatientsAction,
-  getSocialAppointmentOptionsAction, getSocialConversationsAction, getSocialInboxAction,
-  getSocialThreadAction, sendSocialReplyAction,
-} from "@/app/(app)/crm/inbox-actions";
-import type { SocialChannel, SocialConversation, SocialInboxScope, SocialMessage } from "@/features/integrations/chatwoot-inbox";
+import type { SocialChannel, SocialConversation, SocialInboxActions, SocialInboxScope, SocialMessage } from "@/features/integrations/chatwoot-inbox";
 import styles from "./SocialInbox.module.css";
 
 type Labels = (vi: string, en: string) => string;
+type WithActions = { actions: SocialInboxActions };
 const channelName = (channel: SocialChannel) => channel === "messenger" ? "Messenger" : "Chat website";
 
 function messageFor(code: string, t: Labels) {
@@ -24,7 +20,7 @@ function messageFor(code: string, t: Labels) {
   }
 }
 
-export function SocialInbox({ language }: { language: "vi" | "en" }) {
+export function SocialInbox({ language, actions }: { language: "vi" | "en" } & WithActions) {
   const [scope, setScope] = useState<SocialInboxScope | null>(null);
   const [opened, setOpened] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -32,24 +28,24 @@ export function SocialInbox({ language }: { language: "vi" | "en" }) {
 
   useEffect(() => {
     let ignore = false;
-    getSocialInboxAction().then(result => {
+    actions.getSocialInboxAction().then(result => {
       if (ignore) return;
       if (result.ok) setScope(result.data);
       else setUnavailable(true);
     }).catch(() => { if (!ignore) setUnavailable(true); });
     return () => { ignore = true; };
-  }, []);
+  }, [actions]);
 
   if (!scope) return unavailable ? <p role="status">{t("Chưa tải được hộp thư.", "Could not load the inbox.")}</p> : null;
   return <section className={styles.section}>
     <button type="button" className="secondary-button" onClick={() => setOpened(value => !value)} aria-expanded={opened}>
       <Inbox size={16} aria-hidden /> {t("Hộp thư khách hàng", "Customer inbox")}
     </button>
-    {opened && <InboxContent scope={scope} t={t} />}
+    {opened && <InboxContent scope={scope} t={t} actions={actions} />}
   </section>;
 }
 
-function InboxContent({ scope, t }: { scope: SocialInboxScope; t: Labels }) {
+function InboxContent({ scope, t, actions }: { scope: SocialInboxScope; t: Labels } & WithActions) {
   const [channel, setChannel] = useState(scope.channels[0]);
   const [selected, select] = useState<SocialConversation | null>(null);
   return <div className={styles.panel}>
@@ -65,16 +61,16 @@ function InboxContent({ scope, t }: { scope: SocialInboxScope; t: Labels }) {
       </label>
     </header>
     <div className={styles.inbox}>
-      <ConversationList key={channel} channel={channel} selected={selected?.id} select={select} t={t} />
-      {selected ? <Thread key={`${channel}/${selected.id}`} channel={channel} initial={selected} t={t} />
+      <ConversationList key={channel} channel={channel} selected={selected?.id} select={select} t={t} actions={actions} />
+      {selected ? <Thread key={`${channel}/${selected.id}`} channel={channel} initial={selected} t={t} actions={actions} />
         : <p>{t("Chọn một hội thoại để xem tin nhắn.", "Select a conversation to read its messages.")}</p>}
     </div>
   </div>;
 }
 
-function ConversationList({ channel, selected, select, t }: {
+function ConversationList({ channel, selected, select, t, actions }: {
   channel: SocialChannel; selected?: string; select: (row: SocialConversation) => void; t: Labels;
-}) {
+} & WithActions) {
   const [rows, setRows] = useState<SocialConversation[]>([]);
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
@@ -83,7 +79,7 @@ function ConversationList({ channel, selected, select, t }: {
   const [error, setError] = useState(false);
   useEffect(() => {
     let ignore = false;
-    getSocialConversationsAction(channel, page).then(result => {
+    actions.getSocialConversationsAction(channel, page).then(result => {
       if (ignore) return;
       setError(!result.ok);
       if (result.ok) {
@@ -92,7 +88,7 @@ function ConversationList({ channel, selected, select, t }: {
       }
     }).catch(() => { if (!ignore) setError(true); }).finally(() => { if (!ignore) setLoading(false); });
     return () => { ignore = true; };
-  }, [channel, page, refresh]);
+  }, [actions, channel, page, refresh]);
   return <aside className={styles.list}>
     <button type="button" disabled={loading} onClick={() => { setLoading(true); setRefresh(value => value + 1); }}>
       <RefreshCw size={15} aria-hidden /> {t("Làm mới hội thoại", "Refresh conversations")}
@@ -113,7 +109,7 @@ function ConversationList({ channel, selected, select, t }: {
   </aside>;
 }
 
-function Thread({ channel, initial, t }: { channel: SocialChannel; initial: SocialConversation; t: Labels }) {
+function Thread({ channel, initial, t, actions }: { channel: SocialChannel; initial: SocialConversation; t: Labels } & WithActions) {
   const [conversation, setConversation] = useState(initial);
   const [messages, setMessages] = useState<SocialMessage[]>([]);
   const [before, setBefore] = useState<string | null>(null);
@@ -126,7 +122,7 @@ function Thread({ channel, initial, t }: { channel: SocialChannel; initial: Soci
   const [booking, setBooking] = useState(false);
   const [pending, start] = useTransition();
 
-  function applyThread(result: Awaited<ReturnType<typeof getSocialThreadAction>>, older = false) {
+  function applyThread(result: Awaited<ReturnType<SocialInboxActions["getSocialThreadAction"]>>, older = false) {
     if (!result.ok) { setError(result.error); return; }
     setConversation(result.data.conversation);
     setMessages(current => older ? [...new Map([...result.data.messages, ...current].map(message => [message.id, message])).values()] : result.data.messages);
@@ -140,15 +136,15 @@ function Thread({ channel, initial, t }: { channel: SocialChannel; initial: Soci
 
   useEffect(() => {
     let ignore = false;
-    getSocialThreadAction(channel, initial.id).then(result => { if (!ignore) applyThread(result); })
+    actions.getSocialThreadAction(channel, initial.id).then(result => { if (!ignore) applyThread(result); })
       .catch(() => { if (!ignore) setError("chatwoot-operation-unconfirmed"); });
     return () => { ignore = true; };
-  }, [channel, initial.id]);
+  }, [actions, channel, initial.id]);
 
   function load(older = false) {
     setError("");
     start(async () => {
-      try { applyThread(await getSocialThreadAction(channel, initial.id, older ? before ?? undefined : undefined), older); }
+      try { applyThread(await actions.getSocialThreadAction(channel, initial.id, older ? before ?? undefined : undefined), older); }
       catch { setError("chatwoot-operation-unconfirmed"); }
     });
   }
@@ -162,7 +158,7 @@ function Thread({ channel, initial, t }: { channel: SocialChannel; initial: Soci
     const submitted = text;
     start(async () => {
       try {
-        const result = await sendSocialReplyAction(channel, conversation.id, submitted, operationId);
+        const result = await actions.sendSocialReplyAction(channel, conversation.id, submitted, operationId);
         if (!result.ok) { setError(result.error); setNeedsReview(true); setText(""); return; }
         setMessages(current => [...current, result.data.message]);
         setOperationId(result.data.nextOperationId);
@@ -201,7 +197,7 @@ function Thread({ channel, initial, t }: { channel: SocialChannel; initial: Soci
         <Send size={15} aria-hidden />{t("Gửi trả lời", "Send reply")}
       </button>
     </form> : <p>{t("Kênh hiện không cho phép trả lời hội thoại này.", "This channel currently disallows replies to this conversation.")}</p>)}
-    {booking && <Booking channel={channel} conversation={conversation} t={t}
+    {booking && <Booking channel={channel} conversation={conversation} t={t} actions={actions}
       close={() => setBooking(false)} onBooked={() => {
         setBooking(false);
         setNotice(t("Đã tạo lịch hẹn.", "Appointment booked."));
@@ -209,9 +205,9 @@ function Thread({ channel, initial, t }: { channel: SocialChannel; initial: Soci
   </div>;
 }
 
-function Booking({ channel, conversation, t, close, onBooked }: {
+function Booking({ channel, conversation, t, close, onBooked, actions }: {
   channel: SocialChannel; conversation: SocialConversation; t: Labels; close: () => void; onBooked: () => void;
-}) {
+} & WithActions) {
   const [providers, setProviders] = useState<Array<{ id: string; fullName: string }> | null>(null);
   const [patients, setPatients] = useState<Array<{ id: string; fullName: string; phone: string | null }> | null>(null);
   const [query, setQuery] = useState("");
@@ -222,20 +218,20 @@ function Booking({ channel, conversation, t, close, onBooked }: {
   const title = t("Đặt lịch từ hội thoại", "Book from conversation");
   useEffect(() => {
     let ignore = false;
-    getSocialAppointmentOptionsAction(channel, conversation.id).then(result => {
+    actions.getSocialAppointmentOptionsAction(channel, conversation.id).then(result => {
       if (ignore) return;
       if (result.ok) setProviders(result.data);
       else setError(result.error);
     }).catch(() => { if (!ignore) setError("chatwoot-operation-unconfirmed"); });
     return () => { ignore = true; };
-  }, [channel, conversation.id]);
+  }, [actions, channel, conversation.id]);
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     start(async () => {
       try {
-        const result = await findSocialAppointmentPatientsAction(channel, conversation.id, query);
+        const result = await actions.findSocialAppointmentPatientsAction(channel, conversation.id, query);
         if (result.ok) setPatients(result.data);
         else setError(result.error);
       } catch { setError("chatwoot-operation-unconfirmed"); }
@@ -250,7 +246,7 @@ function Booking({ channel, conversation, t, close, onBooked }: {
     setError("");
     start(async () => {
       try {
-        const result = await createSocialAppointmentPatientAction(channel, conversation.id, name, phone);
+        const result = await actions.createSocialAppointmentPatientAction(channel, conversation.id, name, phone);
         if (result.ok) { setPatient({ id: result.data.id, fullName: name.trim() }); setNewPatient(false); }
         else setError(result.error);
       } catch { setError("chatwoot-operation-unconfirmed"); }
@@ -265,7 +261,7 @@ function Booking({ channel, conversation, t, close, onBooked }: {
     setError("");
     start(async () => {
       try {
-        const result = await bookSocialAppointmentAction(channel, conversation.id, fields);
+        const result = await actions.bookSocialAppointmentAction(channel, conversation.id, fields);
         if (result.ok) onBooked();
         else setError(result.error);
       } catch { setError("chatwoot-operation-unconfirmed"); }

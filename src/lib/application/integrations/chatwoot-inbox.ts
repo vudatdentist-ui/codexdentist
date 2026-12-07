@@ -6,7 +6,7 @@ import {
   ChatwootError, chatwootSocialSettings, getSocialConversation, listSocialConversations,
   listSocialMessages, sendSocialMessage,
 } from "@/integrations/chatwoot/client";
-import { socialChannels, type SocialChannel } from "@/features/integrations/chatwoot-inbox";
+import { socialChannels, type SocialBookingFields, type SocialChannel } from "@/features/integrations/chatwoot-inbox";
 import { loadOptionalProviderConnection, optionalConnectionIsVerified } from "@/lib/application/integrations/optional-provider-settings";
 import { createAppointmentCommand, listAppointmentProviders } from "@/lib/application/scheduling/commands";
 import { createPatientCommand } from "@/lib/application/patient/commands";
@@ -131,11 +131,9 @@ export async function createSocialAppointmentPatient(session: AppSession, channe
   });
 }
 
-export async function bookSocialAppointment(session: AppSession, channel: SocialChannel, conversationId: string, fields: FormData) {
-  const field = (key: string) => { const value = fields.get(key); return typeof value === "string" ? value.trim() : ""; };
-  const patientId = field("patientId"), providerId = field("providerId"), reason = field("reason");
-  const duration = Number(field("duration"));
-  const startsAt = parseDateTimeInVietnam(field("date"), field("time"));
+export async function bookSocialAppointment(session: AppSession, channel: SocialChannel, conversationId: string, fields: SocialBookingFields) {
+  const { patientId, providerId, reason, duration } = fields;
+  const startsAt = parseDateTimeInVietnam(fields.date, fields.time);
   if (!/^[\w-]{1,128}$/.test(patientId) || !/^[\w-]{1,128}$/.test(providerId) || !reason || reason.length > 250 ||
       !Number.isInteger(duration) || duration < 15 || duration > 240 || startsAt === "invalid") fail("chatwoot-input-invalid");
   const inbox = await scopedConversation(session, channel, conversationId);
