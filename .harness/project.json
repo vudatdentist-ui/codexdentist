@@ -1,0 +1,105 @@
+{
+  "version": 5,
+  "repository": "vudatdentist-ui/codexdentist",
+  "default_branch": "main",
+  "goal": "Safe Vietnamese-first multi-tenant dental operations, clinical Journey, billing, protected files and recoverable self-hosting.",
+  "sources": [
+    "AGENTS.md",
+    "docs/harness/PROJECT.md",
+    "docs/PROJECT_CONTEXT.md",
+    "docs/QA_PLAYBOOK.md",
+    "docs/OPERATIONS.md"
+  ],
+  "protected_paths": [
+    "prisma/",
+    "src/domains/",
+    "src/infrastructure/",
+    "src/integrations/",
+    "src/lib/",
+    "src/app/api/",
+    "scripts/",
+    "Dockerfile",
+    "docker-compose.yml",
+    "compose.selfhost.yml",
+    "package.json",
+    "package-lock.json"
+  ],
+  "checks": {
+    "encoding": {
+      "argv": [
+        "npm",
+        "run",
+        "encoding:check"
+      ],
+      "cwd": ".",
+      "mode": "local",
+      "timeout": 300
+    },
+    "typecheck": {
+      "argv": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "cwd": ".",
+      "mode": "local",
+      "timeout": 300
+    },
+    "architecture": {
+      "argv": [
+        "npm",
+        "run",
+        "agent:audit"
+      ],
+      "cwd": ".",
+      "mode": "local",
+      "timeout": 300
+    },
+    "security": {
+      "argv": [
+        "manual",
+        "Existing security/tenant/negative and QA matrix checks in isolated runtime"
+      ],
+      "cwd": ".",
+      "mode": "manual",
+      "timeout": 300
+    },
+    "build": {
+      "argv": [
+        "npm",
+        "run",
+        "build"
+      ],
+      "cwd": ".",
+      "mode": "local",
+      "timeout": 900
+    },
+    "runtime": {
+      "argv": [
+        "manual",
+        "Exact SHA CI, authorized browser/regression, readiness and recovery evidence per QA_PLAYBOOK"
+      ],
+      "cwd": ".",
+      "mode": "manual",
+      "timeout": 300
+    }
+  },
+  "review_interval_days": 30,
+  "health_probes": [
+    {
+      "id": "public-app-db",
+      "url": "https://codexdentist.com/api/health",
+      "allowed_hosts": [
+        "codexdentist.com"
+      ],
+      "expect": {
+        "status": "ok",
+        "database": "ok"
+      }
+    }
+  ],
+  "recovery_runbooks": [
+    "docs/OPERATIONS.md",
+    "docs/QA_PLAYBOOK.md"
+  ]
+}

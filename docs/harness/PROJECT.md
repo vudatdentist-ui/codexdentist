@@ -31,3 +31,7 @@ Do not create another phased plan. New Rust, modularization or PQC work is propo
 
 ## Maintain this handoff
 Update the existing canonical product/QA/operations documents when their truth changes; keep this index short. Record selected task, goal, status, scope, expected outcome, acceptance, command/result/SHA/evidence, blocker and next action, or link their current canonical location. No duplicate product plan or session log.
+
+## Executable harness v2–v5
+
+Read [OPERATING.md](OPERATING.md), [project configuration](../../.harness/project.json) and [current machine-readable state](../../.harness/state.json). Run `python .harness/harness.py plan` and `validate` at the start of work. Keep state and canonical evidence current. Passing harness CI is not production authorization.
