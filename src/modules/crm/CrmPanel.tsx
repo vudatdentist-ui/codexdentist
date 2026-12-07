@@ -15,6 +15,7 @@ import {
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { EmptyState, MetricCard, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
+import { SocialInbox } from "@/workspaces/integrations/SocialInbox";
 import type { CrmWorkspace } from "@/lib/crm-types";
 import type { PatientWorkspace } from "@/lib/patient-types";
 
@@ -216,6 +217,7 @@ export function CrmPanel({
 
   return (
     <section className="view-stack">
+      <SocialInbox language={language} />
       <div className="workspace-actions">
 
         <div className="invoice-actions">

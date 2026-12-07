@@ -8,6 +8,28 @@ import { prisma } from "@/lib/prisma";
 import type { AppSession } from "@/lib/session";
 
 const schedulableProviderRoles: AppRole[] = ["DENTIST", "HYGIENIST", "CLINIC_MANAGER"];
+function schedulableProviders(organizationId: string, clinicId: string): Prisma.UserWhereInput {
+  return {
+    organizationId,
+    active: true,
+    OR: [
+      { role: { in: schedulableProviderRoles } },
+      { roleAssignments: { some: { active: true, role: { in: schedulableProviderRoles }, OR: [{ clinicId: null }, { clinicId }] } } },
+    ],
+    clinics: { some: { clinicId } },
+  };
+}
+
+export function listAppointmentProviders(session: AppSession, clinicId: string) {
+  requireAction(session, "appointment.create");
+  if (!allowedClinicIds(session).includes(clinicId)) throw new ApplicationCommandError("clinic-denied");
+  return prisma.user.findMany({
+    where: schedulableProviders(session.organizationId, clinicId),
+    orderBy: [{ fullName: "asc" }, { id: "asc" }],
+    select: { id: true, fullName: true },
+  });
+}
+
 export type AppointmentStatus = "REQUESTED" | "CONFIRMED" | "ARRIVED" | "IN_CHAIR" | "COMPLETED" | "NO_SHOW";
 export type OperationalStatus = "READY" | "BUSY";
 
@@ -19,6 +41,7 @@ export async function createAppointmentCommand(session: AppSession, input: {
   startsAt: Date;
   endsAt: Date;
   reason: string;
+  conversation?: { connectionId: string; id: string; channel: "messenger" | "website" };
 }) {
   requireAction(session, "appointment.create");
   const clinicIds = allowedClinicIds(session);
@@ -28,16 +51,7 @@ export async function createAppointmentCommand(session: AppSession, input: {
     prisma.clinic.findFirst({ where: { id: input.clinicId, organizationId: session.organizationId, active: true }, select: { id: true } }),
     prisma.patient.findFirst({ where: { id: input.patientId, organizationId: session.organizationId, clinicId: input.clinicId }, select: { id: true } }),
     prisma.user.findFirst({
-      where: {
-        id: input.providerId,
-        organizationId: session.organizationId,
-        active: true,
-        OR: [
-          { role: { in: schedulableProviderRoles } },
-          { roleAssignments: { some: { active: true, role: { in: schedulableProviderRoles }, OR: [{ clinicId: null }, { clinicId: input.clinicId }] } } },
-        ],
-        clinics: { some: { clinicId: input.clinicId } },
-      },
+      where: { ...schedulableProviders(session.organizationId, input.clinicId), id: input.providerId },
       select: { id: true },
     }),
     input.chairId
@@ -94,6 +108,7 @@ export async function createAppointmentCommand(session: AppSession, input: {
       providerId: input.providerId,
       chairId: input.chairId,
       startsAt: input.startsAt.toISOString(),
+      ...(input.conversation ? { conversation: input.conversation } : {}),
     });
     return appointment;
   }, { isolationLevel: "ReadCommitted" });

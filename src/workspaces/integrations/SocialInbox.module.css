@@ -1,0 +1,39 @@
+.section { display: grid; justify-items: start; gap: 1rem; }
+.panel { width: 100%; border: 1px solid #d4d8cc; border-radius: 8px; background: #fffefa; padding: 1rem; }
+.header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.header h2, .header h3 { margin: 0; overflow-wrap: anywhere; }
+.header label { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.inbox { display: grid; grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.5fr); gap: 1rem; margin-top: 1rem; }
+.list { min-width: 0; border-inline-end: 1px solid #d4d8cc; padding-inline-end: 1rem; }
+.list ul, .patientResults { padding: 0; list-style: none; display: grid; gap: .35rem; max-height: 22rem; overflow: auto; }
+.list li button, .patientResults button { width: 100%; text-align: start; justify-content: space-between; overflow-wrap: anywhere; }
+.list button[aria-pressed="true"] { background: #e0eade; border-color: #2a5440; color: #213e31; }
+.badge { border-radius: 1rem; padding: .1rem .4rem; background: #244b3c; color: #fff; }
+.thread, .form, .booking { min-width: 0; display: grid; gap: .75rem; align-content: start; }
+.thread p, .booking p { margin: 0; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
+.header button, .list button, .actions button, .thread > button, .form button, .patientResults button {
+  display: inline-flex; align-items: center; gap: .4rem; border-radius: 5px; border: 1px solid #acbcae;
+  min-height: 2.5rem; padding: .4rem .6rem;
+}
+.header button:disabled, .list button:disabled, .thread button:disabled, .booking button:disabled { opacity: .55; }
+.messages { padding: 0 .25rem; margin: 0; list-style: none; display: grid; gap: .5rem; max-height: 25rem; overflow: auto; }
+.messages li { justify-self: start; max-width: 90%; background: #eeeee6; border-radius: 7px; padding: .55rem .75rem; overflow-wrap: anywhere; }
+.messages li[data-direction="outgoing"] { justify-self: end; background: #e0eade; }
+.messages p { white-space: pre-wrap; }
+.messages small { display: block; margin-top: .2rem; }
+.form label { display: grid; min-width: 0; gap: .25rem; }
+.form input, .form textarea, .form select, .header select {
+  min-width: 0; max-width: 100%; padding: .45rem .55rem; border: 1px solid #acbcae; border-radius: 5px;
+  font: inherit; background: #fffefa; color: #213e31;
+}
+.form textarea { resize: vertical; }
+.form > button { justify-self: start; }
+.booking { padding: 1rem; }
+.when { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .55rem; }
+@media (max-width: 690px) {
+  .inbox { grid-template-columns: minmax(0, 1fr); }
+  .list { border-inline-end: 0; padding: 0 0 .75rem; border-bottom: 1px solid #d4d8cc; }
+  .list ul { max-height: 11rem; }
+  .panel { padding: .75rem; }
+}

@@ -11,7 +11,7 @@ import { readIntegrationSecrets, writeIntegrationSecrets } from "@/infrastructur
 import { upsertIntegrationConnection } from "@/infrastructure/integrations/substrate";
 import { referenceMetadata, type IntegrationConnectionRecord } from "@/infrastructure/integrations/phase3-store";
 import { optionalProviderBaseUrl } from "@/integrations/optional-http";
-import type { OptionalProvider, OptionalProviderDefinition, OptionalProviderWorkspace } from "@/features/integrations/optional-provider";
+import { chatwootSocialFields, type OptionalProvider, type OptionalProviderDefinition, type OptionalProviderWorkspace } from "@/features/integrations/optional-provider";
 
 type DB = Prisma.TransactionClient | typeof prisma;
 export type OptionalProviderVerifier = (secrets: Record<string, string>) => Promise<{ identity: string }>;
@@ -87,11 +87,19 @@ export async function configureOptionalProvider(session: AppSession, definition:
     if (!current && action !== "save") optionalProviderFail("integration-connection-not-configured", 409);
     if (current && action === "save" && await hasReferences(tx, current)) optionalProviderFail("integration-use-credential-rotation", 409);
     const metadata = current ? referenceMetadata(current) : {};
+    if (current?.secretRef === "vault:v1" && definition.provider === "chatwoot" && action === "save") {
+      const previous = await readIntegrationSecrets(tx, { organizationId: session.organizationId, connectionId: current.id, provider: definition.provider });
+      if (previous?.socialClinicId && previous.socialClinicId !== submitted?.socialClinicId)
+        optionalProviderFail("integration-account-binding-mismatch", 409);
+    }
     if (action === "verify" || action === "rotate") {
       if (current!.secretRef !== "vault:v1") optionalProviderFail("integration-use-provider-settings", 409);
       const oldSecrets = await readIntegrationSecrets(tx, { organizationId: session.organizationId, connectionId: current!.id, provider: definition.provider });
       if (!oldSecrets) optionalProviderFail("integration-credentials-missing", 409);
       if (action === "rotate" && (!isVerified(current!) || definition.fields.some(field => !field.secret &&
+          !(definition.provider === "chatwoot" && field.key !== "socialClinicId" &&
+            chatwootSocialFields.some(key => key === field.key)) &&
+          !(definition.provider === "chatwoot" && field.key === "socialClinicId" && !oldSecrets.socialClinicId) &&
           (submitted![field.key] ?? field.defaultValue ?? "") !== (oldSecrets[field.key] ?? field.defaultValue ?? "")))) {
         optionalProviderFail("integration-account-binding-mismatch", 409);
       }
@@ -108,6 +116,15 @@ export async function configureOptionalProvider(session: AppSession, definition:
     return null;
   });
   if (captured) {
+    if (definition.provider === "chatwoot" && chatwootSocialFields.some(field => captured.secrets[field])) {
+      const socialClinicId = captured.secrets.socialClinicId;
+      if (clinicId !== null || !socialClinicId) optionalProviderFail("integration-clinic-forbidden", 403);
+      manage(session, socialClinicId, true);
+      const clinic = await prisma.clinic.findFirst({
+        where: { id: socialClinicId, organizationId: session.organizationId, active: true }, select: { id: true },
+      });
+      if (!clinic) optionalProviderFail("integration-clinic-forbidden", 403);
+    }
     // No provider HTTP inside a transaction. An overlapping save/disable invalidates
     // the captured version/status; it cannot activate different credentials.
     const observed = await verify(captured.secrets);

@@ -1,10 +1,12 @@
 import "server-only";
 import { optionalProviderFetch } from "@/integrations/optional-http";
+import type { SocialChannel, SocialConversation, SocialMessage } from "@/features/integrations/chatwoot-inbox";
 
 /** Required encrypted settings: baseUrl (root HTTPS/trusted internal HTTP origin), apiToken (user API
  * token), accountId and inboxId (positive decimal IDs). The shared HTTP boundary
  * enforces the environment-specific exact-origin allowlist. Chatwoot >=4.19 supports
- * Bearer auth. Only Channel::Api inboxes with greetings disabled are accepted.
+ * Bearer auth. Patient linking uses a Channel::Api inbox with greetings disabled.
+ * The CRM separately verifies explicitly configured Messenger and website inboxes.
  * Official contracts reviewed 2026-11-06:
  * https://developers.chatwoot.com/api-reference/account/get-account-details
  * https://developers.chatwoot.com/api-reference/inboxes/get-an-inbox
@@ -70,6 +72,14 @@ export async function verifyChatwootConnection(secrets: Record<string, string>):
   const account = await request(secrets, "");
   if (id(account.id) !== settings.accountId) throw new ChatwootError("chatwoot-account-mismatch", 409);
   await assertChatwootInbox(secrets);
+  const social = chatwootSocialSettings(secrets);
+  if (social) {
+    await Promise.all(Object.entries(social.inboxes).map(async ([channel, inboxId]) => {
+      const inbox = await request(secrets, `/inboxes/${inboxId}`);
+      if (id(inbox.id) !== inboxId || inbox.channel_type !== socialChannelTypes[channel as SocialChannel])
+        throw new ChatwootError("chatwoot-inbox-unsafe", 409);
+    }));
+  }
   return { identity: `${settings.origin}/accounts/${settings.accountId}` };
 }
 export async function assertChatwootInbox(secrets: Record<string, string>) {
@@ -77,6 +87,94 @@ export async function assertChatwootInbox(secrets: Record<string, string>) {
   const inbox = await request(secrets, `/inboxes/${settings.inboxId}`);
   if (id(inbox.id) !== settings.inboxId || inbox.channel_type !== "Channel::Api" || inbox.greeting_enabled !== false)
     throw new ChatwootError("chatwoot-inbox-unsafe", 409);
+}
+
+const socialChannelTypes: Record<SocialChannel, string> = {
+  messenger: "Channel::FacebookPage",
+  website: "Channel::WebWidget",
+};
+
+export function chatwootSocialSettings(secrets: Record<string, string>) {
+  const { socialClinicId, messengerInboxId, websiteInboxId } = secrets;
+  if (!messengerInboxId && !websiteInboxId) return null;
+  if (!/^[\w-]{1,128}$/.test(socialClinicId ?? ""))
+    throw new ChatwootError("chatwoot-settings-invalid", 409);
+  const inboxes: Partial<Record<SocialChannel, string>> = {};
+  if (messengerInboxId) inboxes.messenger = id(messengerInboxId);
+  if (websiteInboxId) inboxes.website = id(websiteInboxId);
+  if (messengerInboxId && messengerInboxId === websiteInboxId)
+    throw new ChatwootError("chatwoot-inbox-unsafe", 409);
+  return { clinicId: socialClinicId, inboxes };
+}
+
+function readSocialConversation(secrets: Record<string, string>, channel: SocialChannel, row: Obj): SocialConversation {
+  const inbox = chatwootSocialSettings(secrets)?.inboxes[channel];
+  if (!inbox || String(row.inbox_id) !== inbox || String(row.account_id) !== chatwootSettings(secrets).accountId ||
+      obj(row.meta).channel !== socialChannelTypes[channel]) throw new ChatwootError("chatwoot-conversation-mismatch", 404);
+  const name = obj(obj(row.meta).sender).name;
+  return {
+    id: id(row.id), name: typeof name === "string" ? name.slice(0, 200) : "",
+    status: typeof row.status === "string" ? row.status : "", canReply: row.can_reply === true,
+    unread: typeof row.unread_count === "number" ? row.unread_count : 0,
+    activityAt: typeof row.last_activity_at === "number" ? row.last_activity_at : 0,
+  };
+}
+
+export async function listSocialConversations(secrets: Record<string, string>, channel: SocialChannel, page: number) {
+  const inbox = chatwootSocialSettings(secrets)?.inboxes[channel];
+  if (!inbox) throw new ChatwootError("chatwoot-inbox-not-configured", 409);
+  const params = new URLSearchParams({ inbox_id: inbox, status: "all", assignee_type: "all", page: String(page) });
+  const data = obj((await request(secrets, `/conversations?${params}`)).data);
+  if (!Array.isArray(data.payload)) throw new ChatwootError("chatwoot-response-invalid");
+  const conversations = data.payload.map(row => readSocialConversation(secrets, channel, obj(row)));
+  return { conversations, hasMore: conversations.length > 0 };
+}
+
+export async function getSocialConversation(secrets: Record<string, string>, channel: SocialChannel, conversationId: string) {
+  const row = await request(secrets, `/conversations/${id(conversationId)}`);
+  const conversation = readSocialConversation(secrets, channel, row);
+  if (conversation.id !== conversationId) throw new ChatwootError("chatwoot-conversation-mismatch", 404);
+  return conversation;
+}
+
+function readSocialMessage(secrets: Record<string, string>, channel: SocialChannel, conversationId: string, value: unknown): SocialMessage | null {
+  const row = obj(value);
+  if (String(row.conversation_id) !== conversationId || String(row.inbox_id) !== chatwootSocialSettings(secrets)?.inboxes[channel])
+    throw new ChatwootError("chatwoot-conversation-mismatch", 404);
+  if (row.private !== false || (row.message_type !== 0 && row.message_type !== 1)) return null;
+  return {
+    id: id(row.id), content: typeof row.content === "string" ? row.content.slice(0, 12000) : "",
+    direction: row.message_type === 0 ? "incoming" : "outgoing", status: messageStatus(row.status),
+    createdAt: typeof row.created_at === "number" ? row.created_at : 0,
+    hasAttachment: Array.isArray(row.attachments) && row.attachments.length > 0,
+  };
+}
+
+function messageStatus(value: unknown): SocialMessage["status"] {
+  switch (value) {
+    case "failed": case "sent": case "delivered": case "read": return value;
+    default: return "unknown";
+  }
+}
+
+export async function listSocialMessages(secrets: Record<string, string>, channel: SocialChannel, conversationId: string, before?: string) {
+  const data = await request(secrets, `/conversations/${id(conversationId)}/messages${before ? `?before=${id(before)}` : ""}`);
+  if (!Array.isArray(data.payload)) throw new ChatwootError("chatwoot-response-invalid");
+  const payload: unknown[] = data.payload;
+  return {
+    messages: payload.map(row => readSocialMessage(secrets, channel, conversationId, row)).filter(row => row !== null),
+    before: payload.length ? id(obj(payload[0]).id) : null,
+  };
+}
+
+export async function sendSocialMessage(secrets: Record<string, string>, channel: SocialChannel, conversationId: string, content: string, operationId: string) {
+  const data = await request(secrets, `/conversations/${id(conversationId)}/messages`, {
+    content, message_type: "outgoing", private: false, echo_id: operationId,
+  });
+  const message = readSocialMessage(secrets, channel, conversationId, data);
+  if (!message || message.direction !== "outgoing" || data.echo_id !== operationId)
+    throw new ChatwootError("chatwoot-operation-unconfirmed");
+  return message;
 }
 export type ChatwootContact = { id: string; sourceId: string };
 function contact(secrets: Record<string, string>, raw: unknown, identifier: string): ChatwootContact {
