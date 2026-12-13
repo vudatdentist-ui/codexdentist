@@ -6,4 +6,5 @@ export type PatientWorkspace = {
   message: string | null;
   clinics: Clinic[];
   patients: Patient[];
+  amountDueByPatient?: Record<string, number>;
 };

@@ -64,7 +64,7 @@ export async function AppViewPage({
   const patientWorkspacePromise = preloadedPatientWorkspace
     ? Promise.resolve(preloadedPatientWorkspace)
     : shouldLoadPatients
-      ? getPatientWorkspace(session)
+      ? getPatientWorkspace(session, { includeAmountDue: view === "patients" })
       : Promise.resolve(null);
   const scheduleWorkspacePromise =
     view === "schedule" || usesPatientJourney || view === "billing"

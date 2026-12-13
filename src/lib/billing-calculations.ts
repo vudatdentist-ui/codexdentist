@@ -1,3 +1,32 @@
+import { serviceProgressIsCancelled, serviceProgressPercent } from "@/lib/service-presentation";
+
+export function serviceAllocationTotals(
+  allocations: Array<{ amount: unknown; receipt: { method: string } }>,
+) {
+  let collectedAmount = 0;
+  let creditAllocatedAmount = 0;
+  for (const allocation of allocations) {
+    if (allocation.receipt.method === "credit_balance") creditAllocatedAmount += Number(allocation.amount);
+    else collectedAmount += Number(allocation.amount);
+  }
+  return { collectedAmount, creditAllocatedAmount };
+}
+
+export function patientBillingTotals<T extends { finalPrice: number; progress: string }>(
+  services: T[],
+  appliedAmount: (service: T) => number,
+) {
+  const progressedServices = services.filter(
+    (service) => serviceProgressPercent(service.progress) > 0 && !serviceProgressIsCancelled(service.progress),
+  );
+  const minimumDueAmount = progressedServices.reduce((sum, service) => sum + service.finalPrice, 0);
+  const paidAmount = services.reduce(
+    (sum, service) => sum + Math.min(appliedAmount(service), service.finalPrice),
+    0,
+  );
+  return { progressedServices, minimumDueAmount, paidAmount, dueAmount: Math.max(minimumDueAmount - paidAmount, 0) };
+}
+
 export function cappedPaidAmount(paidAmount: number | null | undefined, amount: number) {
   return Math.min(Math.max(Number(paidAmount ?? 0) || 0, 0), Math.max(amount, 0));
 }

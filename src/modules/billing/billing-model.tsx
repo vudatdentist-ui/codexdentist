@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { cappedPaidAmount, invoiceBalanceAmount, serviceAppliedAmount as calculateServiceAppliedAmount, serviceRemainingInvoiceCapacity as calculateServiceRemainingInvoiceCapacity, serviceUninvoicedAmount as calculateServiceUninvoicedAmount } from "@/lib/billing-calculations";
+import { patientBillingTotals, cappedPaidAmount, invoiceBalanceAmount, serviceAppliedAmount as calculateServiceAppliedAmount, serviceRemainingInvoiceCapacity as calculateServiceRemainingInvoiceCapacity, serviceUninvoicedAmount as calculateServiceUninvoicedAmount } from "@/lib/billing-calculations";
 import { type Appointment, type Clinic, type Invoice, type Patient } from "@/lib/data";
 import type { BillingWorkspace } from "@/lib/billing-types";
 import { JourneyReceiptDraftStore, BillingJourneyServiceFilter, BillingPeriodFilter, BillingSection, BillingInvoiceFilter, billingJourneyServiceFilters, useNoticeText, vietnamDateKey, vietnamBillingPeriodRange, isDateKeyInRange, appointmentDateKey, appointmentIsCheckedIn, isCollectableInvoice, isJourneyCollectionMethod, JourneyReceipt, JourneyCreditAllocation, journeyInvoiceIdForService, receiptMethodLabel, collectionMethodLabel, patientCodeFor, patientClassCodeFor, serviceProgressPercent, serviceProgressIsCancelled, serviceProgressLabelFromPercent, JourneyServiceRow, displayServiceInstanceCode, billingText, normalizeSearchText, matchesChartSearch } from "./billing-shared";
@@ -542,11 +542,8 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
             : metricReceipts.filter((receipt) => receipt.patientId === patient.id);
         const creditBalance = visibleCreditBalances.find((balance) => balance.patientId === patient.id)?.amount ??
             0;
-        const progressedServices = services.filter((service) => serviceProgressPercent(service.progress) > 0 &&
-            !serviceProgressIsCancelled(service.progress));
-        const minimumDueAmount = progressedServices.reduce((total, service) => total + service.finalPrice, 0);
-        const paidAmount = services.reduce((total, service) => total + Math.min(serviceAppliedAmount(service.id), service.finalPrice), 0);
-        const dueAmount = Math.max(minimumDueAmount - paidAmount, 0);
+        const { progressedServices, minimumDueAmount, paidAmount, dueAmount } =
+            patientBillingTotals(services, (service) => serviceAppliedAmount(service.id));
         const directReceiptAmount = receipts.reduce((total, receipt) => total + receipt.amount, 0);
         const hasBillingActivity = services.length > 0 ||
             invoices.length > 0 ||

@@ -1,3 +1,4 @@
+import { serviceAllocationTotals } from "@/lib/billing-calculations";
 import { invoiceStatusLabel } from "@/lib/status-presentation";
 import { accessibleClinicIds as allowedClinicIds } from "@/lib/tenant-scope";
 import "server-only";
@@ -577,16 +578,7 @@ function toBillingTreatmentServiceSummary(service: {
     status: service.status as BillingTreatmentServiceSummary["status"],
     finalPrice: Number(service.finalPrice),
     currentProgressPercent: Number(service.currentProgressPercent),
-    collectedAmount: sumAmounts(
-      service.receiptAllocations.filter(
-        (allocation) => allocation.receipt.method !== "credit_balance",
-      ),
-    ),
-    creditAllocatedAmount: sumAmounts(
-      service.receiptAllocations.filter(
-        (allocation) => allocation.receipt.method === "credit_balance",
-      ),
-    ),
+    ...serviceAllocationTotals(service.receiptAllocations),
     invoicedAmount: sumAmounts(activeInvoiceItems),
     invoiceNos: Array.from(
       new Set(activeInvoiceItems.map((item) => item.invoice.invoiceNo)),

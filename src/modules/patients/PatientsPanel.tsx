@@ -392,7 +392,11 @@ export function PatientsPanel({
                     </small>
                   </span>
                   <span>{patientVisitLabel(patient.nextVisit, language)}</span>
-                  <span className="patient-list-balance">{text.balance}: {formatVnd(patient.balance)}</span>
+                  {patientWorkspace?.amountDueByPatient && (
+                    <span className="patient-list-balance">
+                      {text.amountDue}: {formatVnd(patientWorkspace.amountDueByPatient[patient.id] ?? 0)}
+                    </span>
+                  )}
                 </button>
               ))
             ) : (
