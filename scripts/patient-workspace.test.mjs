@@ -186,3 +186,48 @@ test('actual Journey boundary hides mismatched editable content and keys all rec
   assert.equal(tree()[1].props.mode, 'hidden', 'Pending valid switch also hides A');
   assert.equal(tree({ ...props, selectedPatientId: 'B' })[1].props.children.key, 'B', 'B mounts fresh comments, attachments and dialogs');
 });
+
+test('patient amount due matches billing for credit, deposits and cancelled services', () => {
+  const { patientBillingTotals, serviceAllocationTotals, serviceAppliedAmount } = load('src/lib/billing-calculations.ts');
+  const { collectedAmount, creditAllocatedAmount } = serviceAllocationTotals([
+    { receipt: { method: 'cash' }, amount: '200000' },
+    { receipt: { method: 'credit_balance' }, amount: '100000' },
+  ]);
+  const services = [
+    { progress: 'In progress', finalPrice: 1000000, paid: serviceAppliedAmount(collectedAmount, creditAllocatedAmount) },
+    { progress: 'Planned (0%)', finalPrice: 500000, paid: 150000 },
+    { progress: 'Cancelled', finalPrice: 300000, paid: 0 },
+  ];
+  const due = rows => patientBillingTotals(rows, service => service.paid).dueAmount;
+  assert.equal(due(services), 550000);
+  assert.equal(due([]), 0);
+  assert.equal(due([{ ...services[0], paid: 1200000 }]), 0);
+});
+
+test('patient list scopes service totals and loads them only for billing access', async () => {
+  let reads = 0;
+  const prisma = {
+    clinic: { findMany: async () => [] },
+    patient: { findMany: async () => [] },
+    treatmentService: { findMany: async ({ where, select }) => {
+      reads++;
+      assert.equal(where.organizationId, 'org');
+      assert.equal(where.patient.organizationId, 'org');
+      assert.equal(where.clinicId.in.join(), 'clinic');
+      assert.equal(select.receiptAllocations.where.organizationId, 'org');
+      const service = { status: 'COMPLETED', currentProgressPercent: 100, finalPrice: 500000, receiptAllocations: [] };
+      return [{ ...service, patientId: 'a' }, { ...service, patientId: 'b', status: 'CANCELLED' }];
+    } },
+  };
+  const { getPatientWorkspace } = load('src/lib/patients.ts', {
+    '@/lib/prisma': { prisma },
+    '@/lib/runtime-guards': { assertDemoFallbackAllowed(error) { throw error; } },
+  });
+  const session = { organizationId: 'org', clinicIds: ['clinic'], role: 'OWNER' };
+  const options = { includeAmountDue: true };
+  assert.equal((await getPatientWorkspace(session)).amountDueByPatient, undefined);
+  assert.equal((await getPatientWorkspace({ ...session, role: 'DENTIST' }, options)).amountDueByPatient, undefined);
+  const result = await getPatientWorkspace(session, options);
+  assert.equal(reads, 1);
+  assert.deepEqual({ ...result.amountDueByPatient }, { a: 500000, b: 0 });
+});

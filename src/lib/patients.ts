@@ -1,3 +1,5 @@
+import { patientBillingTotals, serviceAllocationTotals, serviceAppliedAmount } from "@/lib/billing-calculations";
+import { serviceProgressLabelFromPercent } from "@/lib/service-presentation";
 import { ageFromDate } from "@/lib/patient-presentation";
 import "server-only";
 
@@ -8,7 +10,8 @@ import {
   type Patient,
 } from "@/lib/data";
 import { allowedClinicIds, patientAccessWhere } from "@/lib/patient-access";
-import { hasAnyRole } from "@/lib/permissions";
+import { getClinicScope } from "@/lib/tenant-scope";
+import { canAccessView, hasAnyRole } from "@/lib/permissions";
 import type { AppRole } from "@/lib/permissions";
 import type { PatientWorkspace } from "@/lib/patient-types";
 import { prisma } from "@/lib/prisma";
@@ -26,11 +29,12 @@ const mutablePatientRoles: AppRole[] = [
 
 export async function getPatientWorkspace(
   session: AppSession,
+  options: { includeAmountDue?: boolean } = {},
 ): Promise<PatientWorkspace> {
   try {
     const clinicIds = allowedClinicIds(session);
 
-    const [dbClinics, dbPatients] = await Promise.all([
+    const [dbClinics, dbPatients, amountDueByPatient] = await Promise.all([
       prisma.clinic.findMany({
         where: {
           organizationId: session.organizationId,
@@ -103,6 +107,9 @@ export async function getPatientWorkspace(
           fullName: "asc",
         },
       }),
+      options.includeAmountDue && canAccessView(session, "billing")
+        ? getPatientAmountsDue(session)
+        : undefined,
     ]);
 
     return {
@@ -113,12 +120,44 @@ export async function getPatientWorkspace(
           ? "Tài khoản này chưa có phòng khám hoạt động trong phạm vi hiện tại."
           : null,
       clinics: dbClinics.map((clinic) => toClinicSummary(clinic)),
+      amountDueByPatient,
       patients: dbPatients.map((patient) => toPatientSummary(patient)),
     };
   } catch (error) {
     assertDemoFallbackAllowed(error, "patients");
     return demoPatientWorkspace(session);
   }
+}
+
+async function getPatientAmountsDue(session: AppSession) {
+  const scope = getClinicScope(session);
+  const services = await prisma.treatmentService.findMany({
+    where: { ...scope, patient: patientAccessWhere(session) },
+    select: {
+      patientId: true,
+      finalPrice: true,
+      status: true,
+      currentProgressPercent: true,
+      receiptAllocations: {
+        where: scope,
+        select: { amount: true, receipt: { select: { method: true } } },
+      },
+    },
+  });
+  const byPatient = new Map<string, Array<{ finalPrice: number; progress: string; applied: number }>>();
+  for (const service of services) {
+    const { collectedAmount, creditAllocatedAmount } = serviceAllocationTotals(service.receiptAllocations);
+    const rows = byPatient.get(service.patientId) ?? [];
+    rows.push({
+      finalPrice: Number(service.finalPrice),
+      progress: serviceProgressLabelFromPercent(Number(service.currentProgressPercent), service.status),
+      applied: serviceAppliedAmount(collectedAmount, creditAllocatedAmount),
+    });
+    byPatient.set(service.patientId, rows);
+  }
+  return Object.fromEntries(Array.from(byPatient, ([id, rows]) => [
+    id, patientBillingTotals(rows, (row) => row.applied).dueAmount,
+  ]));
 }
 
 function demoPatientWorkspace(session: AppSession): PatientWorkspace {
