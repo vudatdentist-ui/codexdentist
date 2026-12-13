@@ -143,6 +143,7 @@ export function PatientsPanel({
   const patientDetailRef = useRef<HTMLElement>(null);
   const [createPatientPhone, setCreatePatientPhone] = useState("");
   const [createPatientEmail, setCreatePatientEmail] = useState("");
+  const amountDueByPatient = patientWorkspace?.amountDueByPatient;
   const selectedPatient =
     operationalPatients.find((patient) => patient.id === selectedPatientId) ?? null;
   const canMutate = patientWorkspace?.canMutate ?? false;
@@ -392,9 +393,9 @@ export function PatientsPanel({
                     </small>
                   </span>
                   <span>{patientVisitLabel(patient.nextVisit, language)}</span>
-                  {patientWorkspace?.amountDueByPatient && (
+                  {amountDueByPatient && (
                     <span className="patient-list-balance">
-                      {text.amountDue}: {formatVnd(patientWorkspace.amountDueByPatient[patient.id] ?? 0)}
+                      {text.amountDue}: {formatVnd(amountDueByPatient[patient.id] ?? 0)}
                     </span>
                   )}
                 </button>
@@ -468,10 +469,12 @@ export function PatientsPanel({
                     <span>{text.treatmentProgress}</span>
                     <strong>{selectedPatient.treatmentProgress}%</strong>
                   </span>
-                  <span>
-                    <span>{text.balance}</span>
-                    <strong>{formatVnd(selectedPatient.balance)}</strong>
-                  </span>
+                  {amountDueByPatient && (
+                    <span>
+                      <span>{text.amountDue}</span>
+                      <strong>{formatVnd(amountDueByPatient[selectedPatient.id] ?? 0)}</strong>
+                    </span>
+                  )}
                 </div>
                 <div className="patient-quick-actions" aria-label={text.quickActions}>
                   <Link
