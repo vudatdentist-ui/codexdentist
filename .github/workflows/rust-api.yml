@@ -183,10 +183,11 @@ jobs:
           RUST_PID=$RUST_PID NEXT_PID=$NEXT_PID node scripts/g5-perf-benchmark.mjs
 
           echo "=== 4. Full Playwright Browser QA Suite (UI powered by Rust API) ==="
+          npm run test:seed-users
           npm run browser:qa
 
           echo "=== 5. Rollback Drill (Write via Rust -> Stop Rust -> Reboot Next.js pure Node) ==="
-          node scripts/g5-rollback-drill.mjs write-via-rust
+          G5_PASSWORD=CodexSmoke2026! node scripts/g5-rollback-drill.mjs write-via-rust
           kill $RUST_PID || true
           wait $RUST_PID 2>/dev/null || true
           kill $NEXT_PID || true
@@ -202,4 +203,4 @@ jobs:
             fi
             sleep 1
           done
-          node scripts/g5-rollback-drill.mjs verify-rollback
+          G5_PASSWORD=CodexSmoke2026! node scripts/g5-rollback-drill.mjs verify-rollback

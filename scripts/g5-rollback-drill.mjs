@@ -1,12 +1,13 @@
 const NEXT_APP_URL = (process.env.NEXT_APP_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
 const RUST_API_URL = (process.env.RUST_API_URL || "http://127.0.0.1:8080").replace(/\/$/, "");
+const PASSWORD = process.env.G5_PASSWORD || "demo1234";
 const MODE = process.argv[2] || "verify-rollback";
 
 if (MODE === "write-via-rust") {
   const loginRes = await fetch(`${RUST_API_URL}/api/v1/auth/login`, {
     method: "POST",
     headers: { "content-type": "application/json", origin: NEXT_APP_URL },
-    body: JSON.stringify({ email: "owner@nhavista.vn", password: "demo1234" }),
+    body: JSON.stringify({ email: "owner@nhavista.vn", password: PASSWORD }),
   });
   if (!loginRes.ok) throw new Error(`Rust login failed: ${loginRes.status}`);
   const cookie = loginRes.headers.get("set-cookie").split(";", 1)[0];
@@ -47,7 +48,7 @@ if (MODE === "write-via-rust") {
   const form = new FormData();
   form.set(actionName, "");
   form.set("email", "owner@nhavista.vn");
-  form.set("password", "demo1234");
+  form.set("password", PASSWORD);
   const loginRes = await fetch(`${NEXT_APP_URL}/login`, {
     method: "POST",
     body: form,
