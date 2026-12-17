@@ -708,7 +708,13 @@ function toItemGroupSummary(group: {
   sortOrder: number;
   active: boolean;
 }): InventoryItemGroupSummary {
-  return group;
+  return {
+    id: group.id,
+    code: group.code,
+    name: group.name,
+    sortOrder: group.sortOrder,
+    active: group.active,
+  };
 }
 
 function toTagSummary(tag: {
@@ -719,7 +725,14 @@ function toTagSummary(tag: {
   sortOrder: number;
   active: boolean;
 }): InventoryTagSummary {
-  return tag;
+  return {
+    id: tag.id,
+    code: tag.code,
+    name: tag.name,
+    color: tag.color,
+    sortOrder: tag.sortOrder,
+    active: tag.active,
+  };
 }
 
 function toSupplierSummary(supplier: {
@@ -730,7 +743,14 @@ function toSupplierSummary(supplier: {
   email: string | null;
   active: boolean;
 }): InventorySupplierSummary {
-  return supplier;
+  return {
+    id: supplier.id,
+    code: supplier.code,
+    name: supplier.name,
+    phone: supplier.phone,
+    email: supplier.email,
+    active: supplier.active,
+  };
 }
 
 function toItemSummary(item: {
@@ -762,15 +782,23 @@ function toItemSummary(item: {
     };
   }>;
 }): InventoryItemSummary {
-  const { group, tagLinks, ...summary } = item;
-
   return {
-    ...summary,
-    groupName: group?.name ?? null,
+    id: item.id,
+    clinicId: item.clinicId,
+    supplierId: item.supplierId,
+    groupId: item.groupId,
+    groupName: item.group?.name ?? null,
+    code: item.code,
+    sku: item.sku,
+    name: item.name,
+    category: item.category,
+    unit: item.unit,
     minimumStock: Number(item.minimumStock),
     onHandQuantity: Number(item.onHandQuantity),
     averageUnitCost: item.averageUnitCost == null ? null : Number(item.averageUnitCost),
-    tags: tagLinks.map((link) => toTagSummary(link.tag)),
+    lotTracked: item.lotTracked,
+    active: item.active,
+    tags: item.tagLinks.map((link) => toTagSummary(link.tag)),
   };
 }
 
