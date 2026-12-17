@@ -321,7 +321,7 @@ pub async fn login(
             .map(|exp| (exp - now).whole_seconds().max(60))
             .unwrap_or(60)
     } else if let Some(exp) = workspace_expires {
-        (exp - now).whole_seconds().min(SESSION_TTL_SECONDS).max(60)
+        (exp - now).whole_seconds().clamp(60, SESSION_TTL_SECONDS)
     } else {
         SESSION_TTL_SECONDS
     };

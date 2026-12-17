@@ -521,7 +521,7 @@ pub async fn dashboard(
             })
         })
         .collect();
-    provider_loads.sort_by(|left, right| right.appointment_count.cmp(&left.appointment_count));
+    provider_loads.sort_by_key(|left| std::cmp::Reverse(left.appointment_count));
     provider_loads.truncate(8);
 
     let provider_count = providers.len();
