@@ -22,6 +22,7 @@ use std::sync::Arc;
 use tower_http::limit::RequestBodyLimitLayer;
 
 const MAX_REQUEST_BODY_BYTES: usize = 2 * 1024 * 1024;
+const MAX_UPLOAD_BODY_BYTES: usize = 105 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -73,16 +74,185 @@ pub fn build_router(state: AppState) -> Router {
             "/workspaces/reports",
             get(routes::reports_ws::reports_workspace),
         )
+        // Wave B — Clinical, Treatment, Journey, Forms & Patient Files (Read)
+        .route(
+            "/workspaces/clinical",
+            get(routes::clinical_ws::clinical_workspace),
+        )
+        .route(
+            "/workspaces/treatment",
+            get(routes::clinical_ws::treatment_workspace),
+        )
+        .route(
+            "/workspaces/journey",
+            get(routes::clinical_ws::journey_records_workspace),
+        )
+        .route(
+            "/workspaces/forms",
+            get(routes::forms_files_ws::forms_workspace),
+        )
+        .route(
+            "/workspaces/patient-files",
+            get(routes::forms_files_ws::patient_files_workspace),
+        )
+        // Wave B — Patients & Schedule Actions
+        .route(
+            "/actions/patients/createPatientAction",
+            post(routes::patients_actions::create_patient),
+        )
+        .route(
+            "/actions/patients/updatePatientAction",
+            post(routes::patients_actions::update_patient),
+        )
+        .route(
+            "/actions/patients/updatePatientConsentAction",
+            post(routes::patients_actions::update_patient_consent),
+        )
+        .route(
+            "/actions/patients/updatePatientLeadSourceAction",
+            post(routes::patients_actions::update_patient_lead_source),
+        )
+        .route(
+            "/actions/schedule/createAppointmentAction",
+            post(routes::schedule_actions::create_appointment),
+        )
+        .route(
+            "/actions/schedule/updateAppointmentStatusAction",
+            post(routes::schedule_actions::update_appointment_status),
+        )
+        .route(
+            "/actions/schedule/cancelAppointmentAction",
+            post(routes::schedule_actions::cancel_appointment),
+        )
+        .route(
+            "/actions/schedule/updateChairOperationalStatusAction",
+            post(routes::schedule_actions::update_chair_operational_status),
+        )
+        .route(
+            "/actions/schedule/updateProviderOperationalStatusAction",
+            post(routes::schedule_actions::update_provider_operational_status),
+        )
+        // Wave B — Clinical, Odontogram, Treatment & Journey Actions
+        .route(
+            "/actions/clinical/createClinicalNoteAction",
+            post(routes::clinical_actions::create_clinical_note),
+        )
+        .route(
+            "/actions/clinical/lockClinicalNoteAction",
+            post(routes::clinical_actions::lock_clinical_note),
+        )
+        .route(
+            "/actions/clinical/amendClinicalNoteAction",
+            post(routes::clinical_actions::amend_clinical_note),
+        )
+        .route(
+            "/actions/journey-odontogram/savePatientOdontogramAction",
+            post(routes::clinical_actions::save_patient_odontogram),
+        )
+        .route(
+            "/actions/journey-odontogram/resetPatientOdontogramStagesAction",
+            post(routes::clinical_actions::reset_patient_odontogram_stages),
+        )
+        .route(
+            "/actions/journey-treatment/createTreatmentPlanAction",
+            post(routes::clinical_actions::create_treatment_plan),
+        )
+        .route(
+            "/actions/journey-treatment/acceptTreatmentPlanAction",
+            post(routes::clinical_actions::accept_treatment_plan),
+        )
+        .route(
+            "/actions/journey-treatment/createJourneyTreatmentServicesAction",
+            post(routes::clinical_actions::create_journey_treatment_services),
+        )
+        .route(
+            "/actions/journey-treatment/updateJourneyTreatmentServiceDiscountAction",
+            post(routes::clinical_actions::update_journey_treatment_service_discount),
+        )
+        .route(
+            "/actions/journey-treatment/deleteJourneyTreatmentServiceAction",
+            post(routes::clinical_actions::delete_journey_treatment_service),
+        )
+        .route(
+            "/actions/journey-treatment/recordJourneyServiceProgressAction",
+            post(routes::clinical_actions::record_journey_service_progress),
+        )
+        .route(
+            "/actions/journey/createJourneyTreatmentServicesAction",
+            post(routes::clinical_actions::create_journey_treatment_services),
+        )
+        .route(
+            "/actions/journey/updateJourneyTreatmentServiceDiscountAction",
+            post(routes::clinical_actions::update_journey_treatment_service_discount),
+        )
+        .route(
+            "/actions/journey/deleteJourneyTreatmentServiceAction",
+            post(routes::clinical_actions::delete_journey_treatment_service),
+        )
+        .route(
+            "/actions/journey/recordJourneyServiceProgressAction",
+            post(routes::clinical_actions::record_journey_service_progress),
+        )
+        .route(
+            "/actions/journey/updateJourneyStateAction",
+            post(routes::clinical_actions::update_journey_state),
+        )
+        .route(
+            "/actions/journey/createJourneyCommentAction",
+            post(routes::clinical_actions::create_journey_comment),
+        )
+        // Wave B — Forms & Patient Files Actions + Binary Download
+        .route(
+            "/actions/forms/createFormTemplateAction",
+            post(routes::forms_files_actions::create_form_template),
+        )
+        .route(
+            "/actions/forms/assignPatientFormAction",
+            post(routes::forms_files_actions::assign_patient_form),
+        )
+        .route(
+            "/actions/forms/completePatientFormAction",
+            post(routes::forms_files_actions::complete_patient_form),
+        )
+        .route(
+            "/actions/forms/voidPatientFormAction",
+            post(routes::forms_files_actions::void_patient_form),
+        )
+        .route(
+            "/actions/patient-files/createPatientFileAction",
+            post(routes::forms_files_actions::create_patient_file),
+        )
+        .route(
+            "/actions/patient-files/updatePatientFileGovernanceAction",
+            post(routes::forms_files_actions::update_patient_file_governance),
+        )
+        .route(
+            "/actions/patient-files/deletePatientFileAction",
+            post(routes::forms_files_actions::delete_patient_file),
+        )
+        .route(
+            "/patient-files/{fileId}",
+            get(routes::forms_files_actions::download_patient_file),
+        )
         .fallback(api_not_found)
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            csrf_origin_middleware,
-        ));
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
+        .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES));
+
+    let api_v1_uploads = Router::new()
+        .route(
+            "/actions/patient-files/uploadPatientFileAction",
+            post(routes::forms_files_actions::upload_patient_file),
+        )
+        .layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES))
+        .layer(RequestBodyLimitLayer::new(MAX_UPLOAD_BODY_BYTES));
+
+    let api_v1 = api_v1_uploads.merge(api_v1).layer(middleware::from_fn_with_state(
+        state.clone(),
+        csrf_origin_middleware,
+    ));
 
     let mut router = Router::new()
         .nest("/api/v1", api_v1)
-        .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
-        .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES))
         .layer(middleware::from_fn(security_headers_middleware));
 
     if let Some(ref static_dir) = state.config.static_ui_dir {

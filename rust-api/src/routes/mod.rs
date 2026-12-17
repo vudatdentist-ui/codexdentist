@@ -1,7 +1,13 @@
 pub mod auth;
+pub mod clinical_actions;
+pub mod clinical_ws;
+pub mod forms_files_actions;
+pub mod forms_files_ws;
 pub mod health;
+pub mod patients_actions;
 pub mod patients_ws;
 pub mod reports_ws;
+pub mod schedule_actions;
 pub mod schedule_ws;
 pub mod services_ws;
 pub mod workspaces;
