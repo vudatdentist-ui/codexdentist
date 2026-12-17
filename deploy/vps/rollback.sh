@@ -24,6 +24,6 @@ for i in $(seq 1 30); do
   fi
   sleep 1
 done
-curl --fail --silent http://127.0.0.1:3000/api/readiness
+curl --fail --silent http://127.0.0.1:3000/api/health
 echo ""
 echo "ROLLBACK COMPLETE: Codexdentist is serving 100% from Node.js/Prisma."

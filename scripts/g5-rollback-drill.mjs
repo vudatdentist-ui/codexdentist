@@ -37,7 +37,12 @@ if (MODE === "write-via-rust") {
   // signs in, and renders the patient created by Rust with zero data loss!
   const health = await fetch(`${NEXT_APP_URL}/api/health`);
   if (!health.ok) throw new Error(`Rollback health check failed: ${health.status}`);
-  const readiness = await fetch(`${NEXT_APP_URL}/api/readiness`);
+  const readinessHeaders = process.env.JOB_SECRET
+    ? { authorization: `Bearer ${process.env.JOB_SECRET}` }
+    : {};
+  const readiness = await fetch(`${NEXT_APP_URL}/api/readiness`, {
+    headers: readinessHeaders,
+  });
   if (!readiness.ok) throw new Error(`Rollback readiness check failed: ${readiness.status}`);
 
   const loginPage = await fetch(`${NEXT_APP_URL}/login`);
