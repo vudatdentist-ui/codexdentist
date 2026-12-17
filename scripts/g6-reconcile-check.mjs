@@ -27,7 +27,7 @@ try {
   const checks = [
     [
       "negative_patient_credit_balances",
-      `SELECT COUNT(*)::int AS cnt FROM "PatientCreditBalance" WHERE "balanceAmount" < 0`,
+      `SELECT COUNT(*)::int AS cnt FROM "PatientCreditBalance" WHERE "amount" < 0`,
     ],
     [
       "negative_inventory_on_hand",
