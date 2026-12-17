@@ -1,0 +1,29 @@
+# Production Caddy reverse proxy for Codexdentist (multi-tenant / multi-brand)
+# Replace codexdentist.com with your root domain.
+codexdentist.com, *.codexdentist.com {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "same-origin"
+        -Server
+    }
+
+    # Direct JSON API & binary downloads to Rust Axum binary
+    handle /api/v1/* {
+        reverse_proxy 127.0.0.1:8080 {
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host {host}
+        }
+    }
+
+    # Web UI (G6: Next.js backed by CODEX_RUST_API_MODULES=all; G7: switch upstream to 127.0.0.1:8080)
+    handle {
+        reverse_proxy 127.0.0.1:3000 {
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host {host}
+        }
+    }
+}

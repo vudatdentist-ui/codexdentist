@@ -127,6 +127,7 @@ jobs:
         run: |
           npx prisma migrate deploy
           npx prisma db seed
+          node scripts/seed-operational-libraries.mjs
         env:
           NODE_ENV: test
 
@@ -186,7 +187,12 @@ jobs:
           npm run test:seed-users
           npm run browser:qa
 
-          echo "=== 5. Rollback Drill (Write via Rust -> Stop Rust -> Reboot Next.js pure Node) ==="
+          echo "=== 5. G6 Cutover Script Syntax & Ledger Reconciliation Check ==="
+          bash -n deploy/vps/cutover.sh
+          bash -n deploy/vps/rollback.sh
+          RUST_API_URL=http://127.0.0.1:8080 node scripts/g6-reconcile-check.mjs
+
+          echo "=== 6. Rollback Drill (Write via Rust -> Stop Rust -> Reboot Next.js pure Node) ==="
           G5_PASSWORD=CodexSmoke2026! node scripts/g5-rollback-drill.mjs write-via-rust
           kill $RUST_PID || true
           wait $RUST_PID 2>/dev/null || true
