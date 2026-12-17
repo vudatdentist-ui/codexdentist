@@ -1,0 +1,387 @@
+# Codexdentist Canonical Product Context
+
+Last updated: 2026-11-12
+Status: ACTIVE / CANONICAL
+
+> This file replaces every previous product direction, refactor queue, migration-route plan, and architecture context. Git history is an archive, not an active instruction source. Do not revive an older plan merely because it appears in a previous commit, chat, issue, or deleted document.
+
+## 1. Source Of Truth
+
+When instructions disagree, use this order:
+
+1. Current repository code and database constraints for implemented behavior.
+2. This file for product direction, architecture, invariants, and phase sequencing.
+3. `docs/QA_PLAYBOOK.md` for verification gates.
+4. `docs/OPERATIONS.md` for deploy, backup, restore, hosting, and runtime operations.
+5. Git history only to understand why something exists; history must not override the active context.
+
+The current baseline is the code on `main` after the August 2026 rollback. Treat that baseline as real implementation state. Previous frontend migration plans are cancelled unless explicitly reintroduced into this file.
+
+## 2. Product Definition
+
+Codexdentist is an open-source, all-in-one dental clinic operating system designed first for Viet Nam and for small/medium clinics that need practical self-hosting.
+
+Primary product goals:
+
+- One coherent dental operating system rather than a collection of loosely connected modules.
+- Safe multi-clinic and multi-tenant operation.
+- Strong clinical Journey/odontogram workflow.
+- Correct billing and financial reconciliation.
+- Protected patient files and auditable sensitive actions.
+- Simple self-host deployment for a clinic while allowing optional external services when they add clear value.
+- Vietnamese-first operational UX; architecture and infrastructure details must not leak into normal staff workflow copy.
+
+Workspace titles use direct Vietnamese/English screen names. Page and section
+headings omit slogans, repeated purpose subtitles and decorative chapter numbers.
+Retain scope labels, error/recovery states, operational values and signup terms
+where they affect a user's interpretation or action. Dashboard appointment and
+clinic-detail totals follow the selected chain; task, risk and staff-load panels
+explicitly identify their full accessible-clinic scope. Dashboard chain choices
+come from its authorized clinic summaries when other workspaces are unloaded.
+
+PostgreSQL remains the canonical transactional store for Codexdentist core business state.
+
+## 3. Non-Negotiable Invariants
+
+These rules survive every refactor and integration.
+
+### Tenant and authorization
+
+- Hosted staff sign in at `https://codexdentist.com/login` and remain on that host. Organization and clinic scope comes from the authenticated account and stored session; subdomains are not required for workspaces.
+- Signup, password recovery and staff setup use the shared application origin. Legacy workspace page links redirect to the shared host with their path/query preserved; dedicated demo/docs/odontogram/platform hosts retain their routing.
+- Sessions use a host-only `codexdentist_session` cookie. Legacy shared-domain sessions require a fresh login after this rollout.
+- `Organization` is the canonical tenant boundary.
+- Business data is scoped by `organizationId` server-side.
+- Clinic-owned data must additionally respect the actor's accessible clinic IDs.
+- Mutation authorization is enforced on the server. UI visibility is never authorization.
+- Patient portal identity is based on the explicit patient-to-user relation, never matching by email.
+- Refactors must preserve negative cross-tenant tests.
+
+### Clinical and Journey
+
+- Journey remains the patient-centered longitudinal clinical workspace and timeline.
+- Odontogram uses standard FDI codes and versioned snapshots with independent clinical stages.
+- Applying the active condition to the same tooth surface again clears it, with
+  the same undo history as explicit clearing. A different condition replaces it.
+- Temporary treatment selection must remain separate from persisted clinical chart state.
+- Clinical write permissions, revision conflict handling, immutable history, and tenant/clinic isolation must not weaken.
+- Refactoring presentation code must not opportunistically redesign clinical semantics.
+
+### Billing
+
+- Receipt collection, allocation, invoice issuance, refund/void, credit/unallocated balance, and service progress semantics remain separate concepts.
+- Ledger mutations that depend on current balances remain transactionally safe; existing Serializable/concurrency guarantees and database constraints are preserved.
+- Appointment creation acquires transaction-scoped PostgreSQL advisory locks for
+  its organization/provider and optional chair in a fixed order, then reads
+  overlaps with a fresh ReadCommitted snapshot. This serializes competing resource
+  reservations across clinics and preserves one winner plus a domain conflict.
+  Broad Serializable predicate locks previously exhausted retries under unrelated
+  concurrent workspace writes and leaked `P2034`; native four-workspace acceptance
+  reproduces that failure and verifies resource waiting, conflict and adjacency.
+- Partial invoices are not merged after issuance.
+- External payment providers may request or report a payment, but they never write Codexdentist billing tables directly.
+
+Dashboard "Doanh thu từ đầu tháng" / "Production (month to date)" shares Reports'
+UTC+7 period and gross invoice calculation: sum `Invoice.amount` by creation date
+from the month's first day through today, excluding only `VOID` (including
+`DRAFT`). Inclusive day endpoints cover `23:59:59.999` and exclude next-day
+midnight. Custom report dates must be real UTC+7 calendar dates; invalid inputs
+retain their independent default fallback before range normalization.
+Refunds change Payments/paid balances, not this production value.
+Receivables retain full invoice history. Dashboard's daily cash collection sums
+gross Receipts by `receivedAt`, excluding `credit_balance` applications as Reports
+does; it is not refund-net cash flow. Financial totals follow the authorized
+clinics and selected chain, even when other clinic workspaces are unloaded.
+
+Financial adjustment decision (2026-11-05): receipt amounts and allocations remain
+gross historical collections; cash refunds are negative Payments with versioned
+receipt shares and original commission bases in the same transaction's immutable
+`invoice.refund_recorded` audit metadata. Retain that metadata with its Payments;
+it is financial evidence, not disposable diagnostic logging. Legacy refunds with
+missing attribution fail closed. Commission generation and adjustment use the
+retained net basis, preserving other invoices on a shared receipt and fixed-fee
+policy snapshots. Paid commission payouts require separate reconciliation.
+Voiding a non-refunded invoice reverses its payment application, sets paid to zero
+and releases direct allocations to credit exactly once; service collections stay
+with their service. Internal `void_reversal` entries are not cash movements on the
+patient statement. The current schema has no refunded-receipt bucket: void after
+refund and service-linked cash refunds are explicitly unsupported. Reject them
+before mutation rather than creating spendable refunded money or overstating
+service collections. Amount adjustment is limited to an unsettled, unallocated
+single-line invoice of quantity one. The refund form sends an intent tied to the
+invoice payment-ledger version; replay cannot create another negative Payment.
+Retained commission basis uses an immutable snapshot committed with generation,
+or a validated legacy basis captured before a receipt-specific void release
+linked to its reversal Payment. Transaction start timestamps do not establish
+commit order; no timestamp alone excuses a ledger mismatch. Keep that evidence with
+the financial ledger; commission validation covers all accruals rather than a
+1,000-record preview.
+
+### Patient files and PHI
+
+- Patient files are protected records, never public assets.
+- Every read is authorized by session, tenant, clinic, and linked patient rules as applicable.
+- Upload validation remains content-aware and rejects unsafe active payloads.
+- New file workflows must use a recoverable lifecycle so an object-store write cannot silently create unmanaged PHI when a database transaction fails.
+- Logs, outbox payloads, integration metadata, and audit records must minimize PHI/PII.
+
+### Data preservation
+
+- No reset, reseed, truncate, destructive migration, or bulk deletion of real operational data without explicit user approval and a verified backup/restore path.
+- A refactor is not permission to change business records.
+
+## 4. Architecture Target
+
+Codexdentist stays a modular monolith for its canonical dental core. Do not split Patient, Journey, Billing, Scheduling, or core Operations into network microservices merely to achieve modularity.
+
+Target source layers:
+
+```text
+src/
+├── app/              # Next.js routes, Server Actions, route handlers, composition
+├── shared/           # business-agnostic UI/types/utilities
+├── domains/          # business rules, domain types, domain events
+├── features/         # application use-cases: commands, queries, policies, ports
+├── infrastructure/   # Prisma/storage/crypto/jobs/audit implementations
+├── integrations/     # external provider adapters and webhook adapters
+├── workspaces/       # staff/patient UI composition
+├── components/       # legacy migration territory
+├── modules/          # legacy migration territory
+└── lib/              # legacy/general technical code; migrate deliberately
+```
+
+This is a target, not a claim that the baseline already has every directory.
+
+### Dependency direction
+
+- `shared` is business-agnostic and cannot depend on higher business/UI layers.
+- `domains` contains business meaning and must not depend on Next.js, Prisma, concrete storage, external providers, app routes, or workspace UI.
+- `features` orchestrates domain use-cases and authorization/policy contracts. It must not depend on app routes, workspaces, or concrete external providers.
+- `infrastructure` implements technical ports for persistence/storage/crypto/jobs/audit. It must not own business policy or UI composition.
+- `integrations` adapts third-party systems to application contracts. It must not bypass application commands to mutate canonical domain tables directly.
+- `workspaces` compose UI from features/domain read contracts; they must not call Prisma, object storage, or provider SDKs directly.
+- `app` is transport/composition. Server Actions and route handlers should parse/authenticate/dispatch/map responses rather than contain duplicated domain business logic.
+
+Legacy `src/components`, `src/modules`, and broad `src/lib` code are migration territory. Do not perform a rewrite solely to make paths look clean. Move code when a bounded use-case is being changed and can be verified behind the gates below.
+
+## 5. Canonical Bounded Contexts
+
+Use a small number of meaningful contexts rather than one module per screen:
+
+- **Identity**: Organization, Clinic, User, role assignments, authorization policy.
+- **Patient**: patient identity/profile, portal association and patient-scoped metadata.
+- **Scheduling**: appointments, resources, calendar workflow.
+- **Clinical**: Journey, odontogram, exams, plans, treatment services and clinical progression.
+- **Revenue**: receipts, allocations, invoices, refunds, balances and accounting projections.
+- **Operations**: service catalog, inventory, pharmacy, assets, lab and sterilization capabilities.
+- **Workforce**: staff profile, compensation, payroll.
+- **Engagement**: CRM, consent, communication and notification orchestration.
+
+Journey may present events from multiple contexts but does not need to own every underlying table.
+
+## 6. Application Boundary
+
+Business mutations must become reusable application commands/use-cases instead of living only inside Server Actions.
+
+Target flow:
+
+```text
+Server Action ─┐
+REST/API       ├──> Application Command ──> Domain/Policy ──> Repository Port
+Webhook       │
+Job/CLI ──────┘
+```
+
+Examples of commands that should have one canonical implementation:
+
+- record receipt
+- allocate receipt
+- issue invoice
+- refund/void receipt
+- save/finalize clinical state
+- attach/commit patient file
+- schedule/reschedule/cancel appointment
+
+Transport code may call a command; it must not maintain a second copy of the business rules.
+
+## 7. Integration Architecture
+
+External services are replaceable adapters or sidecars. They do not become the Codexdentist canonical database.
+
+Core integration primitives:
+
+- `IntegrationConnection`: tenant/clinic provider configuration and capabilities (currently used by offline bank-transfer QR).
+- `IntegrationCredential`: tenant-bound AES-256-GCM encrypted credential envelopes (`credential-vault.ts`).
+
+Rules:
+
+- Provider failure must not roll back a successfully committed unrelated core transaction.
+- Provider adapters invoke application commands; they do not import Prisma to write core domain records.
+
+### Active integrations
+
+- **Offline bank transfer (VietQR)**: NAPAS VietQR payload/QR instructions in Settings and Billing; never proves payment and relies on manual Revenue reconciliation.
+- **Owned mail**: opt-in self-hosted TLS SMTP transport (`src/integrations/owned-mail`) behind the notification delivery abstraction, alongside Resend and webhook delivery.
+- **Patient file storage**: durable private filesystem storage (`local`) or optional S3-compatible R2 storage (`@aws-sdk/client-s3`) with `PatientFileObjectStage` and `PatientFilePurgeManifest`.
+
+## 8. Patient File Lifecycle Target
+
+New/changed patient-file workflows should converge on a recoverable lifecycle:
+
+```text
+STAGED -> COMMITTED
+   |          |
+   +------> GC_PENDING -> deleted
+```
+
+A staged object has enough metadata/checksum to be reconciled. Only a committed object is treated as a normal patient record. Failed/expired staged objects are discoverable and garbage-collected through an auditable job. Existing protected-file authorization remains mandatory throughout the migration.
+
+## 9. Phase Execution Protocol
+
+Every phase follows the same closed-loop process. A phase is not complete when code is merely written.
+
+1. **Baseline**: record the relevant current behavior and run the phase's pre-change gates.
+2. **Implement**: make the smallest coherent change that advances the phase objective.
+3. **Static audit**: typecheck, encoding, architecture boundary checks, schema/migration review, and focused source review.
+4. **Runtime/domain audit**: run required security, tenant, billing, file, integration, smoke, browser, or data-integrity tests for the touched surface.
+5. **Classify findings**: blocker, high, medium, advisory.
+6. **Fix**: resolve every blocker/high finding and every medium finding that violates the phase exit criteria.
+7. **Re-audit**: repeat the same failing gates and relevant regression suite.
+8. **Repeat** steps 5-7 until exit criteria are satisfied with zero unresolved blockers/high findings.
+9. **Close phase** only when evidence satisfies all exit criteria. Do not weaken a gate to make a phase pass.
+
+If a test exposes an existing baseline defect unrelated to the change, document it explicitly and either fix it safely in the phase or keep the phase open. Do not silently suppress it.
+
+## 10. Phased Plan And Exit Criteria
+
+### Runtime & storage milestones
+
+Owned email is deployed: `owned-mail` is an opt-in transport,
+with private HTTPS/HMAC, a separately encrypted SQLite idempotency journal and
+TLS submission to the owned SMTP service. Existing notification records remain
+canonical. A lost acknowledgement keeps PROCESSING and only authenticated,
+organization-bound receipt reconciliation may finish it; no automatic replay.
+Credential bodies remain ephemeral in the core and are removed from the gateway
+after terminal acknowledgement/expiry. The SMTP acknowledgement means accepted
+by the owned MTA, not proof of placement in an external inbox. Test-only services
+cannot satisfy production readiness.
+
+Production uses `NOTIFICATION_DELIVERY_MODE=owned-mail`. The cutover snapshots/restores current database/files first,
+requires no in-flight old-provider email and compares resolved Compose before
+recreating only the core service. Original Resend keys/configuration remain in private rollback custody.
+
+Durable private filesystem storage is deployed in `88a6244` (PR #97). Production writes to `local` on the private named
+volume, with optional R2/S3 support (`@aws-sdk/client-s3`) retained for existing objects.
+The implementation uses explicit `PATIENT_FILE_LOCAL_DURABLE=true`, an exact
+Linux mount outside the release, app UID ownership and mode 0700. Files are 0600;
+path traversal and directory/leaf symlinks fail closed. Existing R2 reads are
+independent of the selected write backend.
+
+### Active product capabilities
+
+| Workstream | Current state | Operational contract |
+| --- | --- | --- |
+| Offline bank transfer | Free NAPAS QR and manual Revenue reconciliation are deployed. The owner supplies the real receiving account in Settings. | A QR alone never proves payment. Manual receipts retain ordinary permissions, ledger invariants and scope. |
+| Native operations | Native lab cases and sterilization traceability are deployed. | Preserve tenant/clinic denials, transition invariants and audit logs. |
+| Owned mail | Opt-in self-hosted TLS SMTP transport (`owned-mail`), alongside Resend and webhook modes. | Preserve atomic `PROCESSING` claims, credential redaction and authenticated reconciliation. |
+| Durable patient files | Staged/committed/GC lifecycle on durable private local mount or S3/R2. | Preserve protected downloads, tenant/clinic scope and purge manifests. |
+| Dashboard financial follow-up (#117 / PR #119) | Dashboard and Reports share UTC+7 MTD invoice production; Dashboard cash totals exclude internal credit applications. | Preserve patient-selection, chain, financial and authentication regression coverage. |
+
+Credential decision: a dedicated `IntegrationCredential` stores authenticated
+encryption envelopes, never raw keys in connection metadata, audit or client
+DTOs. AES-256-GCM binds organization, connection and provider in associated data;
+HKDF separates its key from authentication. `INTEGRATION_SECRET_KEY` may provide a
+dedicated 32-byte base64 master; otherwise the existing `AUTH_SECRET` is the master.
+Back up and retain the selected master before rotation or restoration.
+
+Recovered migration history: `20260516090000_source_commission` has
+ledger checksum `578975509b6eede77797d42ece4d3f93ee5635c8b218abb4894b7191537efae7`
+but release SQL checksum `d31229374b52e7a29228b90fe34afbb9d664a9acdee31c530a3a3288f068ba9b`.
+The original local checkout has the exact applied bytes: 51 LF lines and one CRLF
+line. Normalizing line endings makes it byte-equivalent to Git's SQL. Readiness
+and go-live use the archived original bytes to verify this one historical variant;
+any SQL edit, unrelated name or unknown checksum still fails. The production ledger
+and historical migration files remain unchanged. See issue #69.
+
+### Phase 0 — Reset Context And Enforcement
+
+**Objective**
+
+Remove stale product/refactor instructions and make repo tooling enforce only the active architecture direction.
+
+### Phase 1 — Extract The Application Boundary
+
+**Objective**
+
+Move reusable business mutation logic out of transport/UI code without changing business semantics.
+
+### Phase 2 — Integration Substrate And File Consistency
+
+**Objective**
+
+Provide tenant-scoped `IntegrationConnection` / `IntegrationCredential` storage and eliminate unmanaged-object failure modes in patient-file workflows (`PatientFileObjectStage`, `PatientFilePurgeManifest`).
+
+### Phase 5 — Native Dental Operations
+
+**Objective**
+
+Implement dental-specific workflows natively (lab cases, sterilization cycle/instrument traceability) following canonical tenant/clinic/audit rules.
+
+### Phase 7 — Release Hardening
+
+**Objective**
+
+Prove that the system remains safe to deploy, upgrade, back up and restore.
+
+## 11. Architecture Guardrails
+
+These are review-blocking rules:
+
+- No external provider directly mutates canonical Patient, Journey, Billing, Scheduling, or protected-file business state through Prisma.
+- No other dental PMS is merged wholesale into Codexdentist core.
+- No external provider becomes source of truth for Patient, Journey, Billing, or core authorization.
+- No mandatory deployment bundle of every optional platform/sidecar.
+- No PHI-heavy outbox/log payload when a stable internal ID is enough.
+- No UI-only authorization.
+- No route/UI refactor is allowed to weaken tenant, billing, Journey, protected-file, payroll/compensation, or audit invariants.
+- No broad rewrite when a strangler migration can preserve production behavior and test coverage.
+- Do not add a new architecture concept without adding or updating an enforceable audit/test for it when practical.
+
+## 12. Definition Of Done For Any Phase
+
+A phase is complete only when all of the following are true:
+
+- Its objective is demonstrably implemented, not merely documented.
+- Every exit criterion has objective evidence.
+- Required tests pass without disabling safeguards.
+- Static architecture audit reports no blocker/high violation in new architecture code.
+- Relevant negative tenant/security tests remain green.
+- Data migrations are reversible or have a verified restore path.
+- Operational docs are updated when deployment/storage/jobs change.
+- Re-audit after fixes is green.
+
+Until then, the phase remains open.
+Maintainability boundaries: clinical participant selectors use the scoped staff directory DTO,
+which excludes profiles, salary and contract data. Settings reads require settings roles.
+Workspace queries never provision catalogs. Defaults are created during organization
+bootstrap in the same transaction as the owner/clinic; repeat provisioning preserves
+customized entries. FRM/RX printable numbers use one atomic global counter per type/year
+to match their existing global unique indexes, initialized above existing document numbers.
+Settings, workforce and inventory mutations use typed application commands with their
+own permission/scope validation; Next.js transports parse forms and map notices only.
+Large UI composers delegate to model, view, named sections and pure projections.
+Patient lookup components and pure matching live in `src/workspaces/patients`;
+legacy composition imports forward to that owner. Keep canonical patient-code and
+search-normalization helpers shared. Lookup selection in the patient directory
+opens a persistent patient URL; Back/Forward and clearing selection keep the
+topbar and dossier aligned with that URL. Journey lookup keeps keyboard focus in its
+combobox and the patient menu uses the shared native modal. Browser preferences
+and action-scroll storage are optional: denied storage access must not prevent
+opening a workspace or editing a form.
+Journey distinguishes unavailable patient data, an empty scope, no selection,
+an invalid link and a pending patient switch. A mismatched URL hides editable
+record content and clears patient context in the topbar. Temporary invalid
+navigation preserves hidden comments, attachments and treatment targets for Back;
+a different valid patient gets
+a new owner for draft fields, attachments and pending dialogs. Server-side
+tenant/clinic/action authorization remains mandatory regardless of UI state.
