@@ -99,11 +99,16 @@ pub struct InventoryClinicOption {
 #[serde(rename_all = "camelCase")]
 pub struct InventorySupplierSummary {
     pub id: String,
+    pub organization_id: String,
     pub code: String,
     pub name: String,
+    pub tax_code: Option<String>,
     pub phone: Option<String>,
     pub email: Option<String>,
+    pub address: Option<String>,
     pub active: bool,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -695,7 +700,8 @@ pub async fn inventory_workspace(
 
     let supplier_rows = db
         .query(
-            r#"SELECT "id", "code", "name", "phone", "email", "active"
+            r#"SELECT "id", "organizationId", "code", "name", "taxCode",
+                      "phone", "email", "address", "active", "createdAt", "updatedAt"
                FROM "InventorySupplier"
                WHERE "organizationId" = $1
                ORDER BY "name" ASC"#,
@@ -704,13 +710,22 @@ pub async fn inventory_workspace(
         .await?;
     let suppliers: Vec<InventorySupplierSummary> = supplier_rows
         .into_iter()
-        .map(|row| InventorySupplierSummary {
-            id: row.get(0),
-            code: row.get(1),
-            name: row.get(2),
-            phone: row.get(3),
-            email: row.get(4),
-            active: row.get(5),
+        .map(|row| {
+            let created_at = row.get::<_, PrimitiveDateTime>(9).assume_utc();
+            let updated_at = row.get::<_, PrimitiveDateTime>(10).assume_utc();
+            InventorySupplierSummary {
+                id: row.get(0),
+                organization_id: row.get(1),
+                code: row.get(2),
+                name: row.get(3),
+                tax_code: row.get(4),
+                phone: row.get(5),
+                email: row.get(6),
+                address: row.get(7),
+                active: row.get(8),
+                created_at: format_iso_utc(created_at),
+                updated_at: format_iso_utc(updated_at),
+            }
         })
         .collect();
 
