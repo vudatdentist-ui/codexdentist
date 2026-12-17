@@ -15,11 +15,8 @@ use time::macros::{offset, time};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::IsolationLevel;
 
-const PATIENT_LEAD_SOURCE_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-];
+const PATIENT_LEAD_SOURCE_ROLES: &[AppRole] =
+    &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
 const VALID_GENDERS: &[&str] = &["FEMALE", "MALE", "OTHER", "UNKNOWN"];
 
@@ -168,7 +165,11 @@ pub async fn create_patient(
 
     require_clinic_access(&auth, &clinic_id)?;
 
-    let email = normalize_optional(payload.email.as_deref(), MAX_EMAIL_LEN, "Email is too long.")?;
+    let email = normalize_optional(
+        payload.email.as_deref(),
+        MAX_EMAIL_LEN,
+        "Email is too long.",
+    )?;
     let gender = parse_gender(payload.gender.as_deref())?;
     let visit_reason = normalize_optional(
         payload.visit_reason.as_deref(),
@@ -360,7 +361,11 @@ pub async fn update_patient(
 
     require_clinic_access(&auth, &clinic_id)?;
 
-    let email = normalize_optional(payload.email.as_deref(), MAX_EMAIL_LEN, "Email is too long.")?;
+    let email = normalize_optional(
+        payload.email.as_deref(),
+        MAX_EMAIL_LEN,
+        "Email is too long.",
+    )?;
     let gender = parse_gender(payload.gender.as_deref())?;
     let visit_reason = normalize_optional(
         payload.visit_reason.as_deref(),

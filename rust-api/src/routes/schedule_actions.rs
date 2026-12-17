@@ -1114,8 +1114,9 @@ fn validate_duration(duration: Option<i64>) -> ApiResult<i64> {
 fn parse_datetime_in_vietnam(date_raw: &str, time_raw: &str) -> ApiResult<OffsetDateTime> {
     let date = parse_calendar_date(date_raw)
         .ok_or(ApiError::BadRequest("Invalid appointment date format."))?;
-    let clock = parse_clock_time(time_raw)
-        .ok_or(ApiError::BadRequest("Invalid appointment start time format."))?;
+    let clock = parse_clock_time(time_raw).ok_or(ApiError::BadRequest(
+        "Invalid appointment start time format.",
+    ))?;
     Ok(PrimitiveDateTime::new(date, clock).assume_offset(offset!(+7)))
 }
 

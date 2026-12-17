@@ -12,23 +12,14 @@ use time::macros::offset;
 use time::{Duration, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
 use tokio_postgres::Row;
 
-const CLINICAL_WORKSPACE_VIEWS: &[ViewKey] = &[
-    ViewKey::Clinical,
-    ViewKey::Journey,
-    ViewKey::Treatment,
-];
+const CLINICAL_WORKSPACE_VIEWS: &[ViewKey] =
+    &[ViewKey::Clinical, ViewKey::Journey, ViewKey::Treatment];
 
-const TREATMENT_WORKSPACE_VIEWS: &[ViewKey] = &[
-    ViewKey::Treatment,
-    ViewKey::Journey,
-    ViewKey::Clinical,
-];
+const TREATMENT_WORKSPACE_VIEWS: &[ViewKey] =
+    &[ViewKey::Treatment, ViewKey::Journey, ViewKey::Clinical];
 
-const JOURNEY_WORKSPACE_VIEWS: &[ViewKey] = &[
-    ViewKey::Journey,
-    ViewKey::Clinical,
-    ViewKey::Treatment,
-];
+const JOURNEY_WORKSPACE_VIEWS: &[ViewKey] =
+    &[ViewKey::Journey, ViewKey::Clinical, ViewKey::Treatment];
 
 const MUTABLE_CLINICAL_ROLES: &[AppRole] = &[
     AppRole::Owner,
@@ -1015,7 +1006,9 @@ pub async fn journey_records_workspace(
     let comments: Vec<JourneyCommentSummary> = raw_comments
         .into_iter()
         .map(|comment| {
-            let mut attachments = attachments_by_comment.remove(&comment.id).unwrap_or_default();
+            let mut attachments = attachments_by_comment
+                .remove(&comment.id)
+                .unwrap_or_default();
             if attachments.is_empty()
                 && let Some(ref url) = comment.attachment_url
                 && !url.is_empty()
@@ -1756,7 +1749,10 @@ fn is_contiguous_span(teeth: &[String]) -> bool {
 
     let mut indexes = Vec::with_capacity(teeth.len());
     for tooth in teeth {
-        let Some(idx) = arch.iter().position(|candidate| *candidate == tooth.as_str()) else {
+        let Some(idx) = arch
+            .iter()
+            .position(|candidate| *candidate == tooth.as_str())
+        else {
             return false;
         };
         indexes.push(idx);
@@ -1861,7 +1857,11 @@ mod tests {
         assert_eq!(serialized["entries"][0]["target"]["surface"], "O");
         assert!(serialized["entries"][0]["target"].get("region").is_none());
         assert!(serialized["entries"][1].get("attributes").is_none());
-        assert!(serialized["entries"][1]["target"].get("dentition").is_none());
+        assert!(
+            serialized["entries"][1]["target"]
+                .get("dentition")
+                .is_none()
+        );
 
         // Non-contiguous span must fail
         let bad_span = json!({

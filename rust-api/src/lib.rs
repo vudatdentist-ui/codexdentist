@@ -246,10 +246,12 @@ pub fn build_router(state: AppState) -> Router {
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_UPLOAD_BODY_BYTES));
 
-    let api_v1 = api_v1_uploads.merge(api_v1).layer(middleware::from_fn_with_state(
-        state.clone(),
-        csrf_origin_middleware,
-    ));
+    let api_v1 = api_v1_uploads
+        .merge(api_v1)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            csrf_origin_middleware,
+        ));
 
     let mut router = Router::new()
         .nest("/api/v1", api_v1)

@@ -1055,9 +1055,7 @@ pub async fn reset_patient_odontogram_stages(
         || payload.expected_revisions.current < 0
         || payload.expected_revisions.expected < 0
     {
-        return Err(ApiError::BadRequest(
-            "Invalid odontogram reset parameters.",
-        ));
+        return Err(ApiError::BadRequest("Invalid odontogram reset parameters."));
     }
 
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -1381,8 +1379,8 @@ pub async fn accept_treatment_plan(
     let is_portal_patient =
         auth.session.role == AppRole::Patient && auth.can_access_view(ViewKey::PatientApp);
     if !is_portal_patient {
-        let has_view = auth.can_access_view(ViewKey::Treatment)
-            || auth.can_access_view(ViewKey::Journey);
+        let has_view =
+            auth.can_access_view(ViewKey::Treatment) || auth.can_access_view(ViewKey::Journey);
         if !has_view {
             return Err(ApiError::Forbidden);
         }
@@ -1973,8 +1971,9 @@ pub async fn record_journey_service_progress(
     let assistant_secondary_id = normalize_optional_str(payload.assistant_secondary_id.as_deref());
     let note = normalize_optional_str(payload.note.as_deref());
 
-    let to_progress_percent = parse_progress(payload.to_progress_percent)
-        .ok_or(ApiError::BadRequest("Progress percent must be between 0 and 100."))?;
+    let to_progress_percent = parse_progress(payload.to_progress_percent).ok_or(
+        ApiError::BadRequest("Progress percent must be between 0 and 100."),
+    )?;
 
     if service_id.is_empty() || performed_by_id.is_empty() {
         return Err(ApiError::BadRequest(
@@ -3559,10 +3558,7 @@ fn normalize_odontogram_entries(value: Option<&Value>) -> Result<Vec<Value>, &'s
 
         let mut normalized = Map::new();
         normalized.insert("id".to_owned(), Value::String(id.to_owned()));
-        normalized.insert(
-            "conceptId".to_owned(),
-            Value::String(concept_id.to_owned()),
-        );
+        normalized.insert("conceptId".to_owned(), Value::String(concept_id.to_owned()));
         normalized.insert("kind".to_owned(), Value::String(kind.to_owned()));
         normalized.insert("status".to_owned(), Value::String(status.to_owned()));
         normalized.insert("target".to_owned(), target);
@@ -4043,9 +4039,7 @@ where
     D: Deserializer<'de>,
 {
     let opt = Option::<String>::deserialize(deserializer)?;
-    let normalized = opt
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty());
+    let normalized = opt.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
     Ok(Some(normalized))
 }
 
@@ -4198,10 +4192,8 @@ mod tests {
 
     #[test]
     fn optional_nullable_consultant_deserialization_distinguishes_omitted_and_null() {
-        let omitted: RecordServiceProgressRequest = serde_json::from_str(
-            r#"{"treatmentServiceId":"ts1","toProgressPercent":50}"#,
-        )
-        .unwrap();
+        let omitted: RecordServiceProgressRequest =
+            serde_json::from_str(r#"{"treatmentServiceId":"ts1","toProgressPercent":50}"#).unwrap();
         assert!(omitted.consultant_id.is_none());
 
         let explicit_null: RecordServiceProgressRequest = serde_json::from_str(
@@ -4214,9 +4206,6 @@ mod tests {
             r#"{"treatmentServiceId":"ts1","consultantId":"u_1","toProgressPercent":50}"#,
         )
         .unwrap();
-        assert_eq!(
-            explicit_val.consultant_id,
-            Some(Some("u_1".to_owned()))
-        );
+        assert_eq!(explicit_val.consultant_id, Some(Some("u_1".to_owned())));
     }
 }

@@ -36,11 +36,8 @@ const MUTABLE_FORMS_ROLES: &[AppRole] = &[
     AppRole::FrontDesk,
 ];
 
-const FILE_ADMIN_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-];
+const FILE_ADMIN_ROLES: &[AppRole] =
+    &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
 const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 
@@ -228,8 +225,8 @@ pub async fn create_form_template(
     let template_type = payload.template_type.trim().to_uppercase();
     let code = payload.code.trim().to_uppercase();
     let name = payload.name.trim().to_owned();
-    let version = normalize_optional_str(payload.version.as_deref())
-        .unwrap_or_else(|| "1.0".to_owned());
+    let version =
+        normalize_optional_str(payload.version.as_deref()).unwrap_or_else(|| "1.0".to_owned());
     let body = normalize_optional_str(payload.body.as_deref());
     let clinic_id = normalize_optional_str(payload.clinic_id.as_deref());
 
@@ -246,7 +243,10 @@ pub async fn create_form_template(
     }
 
     if let Some(ref cid) = clinic_id
-        && !auth.accessible_clinic_ids.iter().any(|allowed| allowed == cid)
+        && !auth
+            .accessible_clinic_ids
+            .iter()
+            .any(|allowed| allowed == cid)
     {
         return Err(ApiError::Forbidden);
     }
@@ -751,8 +751,9 @@ pub async fn create_patient_file(
     let title = payload.title.trim().to_owned();
     let category = normalize_optional_str(payload.category.as_deref())
         .unwrap_or_else(|| "CLINICAL_IMAGE".to_owned());
-    let safe_url = normalize_external_file_url(&payload.url)
-        .ok_or(ApiError::BadRequest("Only valid http:// or https:// URLs are allowed."))?;
+    let safe_url = normalize_external_file_url(&payload.url).ok_or(ApiError::BadRequest(
+        "Only valid http:// or https:// URLs are allowed.",
+    ))?;
 
     if patient_id.is_empty() || title.is_empty() || title.len() > 200 {
         return Err(ApiError::BadRequest(
@@ -966,7 +967,9 @@ pub async fn upload_patient_file(
     let file_kind = classify_patient_file(&sanitized_name, &mime_type)
         .ok_or(ApiError::BadRequest("Unsupported file type."))?;
     if bytes.len() > file_kind.max_bytes() {
-        return Err(ApiError::BadRequest("Uploaded file exceeds allowed size limit."));
+        return Err(ApiError::BadRequest(
+            "Uploaded file exceeds allowed size limit.",
+        ));
     }
 
     validate_upload_content(&bytes, file_kind, &sanitized_name, &mime_type)
@@ -1214,12 +1217,8 @@ pub async fn update_patient_file_governance(
     )
     .await?;
 
-    let prev_ret_iso = prev_retention
-        .map(format_iso_utc)
-        .transpose()?;
-    let next_ret_iso = retention_until
-        .map(format_iso_utc)
-        .transpose()?;
+    let prev_ret_iso = prev_retention.map(format_iso_utc).transpose()?;
+    let next_ret_iso = retention_until.map(format_iso_utc).transpose()?;
 
     write_audit_log(
         &tx,
@@ -1336,10 +1335,8 @@ pub async fn delete_patient_file(
         )
         .await?;
     } else {
-        let effective_provider = resolve_object_provider(
-            storage_provider.as_deref(),
-            source_type.as_deref(),
-        );
+        let effective_provider =
+            resolve_object_provider(storage_provider.as_deref(), source_type.as_deref());
         let effective_key = storage_key.as_deref().or(source_id.as_deref());
 
         if let (Some(provider), Some(key)) = (effective_provider, effective_key) {
@@ -1532,11 +1529,11 @@ pub async fn download_patient_file(
         .await?;
         tx.commit().await?;
 
-        let mut blocked_resp = (StatusCode::LOCKED, "File is not cleared for access.").into_response();
-        blocked_resp.headers_mut().insert(
-            CACHE_CONTROL,
-            HeaderValue::from_static("private, no-store"),
-        );
+        let mut blocked_resp =
+            (StatusCode::LOCKED, "File is not cleared for access.").into_response();
+        blocked_resp
+            .headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
         blocked_resp
             .headers_mut()
             .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -1602,9 +1599,10 @@ pub async fn download_patient_file(
         .ok_or(ApiError::NotFound)?;
 
     let key_owned = selected_key.to_owned();
-    let bytes = tokio::task::spawn_blocking(move || read_private_local_file(&storage_root, &key_owned))
-        .await
-        .map_err(|err| ApiError::from_internal("patient_file_read_join", err))??;
+    let bytes =
+        tokio::task::spawn_blocking(move || read_private_local_file(&storage_root, &key_owned))
+            .await
+            .map_err(|err| ApiError::from_internal("patient_file_read_join", err))??;
 
     if verify_original_checksum
         && let Some(ref expected_hex) = checksum_sha256
@@ -1667,10 +1665,9 @@ pub async fn download_patient_file(
         .map_err(|err| ApiError::from_internal("download_response_build", err))?;
 
     // Ensure strict no-store header even if middleware does not wrap this handler.
-    response.headers_mut().insert(
-        CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("private, no-store"));
 
     Ok(response)
 }
@@ -2298,9 +2295,7 @@ fn normalize_form_responses(value: &Value, completed_by: &str) -> Option<Value> 
 
 pub fn normalize_external_file_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.len() > 2048
-        || trimmed.bytes().any(|b| b <= 0x20 || b == 0x7f)
+    if trimmed.is_empty() || trimmed.len() > 2048 || trimmed.bytes().any(|b| b <= 0x20 || b == 0x7f)
     {
         return None;
     }
@@ -2348,10 +2343,7 @@ fn sanitize_file_name(file_name: &str) -> String {
         .chars()
         .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '.' | '-' | ' '))
         .collect();
-    let collapsed = filtered
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join("-");
+    let collapsed = filtered.split_whitespace().collect::<Vec<_>>().join("-");
     let truncated: String = collapsed.chars().take(120).collect();
     if truncated.is_empty() || truncated == "." || truncated == ".." {
         "patient-file".to_owned()
@@ -2457,7 +2449,10 @@ fn parse_optional_timestamp_vietnam(raw: &str) -> Option<OffsetDateTime> {
     let day: u8 = parts[2].parse().ok()?;
     let month = Month::try_from(month_u8).ok()?;
     let date = Date::from_calendar_date(year, month, day).ok()?;
-    Some(date.with_time(time!(00:00:00)).assume_offset(offset!(+07:00)))
+    Some(
+        date.with_time(time!(00:00:00))
+            .assume_offset(offset!(+07:00)),
+    )
 }
 
 fn normalize_optional_str(value: Option<&str>) -> Option<String> {
@@ -2530,7 +2525,8 @@ mod tests {
                 .is_err()
         );
 
-        let svg_payload = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>";
+        let svg_payload =
+            b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>";
         assert!(
             validate_upload_content(svg_payload, PatientFileKind::Image, "x.png", "image/png")
                 .is_err()
