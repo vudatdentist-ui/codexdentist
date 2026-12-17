@@ -1335,18 +1335,18 @@ fn format_vietnam_time(dt: OffsetDateTime) -> String {
 
 fn format_vietnam_date(dt: OffsetDateTime) -> String {
     let vn = dt.to_offset(offset!(+7));
-    format!("{:02}/{:02}/{}", vn.day(), u8::from(vn.month()), vn.year())
+    format!("{}/{}/{:02}", vn.day(), u8::from(vn.month()), vn.year() % 100)
 }
 
 fn format_vietnam_datetime(dt: OffsetDateTime) -> String {
     let vn = dt.to_offset(offset!(+7));
     format!(
-        "{:02}:{:02} {:02}/{:02}/{}",
+        "{:02}:{:02} {}/{}/{:02}",
         vn.hour(),
         vn.minute(),
         vn.day(),
         u8::from(vn.month()),
-        vn.year()
+        vn.year() % 100
     )
 }
 

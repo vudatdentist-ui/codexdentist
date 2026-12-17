@@ -25,6 +25,7 @@ const RUST_API_URL = (process.env.RUST_API_URL || "http://127.0.0.1:8080").repla
 const ORIGIN = process.env.APP_BASE_URL || "http://127.0.0.1:3000";
 
 const VOLATILE_KEYS = new Set(["generatedAt", "syncedAt", "timestamp"]);
+const UNORDERED_ID_ARRAYS = new Set(["clinicIds"]);
 
 async function rustLogin(email, password) {
   const res = await fetch(`${RUST_API_URL}/api/v1/auth/login`, {
@@ -109,6 +110,8 @@ function diffValues(expected, actual, path = "$", diffs = [], maxDiffs = 25) {
         diffs.push(`${path}.${key}: MISSING in Rust (Next=${JSON.stringify(expected[key])?.slice(0, 100)})`);
       } else if (!(key in expected)) {
         diffs.push(`${path}.${key}: EXTRA in Rust (Rust=${JSON.stringify(actual[key])?.slice(0, 100)})`);
+      } else if (UNORDERED_ID_ARRAYS.has(key) && Array.isArray(expected[key]) && Array.isArray(actual[key])) {
+        diffValues([...expected[key]].sort(), [...actual[key]].sort(), `${path}.${key}`, diffs, maxDiffs);
       } else {
         diffValues(expected[key], actual[key], `${path}.${key}`, diffs, maxDiffs);
       }

@@ -929,26 +929,33 @@ fn build_service_mix(invoice_items: &[ReportInvoiceItemRow]) -> Vec<ReportServic
 fn build_provider_performance(
     period_appointments: &[&ReportAppointmentRow],
 ) -> Vec<ReportProviderPerformance> {
-    let mut providers: HashMap<&str, ReportProviderPerformance> = HashMap::new();
+    let mut index_by_id: HashMap<&str, usize> = HashMap::new();
+    let mut result: Vec<ReportProviderPerformance> = Vec::new();
 
     for appt in period_appointments {
         let pid = appt.provider_id.as_str();
-        let entry = providers
-            .entry(pid)
-            .or_insert_with(|| ReportProviderPerformance {
+        let idx = if let Some(&existing) = index_by_id.get(pid) {
+            existing
+        } else {
+            let next_idx = result.len();
+            index_by_id.insert(pid, next_idx);
+            result.push(ReportProviderPerformance {
                 provider_id: appt.provider_id.clone(),
                 name: appt.provider_name.clone(),
                 role: appt.provider_role.clone(),
                 visits: 0,
                 completed: 0,
             });
-        entry.visits += 1;
-        if appt.status == "COMPLETED" {
-            entry.completed += 1;
+            next_idx
+        };
+        if let Some(entry) = result.get_mut(idx) {
+            entry.visits += 1;
+            if appt.status == "COMPLETED" {
+                entry.completed += 1;
+            }
         }
     }
 
-    let mut result: Vec<ReportProviderPerformance> = providers.into_values().collect();
     result.sort_by_key(|item| std::cmp::Reverse(item.visits));
     result.truncate(8);
     result

@@ -5699,23 +5699,18 @@ fn crm_lead_source_to_patient_source(source: Option<&str>) -> &'static str {
 
 fn notification_delivery_mode() -> String {
     if let Ok(mode) = std::env::var("NOTIFICATION_DELIVERY_MODE") {
-        let trimmed = mode.trim();
+        let trimmed = mode.trim().to_ascii_lowercase();
         if !trimmed.is_empty() {
-            return trimmed.to_owned();
+            return trimmed;
         }
     }
-    if std::env::var("RESEND_API_KEY")
+    let is_prod = std::env::var("NODE_ENV")
         .ok()
-        .is_some_and(|v| !v.trim().is_empty())
-    {
-        "resend".to_owned()
-    } else if std::env::var("SMTP_HOST")
-        .ok()
-        .is_some_and(|v| !v.trim().is_empty())
-    {
-        "smtp".to_owned()
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("production"));
+    if is_prod {
+        "disabled".to_owned()
     } else {
-        "demo".to_owned()
+        "log".to_owned()
     }
 }
 
