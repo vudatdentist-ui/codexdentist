@@ -1,0 +1,74 @@
+name: Rust API CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: codexdentist
+          POSTGRES_PASSWORD: codexdentist
+          POSTGRES_DB: codexdentist
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U codexdentist -d codexdentist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://codexdentist:codexdentist@127.0.0.1:5432/codexdentist?schema=public
+      NODE_ENV: test
+      CARGO_NET_RETRY: "5"
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Node dependencies for Prisma migrations and seed
+        run: npm ci --include=dev --no-audit --no-fund
+
+      - name: Deploy Prisma migrations and seed PostgreSQL 17
+        run: |
+          npx prisma migrate deploy
+          npx prisma db seed
+
+      - name: Install Rust stable toolchain with rustfmt and clippy
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+
+      - name: Check formatting (rustfmt)
+        run: cargo fmt --manifest-path rust-api/Cargo.toml --all --check
+
+      - name: Run Clippy lints
+        run: cargo clippy --manifest-path rust-api/Cargo.toml --all-targets -- -D warnings
+
+      - name: Run unit and PostgreSQL 17 integration tests
+        run: cargo test --manifest-path rust-api/Cargo.toml -- --nocapture
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+
+      - name: Audit Rust dependencies
+        working-directory: rust-api
+        run: cargo audit
