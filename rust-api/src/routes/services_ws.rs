@@ -819,8 +819,12 @@ pub async fn services_workspace(
             ServiceCatalogSummary {
                 id: item.id,
                 code: item.code,
-                category_code: item.category_code.unwrap_or_else(|| "diagnostics".to_owned()),
-                category_name: item.category_name.unwrap_or_else(|| "Chưa phân nhóm".to_owned()),
+                category_code: item
+                    .category_code
+                    .unwrap_or_else(|| "diagnostics".to_owned()),
+                category_name: item
+                    .category_name
+                    .unwrap_or_else(|| "Chưa phân nhóm".to_owned()),
                 name: item.name,
                 name_en: item.name_en,
                 status: item.status,
@@ -934,7 +938,12 @@ fn sort_service_steps(steps: &[RawServiceStep]) -> Vec<ServiceStepSummary> {
 
 fn format_vietnam_date_iso(dt: OffsetDateTime) -> String {
     let vn = dt.to_offset(offset!(+7));
-    format!("{:04}-{:02}-{:02}", vn.year(), u8::from(vn.month()), vn.day())
+    format!(
+        "{:04}-{:02}-{:02}",
+        vn.year(),
+        u8::from(vn.month()),
+        vn.day()
+    )
 }
 
 fn format_vietnam_datetime_en_gb(dt: OffsetDateTime) -> String {
@@ -953,7 +962,14 @@ fn format_vietnam_datetime_en_gb(dt: OffsetDateTime) -> String {
         Month::November => "Nov",
         Month::December => "Dec",
     };
-    format!("{} {} {}, {:02}:{:02}", vn.day(), month_short, vn.year(), vn.hour(), vn.minute())
+    format!(
+        "{} {} {}, {:02}:{:02}",
+        vn.day(),
+        month_short,
+        vn.year(),
+        vn.hour(),
+        vn.minute()
+    )
 }
 
 fn format_iso_utc(dt: OffsetDateTime) -> String {

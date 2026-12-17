@@ -623,7 +623,11 @@ pub async fn reports_workspace(
         })
         .collect();
 
-    let summary = build_summary(&clinic_reports, period_appointments.len(), period_patients.len());
+    let summary = build_summary(
+        &clinic_reports,
+        period_appointments.len(),
+        period_patients.len(),
+    );
     let aging = build_aging(&invoices, now);
     let trend = build_trend(
         trend_start_date,
@@ -929,13 +933,15 @@ fn build_provider_performance(
 
     for appt in period_appointments {
         let pid = appt.provider_id.as_str();
-        let entry = providers.entry(pid).or_insert_with(|| ReportProviderPerformance {
-            provider_id: appt.provider_id.clone(),
-            name: appt.provider_name.clone(),
-            role: appt.provider_role.clone(),
-            visits: 0,
-            completed: 0,
-        });
+        let entry = providers
+            .entry(pid)
+            .or_insert_with(|| ReportProviderPerformance {
+                provider_id: appt.provider_id.clone(),
+                name: appt.provider_name.clone(),
+                role: appt.provider_role.clone(),
+                visits: 0,
+                completed: 0,
+            });
         entry.visits += 1;
         if appt.status == "COMPLETED" {
             entry.completed += 1;
@@ -1019,16 +1025,18 @@ fn ensure_source_entry<'a>(
         .filter(|s| !s.is_empty())
         .unwrap_or("Không rõ")
         .to_owned();
-    sources.entry(source.clone()).or_insert_with(|| ReportPatientSourceMixItem {
-        source,
-        patient_count: 0,
-        new_patient_count: 0,
-        production: 0.0,
-        collection: 0.0,
-        manual_cost: 0.0,
-        roi_percent: None,
-        commission_due: 0.0,
-    })
+    sources
+        .entry(source.clone())
+        .or_insert_with(|| ReportPatientSourceMixItem {
+            source,
+            patient_count: 0,
+            new_patient_count: 0,
+            production: 0.0,
+            collection: 0.0,
+            manual_cost: 0.0,
+            roi_percent: None,
+            commission_due: 0.0,
+        })
 }
 
 fn is_within(dt: OffsetDateTime, start: OffsetDateTime, end: OffsetDateTime) -> bool {
@@ -1044,12 +1052,22 @@ fn compute_ratio_percent(numerator: f64, denominator: f64) -> i64 {
 }
 
 fn format_date_key(date: Date) -> String {
-    format!("{:04}-{:02}-{:02}", date.year(), u8::from(date.month()), date.day())
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.year(),
+        u8::from(date.month()),
+        date.day()
+    )
 }
 
 fn format_vietnam_date_short(dt: OffsetDateTime) -> String {
     let vn = dt.to_offset(offset!(+7));
-    format!("{}/{}/{:02}", vn.day(), u8::from(vn.month()), vn.year().rem_euclid(100))
+    format!(
+        "{}/{}/{:02}",
+        vn.day(),
+        u8::from(vn.month()),
+        vn.year().rem_euclid(100)
+    )
 }
 
 fn format_vietnam_datetime_short(dt: OffsetDateTime) -> String {

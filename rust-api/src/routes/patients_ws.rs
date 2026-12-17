@@ -173,7 +173,10 @@ pub async fn patients_workspace(
     auth: AuthContext,
     Query(query): Query<PatientsQuery>,
 ) -> Result<Json<PatientWorkspace>, ApiError> {
-    if !PATIENT_WORKSPACE_VIEWS.iter().any(|&view| auth.can_access_view(view)) {
+    if !PATIENT_WORKSPACE_VIEWS
+        .iter()
+        .any(|&view| auth.can_access_view(view))
+    {
         return Err(ApiError::Forbidden);
     }
 
@@ -604,14 +607,10 @@ pub async fn patients_workspace(
                 .get(&patient.id)
                 .copied()
                 .unwrap_or((None, None));
-            let next_visit = next_visit_dt.map_or_else(
-                || "Not booked".to_owned(),
-                format_en_gb_vietnam_appointment,
-            );
-            let last_visit = last_visit_dt.map_or_else(
-                || "No visit".to_owned(),
-                format_en_gb_vietnam_appointment,
-            );
+            let next_visit = next_visit_dt
+                .map_or_else(|| "Not booked".to_owned(), format_en_gb_vietnam_appointment);
+            let last_visit = last_visit_dt
+                .map_or_else(|| "No visit".to_owned(), format_en_gb_vietnam_appointment);
 
             let balance = balance_by_patient.get(&patient.id).copied().unwrap_or(0.0);
             let plan_statuses = plans_by_patient.get(&patient.id);
@@ -626,7 +625,9 @@ pub async fn patients_workspace(
             PatientSummary {
                 id: patient.id,
                 name: patient.full_name,
-                age: patient.date_of_birth.map_or(0, |dob| age_from_dob(dob, now)),
+                age: patient
+                    .date_of_birth
+                    .map_or(0, |dob| age_from_dob(dob, now)),
                 phone: patient.phone,
                 email: patient.email,
                 gender: patient.gender,
@@ -843,7 +844,12 @@ fn age_from_dob(dob: OffsetDateTime, now: OffsetDateTime) -> u32 {
 
 fn format_vietnam_date_input(dt: OffsetDateTime) -> String {
     let vn = dt.to_offset(offset!(+7));
-    format!("{:04}-{:02}-{:02}", vn.year(), u8::from(vn.month()), vn.day())
+    format!(
+        "{:04}-{:02}-{:02}",
+        vn.year(),
+        u8::from(vn.month()),
+        vn.day()
+    )
 }
 
 fn format_en_gb_vietnam_appointment(dt: OffsetDateTime) -> String {
@@ -862,7 +868,13 @@ fn format_en_gb_vietnam_appointment(dt: OffsetDateTime) -> String {
         Month::November => "Nov",
         Month::December => "Dec",
     };
-    format!("{:02} {}, {:02}:{:02}", vn.day(), month, vn.hour(), vn.minute())
+    format!(
+        "{:02} {}, {:02}:{:02}",
+        vn.day(),
+        month,
+        vn.hour(),
+        vn.minute()
+    )
 }
 
 #[cfg(test)]
@@ -880,7 +892,10 @@ mod tests {
         assert_eq!(format_en_gb_vietnam_appointment(sept), "05 Sept, 08:05");
 
         let midnight_vn = datetime!(2026-12-31 17:00:00 UTC);
-        assert_eq!(format_en_gb_vietnam_appointment(midnight_vn), "01 Jan, 00:00");
+        assert_eq!(
+            format_en_gb_vietnam_appointment(midnight_vn),
+            "01 Jan, 00:00"
+        );
         assert_eq!(format_vietnam_date_input(midnight_vn), "2027-01-01");
     }
 

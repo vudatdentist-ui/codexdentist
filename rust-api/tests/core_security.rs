@@ -598,7 +598,12 @@ async fn wave_a_workspaces_rbac_and_shapes() {
     assert_eq!(owner_patients.status(), StatusCode::OK);
     let owner_patients_json = read_json(owner_patients).await;
     assert_eq!(owner_patients_json["source"], "database");
-    assert!(!owner_patients_json["patients"].as_array().unwrap().is_empty());
+    assert!(
+        !owner_patients_json["patients"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert!(owner_patients_json["amountDueByPatient"].is_object());
 
     let dentist_patients = send_json(

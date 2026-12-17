@@ -128,7 +128,10 @@ pub async fn schedule_workspace(
     auth: AuthContext,
     Query(query): Query<ScheduleQuery>,
 ) -> Result<Json<ScheduleWorkspace>, ApiError> {
-    if !SCHEDULE_WORKSPACE_VIEWS.iter().any(|&view| auth.can_access_view(view)) {
+    if !SCHEDULE_WORKSPACE_VIEWS
+        .iter()
+        .any(|&view| auth.can_access_view(view))
+    {
         return Err(ApiError::Forbidden);
     }
 
@@ -592,11 +595,7 @@ fn format_iso_utc(dt: OffsetDateTime) -> String {
 
 fn compute_duration_minutes(starts_at: OffsetDateTime, ends_at: OffsetDateTime) -> u64 {
     let minutes = ((ends_at - starts_at).as_seconds_f64() / 60.0).round();
-    if minutes <= 0.0 {
-        0
-    } else {
-        minutes as u64
-    }
+    if minutes <= 0.0 { 0 } else { minutes as u64 }
 }
 
 #[cfg(test)]
@@ -610,7 +609,10 @@ mod tests {
         let utc_evening = datetime!(2026-05-10 18:30:00 UTC);
         let (start, end) = current_vietnam_day_range(utc_evening);
         assert_eq!(start, to_utc_primitive(datetime!(2026-05-10 17:00:00 UTC)));
-        assert_eq!(end, to_utc_primitive(datetime!(2026-05-11 16:59:59.999 UTC)));
+        assert_eq!(
+            end,
+            to_utc_primitive(datetime!(2026-05-11 16:59:59.999 UTC))
+        );
     }
 
     #[test]
@@ -621,10 +623,19 @@ mod tests {
         assert_eq!(appointment_status_label("UNKNOWN"), "Confirmed");
 
         let multi = vec!["HYGIENIST".to_owned(), "DENTIST".to_owned()];
-        assert_eq!(provider_role_for_schedule("CLINIC_MANAGER", &multi), "DENTIST");
+        assert_eq!(
+            provider_role_for_schedule("CLINIC_MANAGER", &multi),
+            "DENTIST"
+        );
         let hyg = vec!["HYGIENIST".to_owned()];
-        assert_eq!(provider_role_for_schedule("CLINIC_MANAGER", &hyg), "HYGIENIST");
-        assert_eq!(provider_role_for_schedule("CLINIC_MANAGER", &[]), "CLINIC_MANAGER");
+        assert_eq!(
+            provider_role_for_schedule("CLINIC_MANAGER", &hyg),
+            "HYGIENIST"
+        );
+        assert_eq!(
+            provider_role_for_schedule("CLINIC_MANAGER", &[]),
+            "CLINIC_MANAGER"
+        );
         assert_eq!(provider_role_for_schedule("OWNER", &[]), "DENTIST");
 
         assert_eq!(normalize_operational_status(Some("BUSY")), "BUSY");
