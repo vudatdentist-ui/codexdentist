@@ -573,3 +573,198 @@ async fn rbac_and_clinic_isolation_denied_for_dentist_and_patient() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn wave_a_workspaces_rbac_and_shapes() {
+    let Some((app, _state)) = db_app() else {
+        eprintln!("skipping DB integration test: DATABASE_URL not set");
+        return;
+    };
+
+    let (owner_cookie, _) = login_as(&app, "owner@nhavista.vn", "demo1234").await;
+    let (dentist_cookie, _) = login_as(&app, "dentist@nhavista.vn", "demo1234").await;
+    let (patient_cookie, _) = login_as(&app, "patient@nhavista.vn", "demo1234").await;
+
+    // 1. Patients workspace (with amountDue for OWNER, omitted for DENTIST, forbidden for PATIENT)
+    let owner_patients = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/patients?includeAmountDue=true",
+        None,
+        Some(&owner_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(owner_patients.status(), StatusCode::OK);
+    let owner_patients_json = read_json(owner_patients).await;
+    assert_eq!(owner_patients_json["source"], "database");
+    assert!(!owner_patients_json["patients"].as_array().unwrap().is_empty());
+    assert!(owner_patients_json["amountDueByPatient"].is_object());
+
+    let dentist_patients = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/patients?includeAmountDue=true",
+        None,
+        Some(&dentist_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(dentist_patients.status(), StatusCode::OK);
+    let dentist_patients_json = read_json(dentist_patients).await;
+    assert!(dentist_patients_json.get("amountDueByPatient").is_none());
+
+    let patient_patients = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/patients",
+        None,
+        Some(&patient_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(patient_patients.status(), StatusCode::FORBIDDEN);
+
+    // 2. Staff directory (OWNER & DENTIST allowed, PATIENT forbidden)
+    let owner_staff = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/staff-directory",
+        None,
+        Some(&owner_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(owner_staff.status(), StatusCode::OK);
+    let owner_staff_json = read_json(owner_staff).await;
+    assert!(!owner_staff_json.as_array().unwrap().is_empty());
+
+    let patient_staff = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/staff-directory",
+        None,
+        Some(&patient_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(patient_staff.status(), StatusCode::FORBIDDEN);
+
+    // 3. Schedule workspace (today & all scopes; PATIENT forbidden)
+    let owner_sched = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/schedule?scope=all",
+        None,
+        Some(&owner_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(owner_sched.status(), StatusCode::OK);
+    let owner_sched_json = read_json(owner_sched).await;
+    assert_eq!(owner_sched_json["source"], "database");
+    assert!(!owner_sched_json["providers"].as_array().unwrap().is_empty());
+
+    let patient_sched = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/schedule",
+        None,
+        Some(&patient_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(patient_sched.status(), StatusCode::FORBIDDEN);
+
+    // 4. Services workspace (OWNER canMutate+canDelete, DENTIST read-only, PATIENT forbidden)
+    let owner_svc = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/services",
+        None,
+        Some(&owner_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(owner_svc.status(), StatusCode::OK);
+    let owner_svc_json = read_json(owner_svc).await;
+    assert_eq!(owner_svc_json["source"], "database");
+    assert_eq!(owner_svc_json["canMutate"], true);
+    assert_eq!(owner_svc_json["canDelete"], true);
+
+    let dentist_svc = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/services",
+        None,
+        Some(&dentist_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(dentist_svc.status(), StatusCode::OK);
+    let dentist_svc_json = read_json(dentist_svc).await;
+    assert_eq!(dentist_svc_json["canMutate"], false);
+    assert_eq!(dentist_svc_json["canDelete"], false);
+
+    let patient_svc = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/services",
+        None,
+        Some(&patient_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(patient_svc.status(), StatusCode::FORBIDDEN);
+
+    // 5. Reports workspace (OWNER allowed, DENTIST & PATIENT forbidden)
+    let owner_rep = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/reports?from=2026-01-01&to=2026-12-31",
+        None,
+        Some(&owner_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(owner_rep.status(), StatusCode::OK);
+    let owner_rep_json = read_json(owner_rep).await;
+    assert_eq!(owner_rep_json["source"], "database");
+    assert_eq!(owner_rep_json["trend"].as_array().unwrap().len(), 7);
+    assert_eq!(owner_rep_json["aging"].as_array().unwrap().len(), 5);
+    assert_eq!(owner_rep_json["signals"].as_array().unwrap().len(), 6);
+
+    let dentist_rep = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/reports",
+        None,
+        Some(&dentist_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(dentist_rep.status(), StatusCode::FORBIDDEN);
+
+    let patient_rep = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/workspaces/reports",
+        None,
+        Some(&patient_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(patient_rep.status(), StatusCode::FORBIDDEN);
+
+    for cookie in [&owner_cookie, &dentist_cookie, &patient_cookie] {
+        let _ = send_json(
+            &app,
+            Method::POST,
+            "/api/v1/auth/logout",
+            Some(TEST_ORIGIN),
+            Some(cookie),
+            None,
+        )
+        .await;
+    }
+}

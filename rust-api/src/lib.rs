@@ -53,6 +53,26 @@ pub fn build_router(state: AppState) -> Router {
             "/workspaces/task-inbox",
             get(routes::workspaces::task_inbox),
         )
+        .route(
+            "/workspaces/patients",
+            get(routes::patients_ws::patients_workspace),
+        )
+        .route(
+            "/workspaces/staff-directory",
+            get(routes::patients_ws::staff_directory),
+        )
+        .route(
+            "/workspaces/schedule",
+            get(routes::schedule_ws::schedule_workspace),
+        )
+        .route(
+            "/workspaces/services",
+            get(routes::services_ws::services_workspace),
+        )
+        .route(
+            "/workspaces/reports",
+            get(routes::reports_ws::reports_workspace),
+        )
         .fallback(api_not_found)
         .layer(middleware::from_fn_with_state(
             state.clone(),
