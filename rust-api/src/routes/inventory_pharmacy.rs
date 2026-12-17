@@ -1616,12 +1616,9 @@ pub async fn create_inventory_item(
     require_inventory_mutation(&auth)?;
 
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Item name is required.")?;
-    let category_input = normalize_optional_str(
-        payload.category.as_deref(),
-        120,
-        "Category is too long.",
-    )?
-    .unwrap_or_else(|| "Consumable".to_owned());
+    let category_input =
+        normalize_optional_str(payload.category.as_deref(), 120, "Category is too long.")?
+            .unwrap_or_else(|| "Consumable".to_owned());
     let unit = normalize_optional_str(payload.unit.as_deref(), 64, "Unit is too long.")?
         .unwrap_or_else(|| "unit".to_owned());
     let minimum_stock = parse_optional_non_negative_decimal(
@@ -1639,8 +1636,11 @@ pub async fn create_inventory_item(
         "averageUnitCost must be a non-negative number.",
     )?;
     let clinic_scope = normalize_clinic_id(payload.clinic_id.as_deref(), &auth)?;
-    let supplier_id =
-        normalize_optional_str(payload.supplier_id.as_deref(), 128, "supplierId is too long.")?;
+    let supplier_id = normalize_optional_str(
+        payload.supplier_id.as_deref(),
+        128,
+        "supplierId is too long.",
+    )?;
     let supplier_name = normalize_optional_str(
         payload.supplier_name.as_deref(),
         MAX_NAME_LEN,
@@ -1775,12 +1775,9 @@ pub async fn update_inventory_item(
 
     let item_id = require_trimmed(&payload.item_id, 128, "itemId is required.")?;
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Item name is required.")?;
-    let category_input = normalize_optional_str(
-        payload.category.as_deref(),
-        120,
-        "Category is too long.",
-    )?
-    .unwrap_or_else(|| "Consumable".to_owned());
+    let category_input =
+        normalize_optional_str(payload.category.as_deref(), 120, "Category is too long.")?
+            .unwrap_or_else(|| "Consumable".to_owned());
     let unit = normalize_optional_str(payload.unit.as_deref(), 64, "Unit is too long.")?
         .unwrap_or_else(|| "unit".to_owned());
     let minimum_stock = parse_optional_non_negative_decimal(
@@ -1793,8 +1790,11 @@ pub async fn update_inventory_item(
         "averageUnitCost must be a non-negative number.",
     )?;
     let clinic_scope = normalize_clinic_id(payload.clinic_id.as_deref(), &auth)?;
-    let supplier_id =
-        normalize_optional_str(payload.supplier_id.as_deref(), 128, "supplierId is too long.")?;
+    let supplier_id = normalize_optional_str(
+        payload.supplier_id.as_deref(),
+        128,
+        "supplierId is too long.",
+    )?;
     let supplier_name = normalize_optional_str(
         payload.supplier_name.as_deref(),
         MAX_NAME_LEN,
@@ -1931,18 +1931,18 @@ pub async fn update_equipment_asset(
 
     let asset_id = require_trimmed(&payload.asset_id, 128, "assetId is required.")?;
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Equipment name is required.")?;
-    let category = normalize_optional_str(
-        payload.category.as_deref(),
-        120,
-        "Category is too long.",
-    )?
-    .unwrap_or_else(|| "Thiết bị".to_owned());
+    let category =
+        normalize_optional_str(payload.category.as_deref(), 120, "Category is too long.")?
+            .unwrap_or_else(|| "Thiết bị".to_owned());
     let status = parse_asset_status(&payload.status)?;
     let clinic_scope = normalize_clinic_id(payload.clinic_id.as_deref(), &auth)?;
     let purchased_at = parse_optional_date_vietnam(payload.purchased_at.as_deref())?;
     let warranty_ends_at = parse_optional_date_vietnam(payload.warranty_ends_at.as_deref())?;
-    let serial_no =
-        normalize_optional_str(payload.serial_no.as_deref(), 128, "Serial number is too long.")?;
+    let serial_no = normalize_optional_str(
+        payload.serial_no.as_deref(),
+        128,
+        "Serial number is too long.",
+    )?;
     let cost = parse_optional_non_negative_decimal(
         payload.cost.as_ref(),
         "Equipment cost must be a non-negative number.",
@@ -1976,9 +1976,7 @@ pub async fn update_equipment_asset(
     let existing_warranty: Option<PrimitiveDateTime> = existing.get(3);
 
     let next_purchased = purchased_at.map(to_utc_primitive).or(existing_purchased);
-    let next_warranty = warranty_ends_at
-        .map(to_utc_primitive)
-        .or(existing_warranty);
+    let next_warranty = warranty_ends_at.map(to_utc_primitive).or(existing_warranty);
     let cost_str = cost.map(format_decimal_2);
 
     tx.execute(
@@ -2217,7 +2215,9 @@ pub async fn create_purchase_order(
 
     let total_amount = round_2(quantity * unit_cost);
     if !total_amount.is_finite() || total_amount > MAX_DECIMAL_VALUE {
-        return Err(ApiError::BadRequest("Purchase order total exceeds maximum limit."));
+        return Err(ApiError::BadRequest(
+            "Purchase order total exceeds maximum limit.",
+        ));
     }
 
     let org_id = &auth.session.organization_id;
@@ -2346,8 +2346,11 @@ pub async fn receive_purchase_order(
 ) -> ApiResult<Json<InventoryMutationResponse>> {
     require_inventory_mutation(&auth)?;
 
-    let purchase_order_id =
-        require_trimmed(&payload.purchase_order_id, 128, "purchaseOrderId is required.")?;
+    let purchase_order_id = require_trimmed(
+        &payload.purchase_order_id,
+        128,
+        "purchaseOrderId is required.",
+    )?;
     let requested_qty = match payload.receive_quantity.as_ref() {
         None => None,
         Some(raw) => Some(parse_positive_decimal(
@@ -2387,7 +2390,9 @@ pub async fn receive_purchase_order(
     let order_status: String = order_row.get(3);
 
     if order_status == "RECEIVED" {
-        return Err(ApiError::Conflict("Purchase order has already been received."));
+        return Err(ApiError::Conflict(
+            "Purchase order has already been received.",
+        ));
     }
 
     let line_rows = tx
@@ -2410,7 +2415,9 @@ pub async fn receive_purchase_order(
         .await?;
 
     if line_rows.is_empty() {
-        return Err(ApiError::BadRequest("Purchase order has no lines to receive."));
+        return Err(ApiError::BadRequest(
+            "Purchase order has no lines to receive.",
+        ));
     }
 
     struct PoLineRow {
@@ -3169,43 +3176,42 @@ pub async fn printable_prescription_template(
         )
     };
 
-    let (clinic_name, clinic_city, clinic_address, clinic_phone) =
-        if let Some(c) = patient_clinic {
-            c
-        } else if let Some(name) = tpl_clinic_name {
-            (
-                name,
-                tpl_clinic_city.unwrap_or_default(),
-                tpl_clinic_address.unwrap_or_default(),
-                tpl_clinic_phone.unwrap_or_default(),
-            )
-        } else if let Some(fallback_id) = auth
-            .session
-            .active_clinic_id
-            .as_deref()
-            .or_else(|| auth.session.clinic_ids.first().map(String::as_str))
-        {
-            if let Some(crow) = db
-                .query_opt(
-                    r#"SELECT "name", "city", "address", "phone"
+    let (clinic_name, clinic_city, clinic_address, clinic_phone) = if let Some(c) = patient_clinic {
+        c
+    } else if let Some(name) = tpl_clinic_name {
+        (
+            name,
+            tpl_clinic_city.unwrap_or_default(),
+            tpl_clinic_address.unwrap_or_default(),
+            tpl_clinic_phone.unwrap_or_default(),
+        )
+    } else if let Some(fallback_id) = auth
+        .session
+        .active_clinic_id
+        .as_deref()
+        .or_else(|| auth.session.clinic_ids.first().map(String::as_str))
+    {
+        if let Some(crow) = db
+            .query_opt(
+                r#"SELECT "name", "city", "address", "phone"
                        FROM "Clinic"
                        WHERE "id" = $1 AND "organizationId" = $2"#,
-                    &[&fallback_id, org_id],
-                )
-                .await?
-            {
-                (
-                    crow.get::<_, String>(0),
-                    crow.get::<_, String>(1),
-                    crow.get::<_, String>(2),
-                    crow.get::<_, Option<String>>(3).unwrap_or_default(),
-                )
-            } else {
-                (String::new(), String::new(), String::new(), String::new())
-            }
+                &[&fallback_id, org_id],
+            )
+            .await?
+        {
+            (
+                crow.get::<_, String>(0),
+                crow.get::<_, String>(1),
+                crow.get::<_, String>(2),
+                crow.get::<_, Option<String>>(3).unwrap_or_default(),
+            )
         } else {
             (String::new(), String::new(), String::new(), String::new())
-        };
+        }
+    } else {
+        (String::new(), String::new(), String::new(), String::new())
+    };
 
     let items = dedupe_template_items(raw_items)
         .into_iter()
@@ -3281,8 +3287,11 @@ pub async fn create_medication(
         MAX_TEXT_LEN,
         "defaultSig is too long.",
     )?;
-    let default_dose =
-        normalize_optional_str(payload.default_dose.as_deref(), 120, "defaultDose is too long.")?;
+    let default_dose = normalize_optional_str(
+        payload.default_dose.as_deref(),
+        120,
+        "defaultDose is too long.",
+    )?;
     let route = normalize_optional_str(payload.route.as_deref(), 120, "route is too long.")?;
     let frequency =
         normalize_optional_str(payload.frequency.as_deref(), 120, "frequency is too long.")?;
@@ -3377,8 +3386,8 @@ pub async fn create_prescription_template(
 ) -> ApiResult<(StatusCode, Json<PharmacyMutationResponse>)> {
     require_pharmacy_mutation(&auth)?;
 
-    let code = require_trimmed(&payload.code, MAX_CODE_LEN, "Template code is required.")?
-        .to_uppercase();
+    let code =
+        require_trimmed(&payload.code, MAX_CODE_LEN, "Template code is required.")?.to_uppercase();
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Template name is required.")?;
     let diagnosis = normalize_optional_str(
         payload.diagnosis.as_deref(),
@@ -3500,19 +3509,19 @@ pub async fn create_prescription(
     require_pharmacy_mutation(&auth)?;
 
     let patient_id = require_trimmed(&payload.patient_id, 128, "patientId is required.")?;
-    let template_id =
-        normalize_optional_str(payload.template_id.as_deref(), 128, "templateId is too long.")?;
+    let template_id = normalize_optional_str(
+        payload.template_id.as_deref(),
+        128,
+        "templateId is too long.",
+    )?;
     let intent = normalize_optional_str(payload.intent.as_deref(), 32, "intent is too long.")?;
     let diagnosis_input = normalize_optional_str(
         payload.diagnosis.as_deref(),
         MAX_TEXT_LEN,
         "diagnosis is too long.",
     )?;
-    let notes_input = normalize_optional_str(
-        payload.notes.as_deref(),
-        MAX_NOTE_LEN,
-        "notes is too long.",
-    )?;
+    let notes_input =
+        normalize_optional_str(payload.notes.as_deref(), MAX_NOTE_LEN, "notes is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -3709,7 +3718,9 @@ pub async fn sign_prescription(
     let status: String = row.get(2);
 
     if status != "DRAFT" {
-        return Err(ApiError::Conflict("Only draft prescriptions can be signed."));
+        return Err(ApiError::Conflict(
+            "Only draft prescriptions can be signed.",
+        ));
     }
 
     tx.execute(
@@ -4387,8 +4398,11 @@ async fn resolve_template_items(
             return Err(ApiError::BadRequest("Medication sig is too long."));
         }
 
-        let mut med_id =
-            normalize_optional_str(raw.medication_id.as_deref(), 128, "medicationId is too long.")?;
+        let mut med_id = normalize_optional_str(
+            raw.medication_id.as_deref(),
+            128,
+            "medicationId is too long.",
+        )?;
         let manual_drug_name = normalize_optional_str(
             raw.drug_name.as_deref(),
             MAX_NAME_LEN,
@@ -4519,8 +4533,11 @@ async fn resolve_prescription_items(
     let mut items = Vec::new();
 
     for raw in raw_items {
-        let medication_id =
-            normalize_optional_str(raw.medication_id.as_deref(), 128, "medicationId is too long.")?;
+        let medication_id = normalize_optional_str(
+            raw.medication_id.as_deref(),
+            128,
+            "medicationId is too long.",
+        )?;
         let manual_drug_name = normalize_optional_str(
             raw.drug_name.as_deref(),
             MAX_NAME_LEN,
@@ -4858,20 +4875,28 @@ fn strip_vietnamese_diacritics(input: &str) -> String {
             continue;
         }
         let mapped = match ch {
-            'à' | 'á' | 'ạ' | 'ả' | 'ã' | 'â' | 'ầ' | 'ấ' | 'ậ' | 'ẩ' | 'ẫ' | 'ă' | 'ằ'
-            | 'ắ' | 'ặ' | 'ẳ' | 'ẵ' => 'a',
-            'À' | 'Á' | 'Ạ' | 'Ả' | 'Ã' | 'Â' | 'Ầ' | 'Ấ' | 'Ậ' | 'Ẩ' | 'Ẫ' | 'Ă' | 'Ằ'
-            | 'Ắ' | 'Ặ' | 'Ẳ' | 'Ẵ' => 'A',
-            'è' | 'é' | 'ẹ' | 'ẻ' | 'ẽ' | 'ê' | 'ề' | 'ế' | 'ệ' | 'ể' | 'ễ' => 'e',
-            'È' | 'É' | 'Ẹ' | 'Ẻ' | 'Ẽ' | 'Ê' | 'Ề' | 'Ế' | 'Ệ' | 'Ể' | 'Ễ' => 'E',
+            'à' | 'á' | 'ạ' | 'ả' | 'ã' | 'â' | 'ầ' | 'ấ' | 'ậ' | 'ẩ' | 'ẫ' | 'ă' | 'ằ' | 'ắ'
+            | 'ặ' | 'ẳ' | 'ẵ' => 'a',
+            'À' | 'Á' | 'Ạ' | 'Ả' | 'Ã' | 'Â' | 'Ầ' | 'Ấ' | 'Ậ' | 'Ẩ' | 'Ẫ' | 'Ă' | 'Ằ' | 'Ắ'
+            | 'Ặ' | 'Ẳ' | 'Ẵ' => 'A',
+            'è' | 'é' | 'ẹ' | 'ẻ' | 'ẽ' | 'ê' | 'ề' | 'ế' | 'ệ' | 'ể' | 'ễ' => {
+                'e'
+            }
+            'È' | 'É' | 'Ẹ' | 'Ẻ' | 'Ẽ' | 'Ê' | 'Ề' | 'Ế' | 'Ệ' | 'Ể' | 'Ễ' => {
+                'E'
+            }
             'ì' | 'í' | 'ị' | 'ỉ' | 'ĩ' => 'i',
             'Ì' | 'Í' | 'Ị' | 'Ỉ' | 'Ĩ' => 'I',
-            'ò' | 'ó' | 'ọ' | 'ỏ' | 'õ' | 'ô' | 'ồ' | 'ố' | 'ộ' | 'ổ' | 'ỗ' | 'ơ' | 'ờ'
-            | 'ớ' | 'ợ' | 'ở' | 'ỡ' => 'o',
-            'Ò' | 'Ó' | 'Ọ' | 'Ỏ' | 'Õ' | 'Ô' | 'Ồ' | 'Ố' | 'Ộ' | 'Ổ' | 'Ỗ' | 'Ơ' | 'Ờ'
-            | 'Ớ' | 'Ợ' | 'Ở' | 'Ỡ' => 'O',
-            'ù' | 'ú' | 'ụ' | 'ủ' | 'ũ' | 'ư' | 'ừ' | 'ứ' | 'ự' | 'ử' | 'ữ' => 'u',
-            'Ù' | 'Ú' | 'Ụ' | 'Ủ' | 'Ũ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ự' | 'Ử' | 'Ữ' => 'U',
+            'ò' | 'ó' | 'ọ' | 'ỏ' | 'õ' | 'ô' | 'ồ' | 'ố' | 'ộ' | 'ổ' | 'ỗ' | 'ơ' | 'ờ' | 'ớ'
+            | 'ợ' | 'ở' | 'ỡ' => 'o',
+            'Ò' | 'Ó' | 'Ọ' | 'Ỏ' | 'Õ' | 'Ô' | 'Ồ' | 'Ố' | 'Ộ' | 'Ổ' | 'Ỗ' | 'Ơ' | 'Ờ' | 'Ớ'
+            | 'Ợ' | 'Ở' | 'Ỡ' => 'O',
+            'ù' | 'ú' | 'ụ' | 'ủ' | 'ũ' | 'ư' | 'ừ' | 'ứ' | 'ự' | 'ử' | 'ữ' => {
+                'u'
+            }
+            'Ù' | 'Ú' | 'Ụ' | 'Ủ' | 'Ũ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ự' | 'Ử' | 'Ữ' => {
+                'U'
+            }
             'ỳ' | 'ý' | 'ỵ' | 'ỷ' | 'ỹ' => 'y',
             'Ỳ' | 'Ý' | 'Ỵ' | 'Ỷ' | 'Ỹ' => 'Y',
             'đ' => 'd',
@@ -4945,7 +4970,10 @@ fn parse_flexible_bool(input: Option<&FlexibleBool>) -> bool {
         None => false,
         Some(FlexibleBool::Bool(b)) => *b,
         Some(FlexibleBool::String(s)) => {
-            matches!(s.trim().to_lowercase().as_str(), "on" | "true" | "1" | "yes")
+            matches!(
+                s.trim().to_lowercase().as_str(),
+                "on" | "true" | "1" | "yes"
+            )
         }
     }
 }
@@ -5086,12 +5114,17 @@ fn parse_optional_date_vietnam(raw: Option<&str>) -> ApiResult<Option<OffsetDate
     };
     let date_part = s.get(..10).unwrap_or(s);
     let mut parts = date_part.split('-');
-    let (Some(y), Some(m), Some(d), None) = (parts.next(), parts.next(), parts.next(), parts.next())
+    let (Some(y), Some(m), Some(d), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
     else {
-        return Err(ApiError::BadRequest("Invalid date format (expected YYYY-MM-DD)."));
+        return Err(ApiError::BadRequest(
+            "Invalid date format (expected YYYY-MM-DD).",
+        ));
     };
     if y.len() != 4 || m.len() != 2 || d.len() != 2 {
-        return Err(ApiError::BadRequest("Invalid date format (expected YYYY-MM-DD)."));
+        return Err(ApiError::BadRequest(
+            "Invalid date format (expected YYYY-MM-DD).",
+        ));
     }
     let year: i32 = y
         .parse()
@@ -5102,8 +5135,8 @@ fn parse_optional_date_vietnam(raw: Option<&str>) -> ApiResult<Option<OffsetDate
     let day: u8 = d
         .parse()
         .map_err(|_| ApiError::BadRequest("Invalid date day."))?;
-    let month = Month::try_from(month_u8)
-        .map_err(|_| ApiError::BadRequest("Invalid date month."))?;
+    let month =
+        Month::try_from(month_u8).map_err(|_| ApiError::BadRequest("Invalid date month."))?;
     let date = Date::from_calendar_date(year, month, day)
         .map_err(|_| ApiError::BadRequest("Invalid calendar date."))?;
     let vn_dt = PrimitiveDateTime::new(date, time!(00:00:00)).assume_offset(offset!(+7));
@@ -5220,8 +5253,7 @@ mod tests {
         assert_eq!(next_adj, 8.0);
 
         // Stock-out to exact zero succeeds
-        let (delta_out, next_out) =
-            compute_next_stock_quantity(5.0, "CONSUMPTION", 5.0).unwrap();
+        let (delta_out, next_out) = compute_next_stock_quantity(5.0, "CONSUMPTION", 5.0).unwrap();
         assert_eq!(delta_out, -5.0);
         assert_eq!(next_out, 0.0);
 
@@ -5326,7 +5358,10 @@ mod tests {
     #[test]
     fn vietnamese_code_normalization_and_money_parsing() {
         assert_eq!(normalized_code("Vật tư tiêu hao", 32), "VAT-TU-TIEU-HAO");
-        assert_eq!(supplier_code_base("Công ty Dược phẩm Sài Gòn"), "CONG-TY-DUOC-PHAM");
+        assert_eq!(
+            supplier_code_base("Công ty Dược phẩm Sài Gòn"),
+            "CONG-TY-DUOC-PHAM"
+        );
         assert_eq!(supplier_code_base("   "), "NCC");
 
         assert_eq!(parse_money_or_decimal_text("500k"), Some(500_000.0));

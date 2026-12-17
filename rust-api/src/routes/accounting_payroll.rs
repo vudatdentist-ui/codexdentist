@@ -20,17 +20,11 @@ use time::macros::{offset, time};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
 use tokio_postgres::{IsolationLevel, Transaction};
 
-const MUTABLE_ACCOUNTING_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-];
+const MUTABLE_ACCOUNTING_ROLES: &[AppRole] =
+    &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
-const MUTABLE_STAFF_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-];
+const MUTABLE_STAFF_ROLES: &[AppRole] =
+    &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
 const MAX_ID_LEN: usize = 128;
 const MAX_TEXT_LEN: usize = 500;
@@ -909,7 +903,12 @@ pub async fn accounting_workspace(
     };
 
     let (summary, collections_cents) = build_accounting_summary(&period_month, &all_entries);
-    let pnl_lines = build_pnl_lines(&all_entries, &categories, &budget_targets, collections_cents);
+    let pnl_lines = build_pnl_lines(
+        &all_entries,
+        &categories,
+        &budget_targets,
+        collections_cents,
+    );
 
     let can_mutate =
         has_any_role(auth.session.role_context(), MUTABLE_ACCOUNTING_ROLES) && clinics_count > 0;
@@ -1014,7 +1013,9 @@ pub async fn create_accounting_entry(
             &[&category_id, org_id],
         )
         .await?
-        .ok_or(ApiError::BadRequest("Selected accounting category was not found."))?;
+        .ok_or(ApiError::BadRequest(
+            "Selected accounting category was not found.",
+        ))?;
 
     let category_kind: String = category.get(1);
     if category_kind != kind {
@@ -1101,8 +1102,11 @@ pub async fn update_accounting_budget_target(
         return Err(ApiError::Forbidden);
     }
 
-    let clinic_id =
-        normalize_optional(payload.clinic_id.as_deref(), MAX_ID_LEN, "Clinic ID is too long.")?;
+    let clinic_id = normalize_optional(
+        payload.clinic_id.as_deref(),
+        MAX_ID_LEN,
+        "Clinic ID is too long.",
+    )?;
     if let Some(ref cid) = clinic_id
         && !auth.accessible_clinic_ids.iter().any(|id| id == cid)
     {
@@ -1113,7 +1117,9 @@ pub async fn update_accounting_budget_target(
         require_non_empty(&payload.category_id, MAX_ID_LEN, "Category ID is required.")?;
     let period_month = payload.period_month.trim().to_owned();
     if !is_valid_period_month(&period_month) {
-        return Err(ApiError::BadRequest("Period month must be in YYYY-MM format."));
+        return Err(ApiError::BadRequest(
+            "Period month must be in YYYY-MM format.",
+        ));
     }
     let target_bp = parse_percent_bp(&payload.target_percent)?;
     let warning_bp = match payload.warning_percent {
@@ -1148,7 +1154,9 @@ pub async fn update_accounting_budget_target(
         )
         .await?;
     if category_exists.is_none() {
-        return Err(ApiError::BadRequest("Selected accounting category was not found."));
+        return Err(ApiError::BadRequest(
+            "Selected accounting category was not found.",
+        ));
     }
 
     let existing = tx
@@ -2319,7 +2327,9 @@ fn parse_vietnam_date_midnight(raw: &str) -> ApiResult<OffsetDateTime> {
     let trimmed = raw.trim();
     let parts: Vec<&str> = trimmed.split('-').collect();
     if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
-        return Err(ApiError::BadRequest("Occurred date must be in YYYY-MM-DD format."));
+        return Err(ApiError::BadRequest(
+            "Occurred date must be in YYYY-MM-DD format.",
+        ));
     }
     let year: i32 = parts[0]
         .parse()
@@ -2764,7 +2774,10 @@ mod tests {
 
     #[test]
     fn payroll_csv_sanitizes_formula_injection_and_serializes_camel_case() {
-        assert_eq!(csv_cell("=HYPERLINK(\"http://evil\")"), "\"'=HYPERLINK(\"\"http://evil\"\")\"");
+        assert_eq!(
+            csv_cell("=HYPERLINK(\"http://evil\")"),
+            "\"'=HYPERLINK(\"\"http://evil\"\")\""
+        );
         assert_eq!(csv_cell("+84901234567"), "'+84901234567");
         assert_eq!(csv_cell("@admin"), "'@admin");
         assert_eq!(csv_cell("NV000001"), "NV000001");

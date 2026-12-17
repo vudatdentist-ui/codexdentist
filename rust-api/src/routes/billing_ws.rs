@@ -1068,17 +1068,16 @@ async fn load_billing_workspace(
             let paid_at = inst
                 .get::<_, Option<PrimitiveDateTime>>(6)
                 .map(PrimitiveDateTime::assume_utc);
-            installments_by_plan
-                .entry(plan_id)
-                .or_default()
-                .push(BillingPaymentPlanInstallmentSummary {
+            installments_by_plan.entry(plan_id).or_default().push(
+                BillingPaymentPlanInstallmentSummary {
                     id: inst.get(0),
                     sequence: inst.get(2),
                     amount: cents_to_f64(inst.get(3)),
                     due_at: format_vietnam_date_iso(due_at),
                     status: inst.get(5),
                     paid_at: paid_at.map(format_vietnam_date_iso),
-                });
+                },
+            );
         }
     }
 
@@ -1150,11 +1149,7 @@ async fn load_billing_workspace(
                 allocated_amount: amount,
                 unallocated_amount: 0.0,
                 method: p.method.clone(),
-                reference: Some(
-                    p.reference
-                        .clone()
-                        .unwrap_or_else(|| p.invoice_no.clone()),
-                ),
+                reference: Some(p.reference.clone().unwrap_or_else(|| p.invoice_no.clone())),
                 received_at: format_vietnam_date_iso(p.paid_at),
                 received_at_iso: format_iso_utc(p.paid_at),
             });

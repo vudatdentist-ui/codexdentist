@@ -1297,8 +1297,11 @@ pub async fn void_invoice(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceVoid)?;
 
-    let invoice_no =
-        require_non_empty(&payload.invoice_no, MAX_ID_LEN, "Invoice number is required.")?;
+    let invoice_no = require_non_empty(
+        &payload.invoice_no,
+        MAX_ID_LEN,
+        "Invoice number is required.",
+    )?;
     let reason = normalize_optional(
         payload.reason.as_deref(),
         MAX_TEXT_LEN,
@@ -1610,8 +1613,11 @@ pub async fn adjust_invoice_amount(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceVoid)?;
 
-    let invoice_no =
-        require_non_empty(&payload.invoice_no, MAX_ID_LEN, "Invoice number is required.")?;
+    let invoice_no = require_non_empty(
+        &payload.invoice_no,
+        MAX_ID_LEN,
+        "Invoice number is required.",
+    )?;
     let amount_cents = parse_money_cents(&payload.amount)?;
     if amount_cents <= 0 {
         return Err(ApiError::BadRequest("Invoice amount must be positive."));
@@ -1705,8 +1711,8 @@ pub async fn adjust_invoice_amount(
         .get(0);
 
     let first_item = items.first();
-    let single_unit_item = items.len() == 1
-        && first_item.is_some_and(|row| row.get::<_, i64>(1) == 100);
+    let single_unit_item =
+        items.len() == 1 && first_item.is_some_and(|row| row.get::<_, i64>(1) == 100);
 
     if !single_unit_item || paid_amount_cents != 0 || has_payments_or_allocs {
         return Err(ApiError::Conflict(
@@ -1785,8 +1791,11 @@ pub async fn record_invoice_refund(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingPaymentRefund)?;
 
-    let invoice_no =
-        require_non_empty(&payload.invoice_no, MAX_ID_LEN, "Invoice number is required.")?;
+    let invoice_no = require_non_empty(
+        &payload.invoice_no,
+        MAX_ID_LEN,
+        "Invoice number is required.",
+    )?;
     let requested_cents = parse_money_cents(&payload.amount)?;
     if requested_cents <= 0 {
         return Err(ApiError::BadRequest("Refund amount must be positive."));
@@ -1803,9 +1812,7 @@ pub async fn record_invoice_refund(
         .map(str::trim)
         .filter(|s| !s.is_empty());
     let Some(idempotency_key) = idempotency_key else {
-        return Err(ApiError::BadRequest(
-            "Refund idempotency key is required.",
-        ));
+        return Err(ApiError::BadRequest("Refund idempotency key is required."));
     };
     if idempotency_key.chars().count() > 128 {
         return Err(ApiError::BadRequest(
@@ -2647,7 +2654,11 @@ async fn attribute_invoice_refund(
 
     let mut receipt_gross_bases = Vec::with_capacity(shares.len());
     for share in &shares {
-        let prior_refunded = prior.by_receipt.get(&share.receipt_id).copied().unwrap_or(0);
+        let prior_refunded = prior
+            .by_receipt
+            .get(&share.receipt_id)
+            .copied()
+            .unwrap_or(0);
         let gross = if let Some(&prev_gross) = prior.gross_bases.get(&share.receipt_id) {
             prev_gross
         } else if let Some(&accrued_base) = accrual_by_receipt.get(&share.receipt_id) {
@@ -2707,8 +2718,7 @@ async fn attribute_invoice_refund(
                 "Commission accrual is unreconciled with refund.",
             ));
         }
-        let next_commission_cents =
-            receipt_commission_cents(next_base_cents, rate_bp, fixed_cents);
+        let next_commission_cents = receipt_commission_cents(next_base_cents, rate_bp, fixed_cents);
 
         tx.execute(
             r#"UPDATE "SourceCommissionAccrual"
@@ -2865,7 +2875,10 @@ async fn load_commission_basis_snapshots(
             .get("commissionBasisLedgerVersion")
             .and_then(Value::as_i64)
             == Some(1);
-        let Some(snapshots) = obj.get("commissionBasisSnapshots").and_then(Value::as_array) else {
+        let Some(snapshots) = obj
+            .get("commissionBasisSnapshots")
+            .and_then(Value::as_array)
+        else {
             return Err(ApiError::Conflict("Commission basis snapshot is invalid."));
         };
         if !version_ok {
@@ -3266,7 +3279,14 @@ async fn upsert_credit_balance_increment(
            SET "clinicId" = EXCLUDED."clinicId",
                "amount" = "PatientCreditBalance"."amount" + EXCLUDED."amount",
                "updatedAt" = $6"#,
-        &[&balance_id, &org_id, &clinic_id, &patient_id, &delta_cents, &now],
+        &[
+            &balance_id,
+            &org_id,
+            &clinic_id,
+            &patient_id,
+            &delta_cents,
+            &now,
+        ],
     )
     .await?;
     Ok(())
@@ -3364,10 +3384,7 @@ pub fn parse_money_text_cents(raw: &str) -> ApiResult<i64> {
 
     // Grouped thousands like "2.000.000" or "2,000,000"
     if is_grouped_thousands(stripped, '.') || is_grouped_thousands(stripped, ',') {
-        let digits: String = stripped
-            .chars()
-            .filter(|ch| ch.is_ascii_digit())
-            .collect();
+        let digits: String = stripped.chars().filter(|ch| ch.is_ascii_digit()).collect();
         let whole: i64 = digits
             .parse()
             .map_err(|_| ApiError::BadRequest("Amount is out of range."))?;
@@ -3597,8 +3614,14 @@ mod tests {
 
     #[test]
     fn money_cent_parsing_is_exact_and_rejects_sub_cent_or_negative() {
-        assert_eq!(parse_money_cents(&MoneyInput::Int(1_500_000)).unwrap(), 150_000_000);
-        assert_eq!(parse_money_cents(&MoneyInput::Float(123.45)).unwrap(), 12_345);
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Int(1_500_000)).unwrap(),
+            150_000_000
+        );
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Float(123.45)).unwrap(),
+            12_345
+        );
         assert_eq!(
             parse_money_cents(&MoneyInput::Text("2.000.000".to_owned())).unwrap(),
             200_000_000
@@ -3650,7 +3673,10 @@ mod tests {
     #[test]
     fn receipt_commission_cents_matches_ts_rounding() {
         assert_eq!(receipt_commission_cents(0, 1000, 5_000_000), 0);
-        assert_eq!(receipt_commission_cents(100_000_000, 550, 5_000_000), 10_500_000);
+        assert_eq!(
+            receipt_commission_cents(100_000_000, 550, 5_000_000),
+            10_500_000
+        );
         assert_eq!(receipt_commission_cents(33_300, 1000, 0), 3_300);
         assert_eq!(receipt_commission_cents(33_500, 1000, 0), 3_400);
     }

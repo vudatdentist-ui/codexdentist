@@ -165,11 +165,14 @@ pub async fn create_service_catalog_item(
 ) -> ApiResult<(StatusCode, Json<ServiceMutationResponse>)> {
     require_service_write(&auth)?;
 
-    let code = require_trimmed(&payload.code, MAX_CODE_LEN, "Service code is required.")?
-        .to_uppercase();
+    let code =
+        require_trimmed(&payload.code, MAX_CODE_LEN, "Service code is required.")?.to_uppercase();
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Service name is required.")?;
-    let name_en =
-        normalize_optional_str(payload.name_en.as_deref(), MAX_NAME_LEN, "nameEn is too long.")?;
+    let name_en = normalize_optional_str(
+        payload.name_en.as_deref(),
+        MAX_NAME_LEN,
+        "nameEn is too long.",
+    )?;
     let category_id =
         require_trimmed(&payload.category_id, 128, "Service categoryId is required.")?;
     let comp_rule_id = normalize_optional_str(
@@ -362,8 +365,11 @@ pub async fn update_service_catalog_item(
 
     let service_id = require_trimmed(&payload.service_id, 128, "serviceId is required.")?;
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Service name is required.")?;
-    let name_en =
-        normalize_optional_str(payload.name_en.as_deref(), MAX_NAME_LEN, "nameEn is too long.")?;
+    let name_en = normalize_optional_str(
+        payload.name_en.as_deref(),
+        MAX_NAME_LEN,
+        "nameEn is too long.",
+    )?;
     let default_price = parse_non_negative_decimal(
         &payload.default_price,
         "defaultPrice must be a non-negative number.",
@@ -1025,8 +1031,8 @@ pub async fn create_compensation_policy(
 ) -> ApiResult<(StatusCode, Json<ServiceMutationResponse>)> {
     require_service_write(&auth)?;
 
-    let code = require_trimmed(&payload.code, MAX_CODE_LEN, "Policy code is required.")?
-        .to_uppercase();
+    let code =
+        require_trimmed(&payload.code, MAX_CODE_LEN, "Policy code is required.")?.to_uppercase();
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Policy name is required.")?;
     let version = normalize_optional_str(payload.version.as_deref(), 32, "version is too long.")?
         .unwrap_or_else(|| "1".to_owned());
@@ -1494,7 +1500,10 @@ fn parse_flexible_bool(input: Option<&FlexibleBool>) -> bool {
         None => false,
         Some(FlexibleBool::Bool(b)) => *b,
         Some(FlexibleBool::String(s)) => {
-            matches!(s.trim().to_lowercase().as_str(), "on" | "true" | "1" | "yes")
+            matches!(
+                s.trim().to_lowercase().as_str(),
+                "on" | "true" | "1" | "yes"
+            )
         }
     }
 }
