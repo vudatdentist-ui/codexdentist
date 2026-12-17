@@ -1,0 +1,207 @@
+name: Rust
+on:
+  push:
+    branches: [codex/rust-rebuild, main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: app_copy
+          POSTGRES_PASSWORD: local_ci_only
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 15
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: app_copy
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+      CARGO_NET_RETRY: '5'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Prepare synthetic clinic and restricted runtime role
+        run: |
+          psql -Xq -v ON_ERROR_STOP=1 -f schema.sql
+          psql -Xq -v ON_ERROR_STOP=1 -v runtime_password=local_ci_runtime -v trial_password=local_ci_trial -f tests/fixture.sql
+          umask 077
+          mkdir -p "$RUNNER_TEMP/original/patient-files/o/p001"
+          printf 'synthetic' > "$RUNNER_TEMP/original/patient-files/o/p001/local-test-original.bin"
+          echo "CD_PRIVATE_ROOT=$RUNNER_TEMP/original" >> "$GITHUB_ENV"
+      - run: cargo test --workspace --locked
+        env:
+          PGUSER: cd_test
+          PGPASSWORD: local_ci_runtime
+          CD_TRIAL_PASSWORD: local_ci_trial
+          SUPER_ADMIN_EMAILS: reserved@example.invalid
+      - name: Reconcile progress events and compensation after concurrent submissions
+        run: |
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$ BEGIN
+            IF (SELECT count(*) FROM "CompensationAccrual") <> 3
+               OR (SELECT sum("totalAmount") FROM "CompensationAccrual") <> 38400
+               OR (SELECT sum(amount) FROM "CompensationAccrualLine") <> 38400
+               OR (SELECT count(*) FROM "InventoryMovement" WHERE type='CONSUMPTION' AND "referenceType"='TreatmentServiceProgressEvent') <> 1 THEN
+              RAISE EXCEPTION 'Unexpected synthetic ledger balances';
+            END IF;
+          END $$;
+          SQL
+      - run: cargo build --workspace --release --locked
+      - name: Verify a signed encrypted restore and reject a changed row
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -c "CREATE ROLE checker LOGIN PASSWORD 'local_ci_check'"
+          umask 077
+          tools="$PWD/target/release"
+          snapshot="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          (
+            cd "$(mktemp -d)"
+            pg_dump --no-owner --no-privileges --format=custom -f clinic.dump
+            "$tools/codexdentist-vault" keygen recovery
+            "$tools/codexdentist-vault" public recovery recipient
+            tar -cf clinic.tar clinic.dump -C "$RUNNER_TEMP" original
+            "$tools/codexdentist-vault" seal recipient "$snapshot" clinic.tar sealed
+            "$tools/codexdentist-release" keygen signing trusted
+            "$tools/codexdentist-release" sign signing sealed signature
+            "$tools/codexdentist-release" verify trusted sealed signature
+            if "$tools/codexdentist-vault" open recovery "$snapshot-wrong" sealed "$RUNNER_TEMP/untrusted.tar"; then exit 1; fi
+            "$tools/codexdentist-vault" open recovery "$snapshot" sealed restored.tar
+            cmp clinic.tar restored.tar
+            mkdir restored
+            tar --extract --file=restored.tar --directory=restored --no-same-owner
+            cmp clinic.dump restored/clinic.dump
+            mv restored/original "$RUNNER_TEMP/recovered"
+            createdb restore_copy
+            pg_restore --no-owner --no-privileges -e -d restore_copy restored/clinic.dump
+          )
+          psql -Xq -d restore_copy --single-transaction -v ON_ERROR_STOP=1 -v runtime_role=cd_test -f runtime.sql
+          PGUSER=cd_test PGPASSWORD=local_ci_runtime psql -XAt -d restore_copy -v ON_ERROR_STOP=1 -c \
+            "SELECT has_table_privilege('public.\"Patient\"','SELECT') AND NOT has_table_privilege('public.\"Patient\"','DELETE') AND NOT has_any_column_privilege('public.\"AuditLog\"','UPDATE')" | grep -qx t
+          for db in app_copy restore_copy; do
+            psql -X -d "$db" -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON ALL TABLES IN SCHEMA public TO checker'
+          done
+          export CD_PARITY_SOURCE=app_copy CD_PARITY_TARGET=restore_copy CD_PARITY_USER=checker CD_PARITY_PASSWORD=local_ci_check CD_PARITY_PORT=5432
+          export CD_FILES_SOURCE="$RUNNER_TEMP/original" CD_FILES_TARGET="$RUNNER_TEMP/recovered"
+          test -d "$CD_FILES_TARGET/patient-files"
+          test -d "$CD_FILES_TARGET/staff-profile"
+          test ! -e "$RUNNER_TEMP/untrusted.tar"
+          target/release/cd-parity
+          if CD_FILES_TARGET="$CD_FILES_SOURCE" target/release/cd-parity; then exit 1; fi
+          printf 'different' > "$CD_FILES_TARGET/patient-files/o/p001/local-test-original.bin"
+          if target/release/cd-parity; then exit 1; fi
+          printf 'different' > "$CD_FILES_SOURCE/patient-files/o/p001/local-test-original.bin"
+          if target/release/cd-parity; then exit 1; fi
+          printf 'synthetic' > "$CD_FILES_SOURCE/patient-files/o/p001/local-test-original.bin"
+          printf 'synthetic' > "$CD_FILES_TARGET/patient-files/o/p001/local-test-original.bin"
+          chmod 644 "$CD_FILES_TARGET/patient-files/o/p001/local-test-original.bin"
+          if target/release/cd-parity; then exit 1; fi
+          chmod 600 "$CD_FILES_TARGET/patient-files/o/p001/local-test-original.bin"
+          ln -s o/p001/local-test-original.bin "$CD_FILES_TARGET/patient-files/link"
+          if target/release/cd-parity; then exit 1; fi
+          unlink "$CD_FILES_TARGET/patient-files/link"
+          target/release/cd-parity
+          createdb --template=restore_copy changed_copy
+          CD_PARITY_TARGET=changed_copy target/release/cd-parity
+          psql -X -d changed_copy -v ON_ERROR_STOP=1 -c "UPDATE \"Patient\" SET phone='changed' WHERE id='p001'"
+          if CD_PARITY_TARGET=changed_copy target/release/cd-parity; then exit 1; fi
+          psql -Xq -d restore_copy --single-transaction -v ON_ERROR_STOP=1 -f trial.sql
+      - name: Exercise recovered records and files through the browser
+        env:
+          PGDATABASE: restore_copy
+          PGUSER: cd_test
+          PGPASSWORD: local_ci_runtime
+          CD_TRIAL_PASSWORD: local_ci_trial
+          SUPER_ADMIN_EMAILS: reserved@example.invalid
+        run: |
+          export CD_PRIVATE_ROOT="$RUNNER_TEMP/recovered"
+          target/release/codexdentist &
+          server=$!
+          trap 'kill "$server"; wait "$server" || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:3187/api/health | jq -e '.status=="ok" and .database=="ok" and .schema=="ok"'
+          kill -0 "$server"
+          suite="$PWD/tests/browser.py"
+          (cd "$(mktemp -d)" && python3 "$suite")
+      - name: Switch back to the original isolated clinic and verify readiness
+        env:
+          PGUSER: cd_test
+          PGPASSWORD: local_ci_runtime
+          CD_TRIAL_PASSWORD: local_ci_trial
+          SUPER_ADMIN_EMAILS: reserved@example.invalid
+        run: |
+          target/release/codexdentist &
+          server=$!
+          trap 'kill "$server"; wait "$server" || true' EXIT
+          curl --silent --show-error --fail --retry 5 --retry-connrefused http://127.0.0.1:3187/health | grep -qx ok
+          curl -fsS http://127.0.0.1:3187/api/health | jq -e '.status=="ok" and .database=="ok" and .schema=="ok"'
+          python3 tests/browser.py
+          admin() { PGUSER=postgres PGPASSWORD=local_ci_only psql -Xq -v ON_ERROR_STOP=1 -c "$1"; }
+          expect_unready() { test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3187/api/health)" = 503; }
+          admin 'ALTER TABLE "Patient" DISABLE TRIGGER "Patient_portal_user_scope_check"'
+          expect_unready
+          admin 'ALTER TABLE "Patient" ENABLE TRIGGER "Patient_portal_user_scope_check"'
+          curl -fsS http://127.0.0.1:3187/health | grep -qx ok
+          admin 'CREATE TABLE schema_drift (id int)'
+          expect_unready
+          admin 'DROP TABLE schema_drift'
+          admin 'DROP TRIGGER "Invoice_owner_scope_check" ON "Invoice"'
+          expect_unready
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: synthetic-ui
+          path: screen/
+          retention-days: 1
+      - name: Stage binaries
+        run: |
+          mkdir dist
+          cp target/release/{codexdentist,cd-parity,codexdentist-vault,codexdentist-release} dist/
+          (cd dist && sha256sum * > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: isolated-linux-${{ github.sha }}
+          path: dist/
+          retention-days: 3
+          if-no-files-found: error
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          languages: rust
+          build-mode: none
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          upload: never
+          output: results
+      - name: Enforce clean CodeQL results
+        run: |
+          jq -r '.runs[].results[] | [.ruleId, .locations[0].physicalLocation.artifactLocation.uri, .locations[0].physicalLocation.region.startLine] | @tsv' results/rust.sarif
+          jq -e '[.runs[].results[]] | length == 0' results/rust.sarif

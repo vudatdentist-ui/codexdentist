@@ -1,0 +1,106 @@
+@font-face { font-family:"Noto Serif"; font-weight:400; font-display:swap; src:url("/fonts/v1/noto-serif-400.woff2") format("woff2") }
+@font-face { font-family:"Be Vietnam Pro"; font-weight:700; font-display:swap; src:url("/fonts/v1/be-vietnam-pro-700.woff2") format("woff2") }
+@font-face { font-family:"Be Vietnam Pro"; font-weight:600; font-display:swap; src:url("/fonts/v1/be-vietnam-pro-600.woff2") format("woff2") }
+@font-face { font-family:"Be Vietnam Pro"; font-weight:500; font-display:swap; src:url("/fonts/v1/be-vietnam-pro-500.woff2") format("woff2") }
+@font-face { font-family:"Be Vietnam Pro"; font-weight:400; font-display:swap; src:url("/fonts/v1/be-vietnam-pro-400.woff2") format("woff2") }
+* { box-sizing:border-box }
+:root { color:#12382f; background:#f5f4ed; font:16px/1.55 system-ui,sans-serif }
+body,h1,h2,p,dl { margin:0 }
+a { color:#195c49; text-underline-offset:4px }
+header { background:#fffef9; border-bottom:1px solid #dcded2 }
+nav,main { width:min(1140px,92%); margin:auto }
+nav,.search,.pager { display:flex; align-items:center; flex-wrap:wrap; gap:12px }
+nav { padding:18px 0; gap:clamp(12px,1.5vw,24px) }
+nav { font-size:.92rem }
+nav form { margin-left:auto }
+nav a { text-decoration:none }
+nav [aria-current] { font-weight:700; text-decoration:underline }
+.brand,h1,.name { font:normal 2rem/1.25 "Times New Roman",serif; letter-spacing:-.025em }
+.brand { font-size:1.6rem; font-weight:bold; margin-right:20px }
+main { padding:40px 0 }
+h1 { font-size:clamp(2rem,5vw,2.8rem); margin:6px 0 25px }
+h2 { font-size:1.12rem; margin-bottom:20px }
+small,dt { color:#51655d; font-size:.9rem }
+small { display:block }
+textarea { width:100%; min-width:0; resize:vertical }
+.note { padding-block:12px; border-top:1px solid #dcded2 }
+article details form.stack { display:grid; margin-top:14px }
+.confirm { display:flex; align-items:start }
+button,select,input,textarea { font:inherit; color:inherit; padding:10px 14px; border:1px solid #abbdb5; border-radius:7px; background:white; max-width:100% }
+button { background:#1c5540; color:white; cursor:pointer; border-color:transparent; font-weight:600 }
+button:hover { background:#12382f }
+:focus-visible { outline:3px solid #bc6c27; outline-offset:2px }
+summary { font-weight:600; cursor:pointer }
+details[open] summary { margin-bottom:16px }
+article form { display:inline-block; margin:4px 6px 4px 0 }
+.search { margin:18px 0 24px }
+.search input { flex:1; max-width:400px; min-width:145px }
+.split { display:grid; grid-template-columns:minmax(290px,2fr) minmax(0,3fr); gap:24px; align-items:start }
+.panel { border:1px solid #dcded2; border-radius:12px; background:#fffef9; padding:clamp(18px,3vw,32px); overflow-wrap:anywhere }
+.list { max-height:70vh; overflow:auto }
+.item { display:grid; text-align:left; width:100%; border:0; border-top:1px solid #e2e6da; padding:16px; background:transparent; font-weight:400; color:#152e28; gap:4px }
+.item:hover,.item[aria-pressed=true] { background:#e9f1e7 }
+.item[aria-pressed=true] { box-shadow:inset 4px 0 #26674b }
+.amount { display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; font-size:.94rem; color:#254d3f }
+article .amount { background:#e9f1e7; padding:18px; border-radius:8px; font-size:1.12rem; margin:24px 0 }
+dl { display:grid; grid-template-columns:1fr 1fr; gap:15px; padding:24px 0; border-block:1px solid #e2e6da }
+dd { margin:0; font-weight:600 }
+.stack,label { display:grid; gap:8px; min-width:0 }
+.stack { gap:18px }
+body:has(.login) { display:grid; min-height:100dvh; padding:40px 20px; align-items:center; background:#f6f4ee; color:#233b31; font:14px/1.6 "Be Vietnam Pro",sans-serif }
+.login.panel { width:min(440px,100%); min-width:0; margin:auto; background:#fffefa; padding:clamp(24px,5vw,36px); border:1px solid #dedfd4; border-radius:6px }
+.login .brand { display:flex; gap:10px; align-items:center; font:600 22px/1.6 "Noto Serif",Georgia,serif; margin:0; letter-spacing:-.7px }
+.login h1 { margin:24px 0; font:400 30px/1.35 "Noto Serif",Georgia,serif }
+.login input { width:100%; border-radius:5px }
+.login button { background:#28533f; border-radius:5px }
+.login>a { display:inline-block; margin:16px 12px 0 0; font-size:13px }
+.login .language button { margin-top:16px; font-size:12px; background:transparent; color:#28533f; border-color:#b7c4b5 }
+.invoice-search { align-items:end }
+.invoice-search label:first-child { flex:1; min-width:min(260px,100%) }
+.invoice-search input { width:100% }
+@media(max-width:720px){
+ .invoice-search label { flex-basis:100% }
+ .invoice-search input { max-width:none }
+ .split { grid-template-columns:1fr }
+ .list { max-height:40vh }
+ nav .brand { margin:0; flex:1 }
+ nav form { order:-1; margin:0 }
+ nav .brand { order:-2 }
+ nav { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px }
+ nav a { grid-column:span 2; text-align:center; font-size:.79rem; line-height:1.35; text-wrap:balance }
+ nav .brand { grid-column:span 4; text-align:left; font-size:1.5rem }
+ nav form { grid-column:span 2; justify-self:end }
+ nav button { padding:7px 10px; font-size:.82rem }
+ .search:has(input[type=date]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+ .search input[type=date] { width:100%; min-width:0; padding:8px }
+ main>.panel:has(summary) { padding:12px 16px }
+ nav { font-size:.9rem }
+ main { padding-top:22px }
+ .name { font-size:1.65rem }
+}
+
+
+@media print { .no-print {display:none} }
+.post-copy {white-space:pre-wrap;overflow-wrap:anywhere}
+
+code.setup, .item small { overflow-wrap:anywhere }
+
+.paper { max-width:780px }
+.paper .signature { height:6rem }
+.paper .note { break-inside:avoid }
+@media print {
+  :root { background:white; color:black; font-size:11pt }
+  main,.paper { padding:0; width:100%; max-width:none }
+  .paper .panel { border:0; padding:0; background:white }
+  h1,h2 { break-after:avoid; font-family:system-ui,sans-serif; letter-spacing:normal }
+}
+
+.digest{display:block;overflow-wrap:anywhere}input[type=file]{max-width:100%;min-width:0}
+
+#model{display:block;width:100%;height:clamp(260px,52vh,680px);border-radius:12px;touch-action:none;cursor:grab}#model:active{cursor:grabbing}#model-tools{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem}
+
+img.avatar{border-radius:50%;object-fit:cover;display:block}
+
+.calendar{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px;align-items:end;margin-bottom:18px}.calendar label,.calendar select,.calendar input{min-width:0;width:100%}
+
+.links [hidden]{display:none}

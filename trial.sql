@@ -1,0 +1,13 @@
+GRANT INSERT (id,name,slug,"trialEndsAt","updatedAt") ON "Organization" TO cd_trial;
+GRANT INSERT (id,"organizationId",name,"brandName","ownerId","updatedAt") ON "Chain" TO cd_trial;
+GRANT INSERT (id,"organizationId","chainId",name,city,address,"updatedAt") ON "Clinic" TO cd_trial;
+GRANT INSERT (id,"organizationId",email,"fullName","passwordHash",role,"updatedAt") ON "User" TO cd_trial;
+GRANT INSERT ON "UserClinic","UserRoleAssignment","Chair","AuditLog","AccountingCategory" TO cd_trial;
+GRANT SELECT ("organizationId",code) ON "AccountingCategory" TO cd_trial;
+GRANT INSERT ON "InventoryItemGroup","InventoryTag","InventoryItem","InventoryItemTag","InventoryLot","FormTemplate","LearningContent" TO cd_trial;
+GRANT SELECT (id,code) ON "InventoryItemGroup","InventoryTag","InventoryItem" TO cd_trial;
+GRANT INSERT ON "ServiceCategory","ServiceCompensationRule","ServiceCompensationPoolRule","ServiceCompensationShare","ServiceCatalogItem","ServicePrice","ServiceStep" TO cd_trial;
+GRANT SELECT (id,code) ON "ServiceCategory","ServiceCompensationRule","ServiceCatalogItem" TO cd_trial;
+GRANT SELECT (id,"ruleId",pool) ON "ServiceCompensationPoolRule" TO cd_trial;
+GRANT INSERT ON "MedicationCatalogItem","PrescriptionTemplate","PrescriptionTemplateItem" TO cd_trial;
+GRANT SELECT (id,code) ON "MedicationCatalogItem","PrescriptionTemplate" TO cd_trial;

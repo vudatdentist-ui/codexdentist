@@ -1,0 +1,12 @@
+[package]
+name = "cd-parity"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+postgres = "0.19"
+
+[target.'cfg(unix)'.dependencies]
+sha2 = "0.10"
+hex = "0.4"
