@@ -170,9 +170,7 @@ pub fn format_session_set_cookie(cookie_value: &str, max_age_seconds: i64, secur
 
 pub fn format_clear_session_cookie(secure: bool) -> String {
     let secure_attr = if secure { "; Secure" } else { "" };
-    format!(
-        "{SESSION_COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax{secure_attr}"
-    )
+    format!("{SESSION_COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax{secure_attr}")
 }
 
 pub fn unix_millis(dt: OffsetDateTime) -> i64 {

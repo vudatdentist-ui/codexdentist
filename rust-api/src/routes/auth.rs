@@ -321,10 +321,7 @@ pub async fn login(
             .map(|exp| (exp - now).whole_seconds().max(60))
             .unwrap_or(60)
     } else if let Some(exp) = workspace_expires {
-        (exp - now)
-            .whole_seconds()
-            .min(SESSION_TTL_SECONDS)
-            .max(60)
+        (exp - now).whole_seconds().min(SESSION_TTL_SECONDS).max(60)
     } else {
         SESSION_TTL_SECONDS
     };
@@ -401,8 +398,11 @@ pub async fn login(
     state.rate_limiter.reset(rate_limit_ip, &normalized_email);
 
     let signed_cookie = sign_session_cookie(&session, state.config.auth_secret.as_str())?;
-    let cookie_header =
-        format_session_set_cookie(&signed_cookie, ttl_seconds, state.config.session_cookie_secure);
+    let cookie_header = format_session_set_cookie(
+        &signed_cookie,
+        ttl_seconds,
+        state.config.session_cookie_secure,
+    );
     let header_value = HeaderValue::from_str(&cookie_header)
         .map_err(|err| ApiError::from_internal("set_cookie_header", err))?;
 
@@ -426,7 +426,11 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> ApiRes
         let mut db = state.pool.get().await?;
         let token_hash = hash_session_token(&auth.session.session_id);
         let tx = db.transaction().await?;
-        tx.execute(r#"DELETE FROM "Session" WHERE "tokenHash" = $1"#, &[&token_hash]).await?;
+        tx.execute(
+            r#"DELETE FROM "Session" WHERE "tokenHash" = $1"#,
+            &[&token_hash],
+        )
+        .await?;
         write_audit_log(
             &tx,
             AuditLogEntry {

@@ -140,7 +140,8 @@ pub async fn lock_resources_ordered(
     lock_keys.dedup();
 
     for key in lock_keys {
-        tx.execute("SELECT pg_advisory_xact_lock($1)", &[&key]).await?;
+        tx.execute("SELECT pg_advisory_xact_lock($1)", &[&key])
+            .await?;
     }
 
     Ok(())

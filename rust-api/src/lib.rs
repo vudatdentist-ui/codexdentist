@@ -49,7 +49,10 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/me", get(routes::auth::me))
         .route("/auth/switch-clinic", post(routes::auth::switch_clinic))
         .route("/workspaces/dashboard", get(routes::workspaces::dashboard))
-        .route("/workspaces/task-inbox", get(routes::workspaces::task_inbox))
+        .route(
+            "/workspaces/task-inbox",
+            get(routes::workspaces::task_inbox),
+        )
         .fallback(api_not_found)
         .layer(middleware::from_fn_with_state(
             state.clone(),

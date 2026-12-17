@@ -74,7 +74,9 @@ impl AppConfig {
 
         if is_production
             && (auth_secret.len() < 32
-                || WEAK_AUTH_SECRETS.iter().any(|weak| auth_secret.as_str() == *weak))
+                || WEAK_AUTH_SECRETS
+                    .iter()
+                    .any(|weak| auth_secret.as_str() == *weak))
         {
             return Err(
                 "AUTH_SECRET must be a strong unique secret of at least 32 characters in production."
@@ -206,8 +208,8 @@ mod tests {
 
     #[test]
     fn non_loopback_bind_requires_explicit_opt_in() {
-        let err = AppConfig::from_lookup(lookup_from(&[("BIND_ADDR", "0.0.0.0:8080")]))
-            .unwrap_err();
+        let err =
+            AppConfig::from_lookup(lookup_from(&[("BIND_ADDR", "0.0.0.0:8080")])).unwrap_err();
         assert!(err.contains("non-loopback"));
 
         let ok = AppConfig::from_lookup(lookup_from(&[
@@ -243,7 +245,10 @@ mod tests {
     fn production_accepts_strong_configuration() {
         let cfg = AppConfig::from_lookup(lookup_from(&[
             ("NODE_ENV", "production"),
-            ("DATABASE_URL", "postgresql://u:p@127.0.0.1:5432/db?schema=public"),
+            (
+                "DATABASE_URL",
+                "postgresql://u:p@127.0.0.1:5432/db?schema=public",
+            ),
             (
                 "AUTH_SECRET",
                 "a-very-strong-production-secret-at-least-32-chars",

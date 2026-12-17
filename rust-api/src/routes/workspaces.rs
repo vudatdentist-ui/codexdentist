@@ -575,7 +575,9 @@ pub async fn dashboard(
         DashboardMetric {
             label: "Hiệu suất ghế".to_owned(),
             value: format!("{utilization}%"),
-            detail: Some(format!("{active_appointments}/{total_chairs} ghế đang dùng")),
+            detail: Some(format!(
+                "{active_appointments}/{total_chairs} ghế đang dùng"
+            )),
             tone: "teal",
         },
         DashboardMetric {
@@ -588,7 +590,11 @@ pub async fn dashboard(
             label: "Công nợ mở".to_owned(),
             value: format_vnd(open_balance),
             detail: Some(format!("{overdue_invoices} hóa đơn quá hạn")),
-            tone: if overdue_invoices > 0 { "rose" } else { "violet" },
+            tone: if overdue_invoices > 0 {
+                "rose"
+            } else {
+                "violet"
+            },
         },
     ];
 
@@ -597,28 +603,44 @@ pub async fn dashboard(
             label: "Hóa đơn quá hạn",
             value: overdue_invoices.to_string(),
             detail: "Cần gọi thu hoặc lập kế hoạch thanh toán".to_owned(),
-            tone: if overdue_invoices > 0 { "rose" } else { "green" },
+            tone: if overdue_invoices > 0 {
+                "rose"
+            } else {
+                "green"
+            },
             href: "/billing",
         },
         DashboardRiskSignal {
             label: "Đồng thuận cần xử lý",
             value: patients_missing_consent.to_string(),
             detail: "Bệnh nhân chưa có consent hợp lệ".to_owned(),
-            tone: if patients_missing_consent > 0 { "amber" } else { "green" },
+            tone: if patients_missing_consent > 0 {
+                "amber"
+            } else {
+                "green"
+            },
             href: "/patients",
         },
         DashboardRiskSignal {
             label: "Tồn kho thấp",
             value: low_stock_items.to_string(),
             detail: "Vật tư bằng hoặc dưới định mức".to_owned(),
-            tone: if low_stock_items > 0 { "amber" } else { "green" },
+            tone: if low_stock_items > 0 {
+                "amber"
+            } else {
+                "green"
+            },
             href: "/inventory",
         },
         DashboardRiskSignal {
             label: "Thông báo lỗi",
             value: failed_notifications.to_string(),
             detail: format!("{pending_notifications} thông báo đang chờ"),
-            tone: if failed_notifications > 0 { "rose" } else { "blue" },
+            tone: if failed_notifications > 0 {
+                "rose"
+            } else {
+                "blue"
+            },
             href: "/dashboard",
         },
         DashboardRiskSignal {

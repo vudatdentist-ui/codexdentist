@@ -387,7 +387,10 @@ mod tests {
         let bad_rounds = "pbkdf2_sha256$1000$salt$0000000000000000000000000000000000000000000000000000000000000000";
         let empty_salt = "pbkdf2_sha256$310000$$c6121d22f30305704a0909551887b14f1e42cd8c0ad18476f393b5e66c6c9075";
         assert!(!verify_password("demo1234", bad_rounds));
-        assert!(!verify_password("demo1234", "pbkdf2_sha256$310000$salt$not-hex"));
+        assert!(!verify_password(
+            "demo1234",
+            "pbkdf2_sha256$310000$salt$not-hex"
+        ));
         assert!(!verify_password("demo1234", empty_salt));
     }
 
@@ -405,23 +408,35 @@ mod tests {
         let root = "codexdentist.com";
 
         let empty = HeaderMap::new();
-        assert_eq!(verify_same_origin(&empty, expected, root), Err(ApiError::CsrfRejected));
+        assert_eq!(
+            verify_same_origin(&empty, expected, root),
+            Err(ApiError::CsrfRejected)
+        );
 
         let mut foreign = HeaderMap::new();
         foreign.insert(ORIGIN, HeaderValue::from_static("https://evil.example"));
-        assert_eq!(verify_same_origin(&foreign, expected, root), Err(ApiError::CsrfRejected));
+        assert_eq!(
+            verify_same_origin(&foreign, expected, root),
+            Err(ApiError::CsrfRejected)
+        );
 
         let mut matching = HeaderMap::new();
         matching.insert(ORIGIN, HeaderValue::from_static("https://codexdentist.com"));
         assert!(verify_same_origin(&matching, expected, root).is_ok());
 
         let mut tenant = HeaderMap::new();
-        tenant.insert(ORIGIN, HeaderValue::from_static("https://nhavista.codexdentist.com"));
+        tenant.insert(
+            ORIGIN,
+            HeaderValue::from_static("https://nhavista.codexdentist.com"),
+        );
         tenant.insert(HOST, HeaderValue::from_static("nhavista.codexdentist.com"));
         assert!(verify_same_origin(&tenant, expected, root).is_ok());
 
         let mut mismatched = HeaderMap::new();
-        mismatched.insert(ORIGIN, HeaderValue::from_static("https://nhavista.codexdentist.com"));
+        mismatched.insert(
+            ORIGIN,
+            HeaderValue::from_static("https://nhavista.codexdentist.com"),
+        );
         mismatched.insert(HOST, HeaderValue::from_static("other.codexdentist.com"));
         let res = verify_same_origin(&mismatched, expected, root);
         assert_eq!(res, Err(ApiError::CsrfRejected));
@@ -430,17 +445,41 @@ mod tests {
     #[test]
     fn login_rate_limiter_enforces_threshold_and_bounded_memory() {
         let limiter = LoginRateLimiter::new(3, Duration::from_secs(60), 2);
-        assert!(limiter.check_and_record("127.0.0.1", "a@example.com").is_ok());
-        assert!(limiter.check_and_record("127.0.0.1", "a@example.com").is_ok());
-        assert!(limiter.check_and_record("127.0.0.1", "a@example.com").is_ok());
+        assert!(
+            limiter
+                .check_and_record("127.0.0.1", "a@example.com")
+                .is_ok()
+        );
+        assert!(
+            limiter
+                .check_and_record("127.0.0.1", "a@example.com")
+                .is_ok()
+        );
+        assert!(
+            limiter
+                .check_and_record("127.0.0.1", "a@example.com")
+                .is_ok()
+        );
         let blocked = limiter.check_and_record("127.0.0.1", "a@example.com");
         assert_eq!(blocked, Err(ApiError::RateLimited));
 
-        assert!(limiter.check_and_record("127.0.0.1", "b@example.com").is_ok());
-        assert!(limiter.check_and_record("127.0.0.1", "c@example.com").is_ok());
+        assert!(
+            limiter
+                .check_and_record("127.0.0.1", "b@example.com")
+                .is_ok()
+        );
+        assert!(
+            limiter
+                .check_and_record("127.0.0.1", "c@example.com")
+                .is_ok()
+        );
         assert!(limiter.bucket_count() <= 2);
 
         limiter.reset("127.0.0.1", "b@example.com");
-        assert!(limiter.check_and_record("127.0.0.1", "b@example.com").is_ok());
+        assert!(
+            limiter
+                .check_and_record("127.0.0.1", "b@example.com")
+                .is_ok()
+        );
     }
 }

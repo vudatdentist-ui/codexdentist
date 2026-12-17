@@ -90,7 +90,9 @@ async fn send_json(
 }
 
 async fn read_json(response: Response<Body>) -> Value {
-    let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
     serde_json::from_slice(&bytes).unwrap()
 }
 
@@ -116,7 +118,11 @@ async fn login_as(app: &Router, email: &str, password: &str) -> (String, Value) 
         Some(json!({ "email": email, "password": password })),
     )
     .await;
-    assert_eq!(response.status(), StatusCode::OK, "login failed for {email}");
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "login failed for {email}"
+    );
     let cookie = extract_cookie_pair(&response);
     let body = read_json(response).await;
     assert_eq!(body["ok"], true);
@@ -193,10 +199,16 @@ fn password_and_rbac_invariants_hold() {
             active_clinic_id: Some("hcm-q1"),
         };
         for view in ALL_VIEWS {
-            assert_eq!(can_access_view(ctx, view), view.allowed_roles().contains(&role));
+            assert_eq!(
+                can_access_view(ctx, view),
+                view.allowed_roles().contains(&role)
+            );
         }
         for action in ALL_ACTIONS {
-            assert_eq!(can_perform_action(ctx, action), action.allowed_roles().contains(&role));
+            assert_eq!(
+                can_perform_action(ctx, action),
+                action.allowed_roles().contains(&role)
+            );
         }
     }
 
@@ -216,9 +228,21 @@ fn password_and_rbac_invariants_hold() {
     assert!(!can_use_all_clinics(other_clinic_ctx));
 
     let limiter = LoginRateLimiter::new(2, Duration::from_secs(60), 4);
-    assert!(limiter.check_and_record("10.0.0.1", "user@example.com").is_ok());
-    assert!(limiter.check_and_record("10.0.0.1", "user@example.com").is_ok());
-    assert!(limiter.check_and_record("10.0.0.1", "user@example.com").is_err());
+    assert!(
+        limiter
+            .check_and_record("10.0.0.1", "user@example.com")
+            .is_ok()
+    );
+    assert!(
+        limiter
+            .check_and_record("10.0.0.1", "user@example.com")
+            .is_ok()
+    );
+    assert!(
+        limiter
+            .check_and_record("10.0.0.1", "user@example.com")
+            .is_err()
+    );
 }
 
 #[tokio::test]
@@ -231,9 +255,15 @@ async fn health_readiness_and_csrf_middleware_integration() {
     let health_resp = send_json(&app, Method::GET, "/api/v1/health", None, None, None).await;
     assert_eq!(health_resp.status(), StatusCode::OK);
     assert_eq!(header_str(&health_resp, CACHE_CONTROL), Some("no-store"));
-    assert_eq!(header_str(&health_resp, X_CONTENT_TYPE_OPTIONS), Some("nosniff"));
+    assert_eq!(
+        header_str(&health_resp, X_CONTENT_TYPE_OPTIONS),
+        Some("nosniff")
+    );
     assert_eq!(header_str(&health_resp, X_FRAME_OPTIONS), Some("DENY"));
-    assert_eq!(header_str(&health_resp, REFERRER_POLICY), Some("same-origin"));
+    assert_eq!(
+        header_str(&health_resp, REFERRER_POLICY),
+        Some("same-origin")
+    );
     let health_json = read_json(health_resp).await;
     assert_eq!(health_json["status"], "ok");
     assert_eq!(health_json["runtime"], "rust");

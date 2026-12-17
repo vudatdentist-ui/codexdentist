@@ -113,9 +113,14 @@ impl ViewKey {
             Self::Dashboard | Self::Accounting | Self::Staff | Self::Reports | Self::Settings => {
                 &[Owner, AreaManager, ClinicManager]
             }
-            Self::Schedule | Self::Crm | Self::Forms | Self::Lab | Self::Sterilization => {
-                &[Owner, AreaManager, ClinicManager, Dentist, Hygienist, FrontDesk]
-            }
+            Self::Schedule | Self::Crm | Self::Forms | Self::Lab | Self::Sterilization => &[
+                Owner,
+                AreaManager,
+                ClinicManager,
+                Dentist,
+                Hygienist,
+                FrontDesk,
+            ],
             Self::Patients
             | Self::Journey
             | Self::Learning
@@ -132,7 +137,14 @@ impl ViewKey {
             Self::Clinical | Self::Pharmacy => {
                 &[Owner, AreaManager, ClinicManager, Dentist, Hygienist]
             }
-            Self::Treatment => &[Owner, AreaManager, ClinicManager, Dentist, FrontDesk, Billing],
+            Self::Treatment => &[
+                Owner,
+                AreaManager,
+                ClinicManager,
+                Dentist,
+                FrontDesk,
+                Billing,
+            ],
             Self::Billing => &[Owner, AreaManager, ClinicManager, FrontDesk, Billing],
             Self::Services => &[Owner, AreaManager, ClinicManager, Billing],
             Self::Inventory => &[Owner, AreaManager, ClinicManager, FrontDesk],
@@ -224,9 +236,14 @@ impl ActionKey {
             | Self::PatientUpdate
             | Self::FileUpload
             | Self::LabCaseView
-            | Self::SterilizationView => {
-                &[Owner, AreaManager, ClinicManager, Dentist, Hygienist, FrontDesk]
-            }
+            | Self::SterilizationView => &[
+                Owner,
+                AreaManager,
+                ClinicManager,
+                Dentist,
+                Hygienist,
+                FrontDesk,
+            ],
             Self::PatientCreate | Self::TreatmentPlanAccept => {
                 &[Owner, AreaManager, ClinicManager, FrontDesk]
             }
@@ -406,11 +423,26 @@ mod tests {
             }
         }
 
-        assert!(can_access_view(single_role_ctx(AppRole::Owner), ViewKey::Dashboard));
-        assert!(!can_access_view(single_role_ctx(AppRole::Dentist), ViewKey::Dashboard));
-        assert!(!can_access_view(single_role_ctx(AppRole::Patient), ViewKey::Dashboard));
-        assert!(can_access_view(single_role_ctx(AppRole::Patient), ViewKey::PatientApp));
-        assert!(!can_access_view(single_role_ctx(AppRole::Patient), ViewKey::Patients));
+        assert!(can_access_view(
+            single_role_ctx(AppRole::Owner),
+            ViewKey::Dashboard
+        ));
+        assert!(!can_access_view(
+            single_role_ctx(AppRole::Dentist),
+            ViewKey::Dashboard
+        ));
+        assert!(!can_access_view(
+            single_role_ctx(AppRole::Patient),
+            ViewKey::Dashboard
+        ));
+        assert!(can_access_view(
+            single_role_ctx(AppRole::Patient),
+            ViewKey::PatientApp
+        ));
+        assert!(!can_access_view(
+            single_role_ctx(AppRole::Patient),
+            ViewKey::Patients
+        ));
     }
 
     #[test]
@@ -436,7 +468,10 @@ mod tests {
         assert!(can_perform_action(owner, ActionKey::TreatmentServiceDelete));
         assert!(!can_perform_action(area, ActionKey::TreatmentServiceDelete));
         assert!(can_perform_action(billing, ActionKey::BillingPaymentRefund));
-        assert!(!can_perform_action(manager, ActionKey::BillingPaymentRefund));
+        assert!(!can_perform_action(
+            manager,
+            ActionKey::BillingPaymentRefund
+        ));
     }
 
     #[test]

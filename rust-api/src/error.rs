@@ -105,7 +105,12 @@ impl IntoResponse for ApiError {
             error: self.error_code(),
             message: self.safe_message(),
         };
-        (self.status_code(), [(CACHE_CONTROL, "no-store")], Json(body)).into_response()
+        (
+            self.status_code(),
+            [(CACHE_CONTROL, "no-store")],
+            Json(body),
+        )
+            .into_response()
     }
 }
 
