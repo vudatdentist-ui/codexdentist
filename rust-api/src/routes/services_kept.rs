@@ -2161,7 +2161,8 @@ pub fn derive_vault_key_from_material(
     let mut extract = HmacSha256::new_from_slice(VAULT_NAMESPACE.as_bytes())
         .map_err(|err| ApiError::from_internal("vault_hkdf_extract", err))?;
     extract.update(&material);
-    let prk = Zeroizing::new(extract.finalize().into_bytes());
+    let mut prk = Zeroizing::new([0u8; 32]);
+    prk.copy_from_slice(extract.finalize().into_bytes().as_slice());
 
     // HKDF-SHA256 Expand (L = 32 -> single block T(1) = HMAC-SHA256(PRK, info || 0x01))
     let mut expand = HmacSha256::new_from_slice(prk.as_slice())
