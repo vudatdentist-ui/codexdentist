@@ -18,4 +18,6 @@ pub mod schedule_ws;
 pub mod services_actions;
 pub mod services_kept;
 pub mod services_ws;
+pub mod settings_crm;
+pub mod staff_employee_actions;
 pub mod workspaces;

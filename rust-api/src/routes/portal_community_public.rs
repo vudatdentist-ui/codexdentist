@@ -4060,7 +4060,8 @@ async fn seed_bootstrap_defaults_tx(
         .await?;
     }
 
-    let accounting_categories: &[(&str, &str, &str, &str, Option<f64>, Option<f64>, i32)] = &[
+    type AccountingCategorySeed = (&'static str, &'static str, &'static str, &'static str, Option<f64>, Option<f64>, i32);
+    let accounting_categories: &[AccountingCategorySeed] = &[
         (
             "COLLECTIONS",
             "Tiền thu bệnh nhân",

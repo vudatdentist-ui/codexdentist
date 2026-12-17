@@ -2359,7 +2359,7 @@ fn aes256_expand_key(key: &[u8; 32]) -> Zeroizing<[[u8; 16]; 15]> {
 
     let mut round_keys = Zeroizing::new([[0u8; 16]; 15]);
     for (round, rk) in round_keys.iter_mut().enumerate() {
-        for (col, chunk) in rk.chunks_exact_mut(4).enumerate() {
+        for (col, chunk) in rk.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             chunk.copy_from_slice(&words[round * 4 + col].to_be_bytes());
         }
     }
@@ -2429,7 +2429,7 @@ fn aes_shift_rows(s: &mut [u8; 16]) {
 }
 
 fn aes_mix_columns(s: &mut [u8; 16]) {
-    for col in s.chunks_exact_mut(4) {
+    for col in s.as_chunks_mut::<4>().0 {
         let s0 = col[0];
         let s1 = col[1];
         let s2 = col[2];

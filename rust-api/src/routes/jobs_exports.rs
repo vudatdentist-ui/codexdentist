@@ -1201,7 +1201,7 @@ async fn stage_expired_patient_files(
             let resolved_provider = storage_provider
                 .as_deref()
                 .filter(|p| matches!(*p, "local" | "r2"))
-                .or_else(|| match source_type.as_deref() {
+                .or(match source_type.as_deref() {
                     Some("LOCAL_UPLOAD") => Some("local"),
                     Some("R2_UPLOAD") => Some("r2"),
                     _ => None,
