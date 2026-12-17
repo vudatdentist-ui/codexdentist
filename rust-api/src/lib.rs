@@ -443,6 +443,147 @@ pub fn build_router(state: AppState) -> Router {
             "/actions/services/deleteCompensationPolicyAction",
             post(routes::services_actions::delete_compensation_policy),
         )
+        // Wave D — Kept Services (Bank Transfer VietQR, Lab, Sterilization) & CSV/Binary Exports
+        .route(
+            "/integrations/bank-transfer/settings",
+            get(routes::services_kept::get_bank_transfer_settings)
+                .post(routes::services_kept::save_bank_transfer_settings),
+        )
+        .route(
+            "/integrations/bank-transfer/qr",
+            post(routes::services_kept::generate_bank_transfer_qr),
+        )
+        .route(
+            "/lab/cases",
+            get(routes::services_kept::list_lab_cases).post(routes::services_kept::create_lab_case),
+        )
+        .route(
+            "/lab/cases/{caseId}/status",
+            post(routes::services_kept::update_lab_case_status),
+        )
+        .route(
+            "/lab/patients",
+            post(routes::services_kept::search_lab_patients),
+        )
+        .route(
+            "/sterilization/cycles",
+            get(routes::services_kept::list_sterilization_cycles)
+                .post(routes::services_kept::create_sterilization_cycle),
+        )
+        .route(
+            "/sterilization/cycles/{cycleId}/status",
+            post(routes::services_kept::update_sterilization_cycle_status),
+        )
+        .route(
+            "/sterilization/instruments",
+            get(routes::services_kept::list_sterilization_instruments)
+                .post(routes::services_kept::create_sterilization_instrument),
+        )
+        .route(
+            "/reports/export",
+            get(routes::jobs_exports::export_reports_csv),
+        )
+        .route(
+            "/settings/source-commission-export",
+            get(routes::jobs_exports::export_source_commission_csv),
+        )
+        .route(
+            "/accounting-attachments/{entryId}",
+            get(routes::jobs_exports::download_accounting_attachment),
+        )
+        .route(
+            "/learning-assets/{assetId}",
+            get(routes::jobs_exports::download_learning_asset),
+        )
+        .route(
+            "/staff-avatars/{userId}",
+            get(routes::jobs_exports::download_staff_avatar),
+        )
+        // Wave E (Part 2) — Learning, Community, Patient Portal, Notifications, Dashboard & Public Auth
+        .route(
+            "/workspaces/learning",
+            get(routes::portal_community_public::learning_workspace),
+        )
+        .route(
+            "/actions/learning/createLearningContentAction",
+            post(routes::portal_community_public::create_learning_content),
+        )
+        .route(
+            "/actions/learning/assignLearningContentAction",
+            post(routes::portal_community_public::assign_learning_content),
+        )
+        .route(
+            "/actions/learning/updateLearningEnrollmentStatusAction",
+            post(routes::portal_community_public::update_learning_enrollment_status),
+        )
+        .route(
+            "/workspaces/community",
+            get(routes::portal_community_public::community_workspace),
+        )
+        .route(
+            "/actions/community/createCommunityPostAction",
+            post(routes::portal_community_public::create_community_post),
+        )
+        .route(
+            "/actions/community/addCommunityCommentAction",
+            post(routes::portal_community_public::add_community_comment),
+        )
+        .route(
+            "/actions/community/deleteCommunityPostAction",
+            post(routes::portal_community_public::delete_community_post),
+        )
+        .route(
+            "/workspaces/patient-app",
+            get(routes::portal_community_public::patient_portal_workspace),
+        )
+        .route(
+            "/actions/patient-app/confirmPortalAppointmentAction",
+            post(routes::portal_community_public::confirm_portal_appointment),
+        )
+        .route(
+            "/actions/patient-app/payPortalInvoiceAction",
+            post(routes::portal_community_public::pay_portal_invoice),
+        )
+        .route(
+            "/actions/patient-app/acceptPortalTreatmentAction",
+            post(routes::portal_community_public::accept_portal_treatment),
+        )
+        .route(
+            "/actions/patient-app/renewPortalConsentAction",
+            post(routes::portal_community_public::renew_portal_consent),
+        )
+        .route(
+            "/actions/notifications/createInAppNotificationAction",
+            post(routes::portal_community_public::create_in_app_notification),
+        )
+        .route(
+            "/actions/dashboard/createWorkItemAction",
+            post(routes::portal_community_public::create_work_item),
+        )
+        .route(
+            "/actions/dashboard/completeWorkItemAction",
+            post(routes::portal_community_public::complete_work_item),
+        )
+        .route(
+            "/actions/dashboard/retryFailedNotificationAction",
+            post(routes::portal_community_public::retry_failed_notification),
+        )
+        .route(
+            "/actions/reset-password/resetPasswordAction",
+            post(routes::portal_community_public::reset_password_action),
+        )
+        .route(
+            "/actions/signup/createTrialAccountAction",
+            post(routes::portal_community_public::signup_trial_action),
+        )
+        .route(
+            "/actions/setup/completeFirstRunSetupAction",
+            post(routes::portal_community_public::setup_initial_action),
+        )
+        .route(
+            "/actions/demo/startDemoWorkspaceAction",
+            post(routes::portal_community_public::start_demo_action),
+        )
         .fallback(api_not_found)
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES));
@@ -455,12 +596,36 @@ pub fn build_router(state: AppState) -> Router {
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_UPLOAD_BODY_BYTES));
 
-    let api_v1 = api_v1_uploads
+    // Server-to-server scheduled jobs authenticate with constant-time JOB_SECRET
+    // and do not carry browser Origin headers.
+    let api_v1_jobs = Router::new()
+        .route(
+            "/jobs/demo-cleanup",
+            post(routes::jobs_exports::run_demo_cleanup_job),
+        )
+        .route(
+            "/jobs/notifications",
+            post(routes::jobs_exports::run_notifications_job),
+        )
+        .route(
+            "/jobs/patient-file-gc",
+            post(routes::jobs_exports::run_patient_file_gc_job),
+        )
+        .route(
+            "/jobs/recalls",
+            post(routes::jobs_exports::run_recalls_job),
+        )
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
+        .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES));
+
+    let api_v1_browser = api_v1_uploads
         .merge(api_v1)
         .layer(middleware::from_fn_with_state(
             state.clone(),
             csrf_origin_middleware,
         ));
+
+    let api_v1 = api_v1_jobs.merge(api_v1_browser);
 
     let mut router = Router::new()
         .nest("/api/v1", api_v1)
