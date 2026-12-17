@@ -46,6 +46,12 @@ jobs:
       - name: Install Node dependencies for Prisma migrations and seed
         run: npm ci --include=dev --no-audit --no-fund
 
+      - name: Verify API contracts, 100% Rust route coverage, and frontend adapter
+        run: |
+          npm run contracts:verify
+          node scripts/verify-rust-coverage.mjs
+          npm run test:rust-adapter
+
       - name: Deploy Prisma migrations and seed PostgreSQL 17
         run: |
           npx prisma migrate deploy

@@ -817,13 +817,12 @@ pub async fn run_notifications_job(
                 reason: None,
             });
         } else {
-            let fail_reason = if matches!(mode.as_str(), "owned-mail" | "resend")
-                && channel != "EMAIL"
-            {
-                "notification-channel-not-configured"
-            } else {
-                "External notification HTTP transport is not configured in the Rust runtime."
-            };
+            let fail_reason =
+                if matches!(mode.as_str(), "owned-mail" | "resend") && channel != "EMAIL" {
+                    "notification-channel-not-configured"
+                } else {
+                    "External notification HTTP transport is not configured in the Rust runtime."
+                };
             let fail_now = to_utc_primitive(OffsetDateTime::now_utc());
             db.execute(
                 r#"UPDATE "Notification"
@@ -1339,7 +1338,13 @@ async fn reconcile_staged_objects(
                          stage."targetPatientFileId", stage."storageProvider",
                          stage."storageKey", stage."previewStorageKey",
                          stage."thumbnailStorageKey""#,
-            &[&now_p, &organization_id, &limit, &lease_until_p, &lease_token],
+            &[
+                &now_p,
+                &organization_id,
+                &limit,
+                &lease_until_p,
+                &lease_token,
+            ],
         )
         .await?;
 
@@ -1431,13 +1436,7 @@ async fn reconcile_staged_objects(
                              AND "state" = 'GC_PENDING'
                              AND "lastErrorCode" = $5
                              AND "gcAfter" > $3"#,
-                        &[
-                            &retry_at,
-                            &error_code,
-                            &finish_now,
-                            &stage_id,
-                            &lease_token,
-                        ],
+                        &[&retry_at, &error_code, &finish_now, &stage_id, &lease_token],
                     )
                     .await?;
                 if retried == 1 {
@@ -2606,10 +2605,7 @@ pub async fn odontogram_asset(
         CACHE_CONTROL,
         HeaderValue::from_static("public, max-age=31536000, immutable"),
     );
-    headers.insert(
-        X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     Ok(response)
 }
 
@@ -2687,11 +2683,7 @@ mod tests {
         assert!(parse_safe_storage_segments("C:\\Windows\\win.ini").is_err());
         assert!(parse_safe_storage_segments("org/file\0.png").is_err());
         assert!(
-            resolve_existing_contained_file(
-                std::path::Path::new("."),
-                "../../Cargo.toml"
-            )
-            .is_err()
+            resolve_existing_contained_file(std::path::Path::new("."), "../../Cargo.toml").is_err()
         );
 
         assert_eq!(

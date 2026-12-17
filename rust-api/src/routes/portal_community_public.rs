@@ -62,8 +62,7 @@ const MUTABLE_COMMUNITY_ROLES: &[AppRole] = &[
     AppRole::Billing,
 ];
 
-const MANAGER_ROLES: &[AppRole] =
-    &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
+const MANAGER_ROLES: &[AppRole] = &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
 const PORTAL_STAFF_ROLES: &[AppRole] = &[
     AppRole::Owner,
@@ -932,8 +931,7 @@ pub async fn learning_workspace(
                 body: row.get(7),
                 media_url: row.get(8),
                 duration_minutes: row.get(9),
-                published_at: published_at
-                    .map(|dt| format_vietnam_short_date(dt.assume_utc())),
+                published_at: published_at.map(|dt| format_vietnam_short_date(dt.assume_utc())),
                 active: row.get(11),
                 assets,
                 enrollment_count,
@@ -990,10 +988,8 @@ pub async fn learning_workspace(
                 assigned_by_name: row.get(8),
                 status: row.get(9),
                 assigned_at: format_vietnam_short_datetime(assigned_at.assume_utc()),
-                started_at: started_at
-                    .map(|dt| format_vietnam_short_datetime(dt.assume_utc())),
-                completed_at: completed_at
-                    .map(|dt| format_vietnam_short_datetime(dt.assume_utc())),
+                started_at: started_at.map(|dt| format_vietnam_short_datetime(dt.assume_utc())),
+                completed_at: completed_at.map(|dt| format_vietnam_short_datetime(dt.assume_utc())),
                 score: row.get(13),
             }
         })
@@ -1031,14 +1027,17 @@ pub async fn create_learning_content(
         format_learning_resources(payload.resources.as_deref().unwrap_or(&[]))?;
     let base_body = normalize_optional(payload.body.as_deref(), MAX_BODY_LEN)?;
     let combined_body = combine_learning_body(base_body, resource_lines);
-    let raw_media_url = normalize_optional(payload.media_url.as_deref(), MAX_URL_LEN)?
-        .or(first_resource_url);
+    let raw_media_url =
+        normalize_optional(payload.media_url.as_deref(), MAX_URL_LEN)?.or(first_resource_url);
     let media_url = validate_optional_safe_url(raw_media_url)?;
     let clinic_id = normalize_scoped_clinic_id(payload.clinic_id.as_deref(), &auth)?;
 
-    let raw_code = normalize_optional(payload.code.as_deref(), MAX_CODE_LEN)?
-        .map(|s| s.to_uppercase());
-    let published = payload.published.as_ref().is_some_and(FlexibleBool::as_bool);
+    let raw_code =
+        normalize_optional(payload.code.as_deref(), MAX_CODE_LEN)?.map(|s| s.to_uppercase());
+    let published = payload
+        .published
+        .as_ref()
+        .is_some_and(FlexibleBool::as_bool);
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1144,8 +1143,7 @@ pub async fn assign_learning_content(
         return Err(ApiError::Forbidden);
     }
 
-    let content_id =
-        require_non_empty(&payload.content_id, MAX_ID_LEN, "Content ID is required.")?;
+    let content_id = require_non_empty(&payload.content_id, MAX_ID_LEN, "Content ID is required.")?;
     let user_id = require_non_empty(&payload.user_id, MAX_ID_LEN, "User ID is required.")?;
 
     let org_id = &auth.session.organization_id;
@@ -2103,10 +2101,7 @@ pub async fn patient_portal_workspace(
                 .first()
                 .map(|(n, _)| n.clone())
                 .unwrap_or_else(|| "Unphased".to_owned());
-            let mut tasks: Vec<String> = phases
-                .into_iter()
-                .flat_map(|(_, procs)| procs)
-                .collect();
+            let mut tasks: Vec<String> = phases.into_iter().flat_map(|(_, procs)| procs).collect();
             if tasks.is_empty() {
                 tasks.push("No procedures added".to_owned());
             }
@@ -2340,8 +2335,11 @@ pub async fn pay_portal_invoice(
 ) -> ApiResult<Json<PayPortalInvoiceResponse>> {
     auth.require_view(ViewKey::PatientApp)?;
 
-    let invoice_no =
-        require_non_empty(&payload.invoice_no, MAX_CODE_LEN, "Invoice number is required.")?;
+    let invoice_no = require_non_empty(
+        &payload.invoice_no,
+        MAX_CODE_LEN,
+        "Invoice number is required.",
+    )?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -2628,8 +2626,7 @@ pub async fn renew_portal_consent(
 ) -> ApiResult<(StatusCode, Json<RenewPortalConsentResponse>)> {
     auth.require_view(ViewKey::PatientApp)?;
 
-    let patient_id =
-        require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -2732,9 +2729,16 @@ pub async fn create_in_app_notification(
         return Err(ApiError::Forbidden);
     }
 
-    let subject =
-        require_non_empty(&payload.subject, MAX_TITLE_LEN, "Notification subject is required.")?;
-    let body = require_non_empty(&payload.body, MAX_BODY_LEN, "Notification body is required.")?;
+    let subject = require_non_empty(
+        &payload.subject,
+        MAX_TITLE_LEN,
+        "Notification subject is required.",
+    )?;
+    let body = require_non_empty(
+        &payload.body,
+        MAX_BODY_LEN,
+        "Notification body is required.",
+    )?;
     let raw_action_url = normalize_optional(payload.action_url.as_deref(), MAX_URL_LEN)?;
     let safe_action_url = raw_action_url.filter(|u| is_safe_relative_path(u));
     let priority = normalize_priority(payload.priority.as_deref());
@@ -3122,8 +3126,11 @@ pub async fn complete_work_item(
         return Err(ApiError::Forbidden);
     }
 
-    let work_item_id =
-        require_non_empty(&payload.work_item_id, MAX_ID_LEN, "Work item ID is required.")?;
+    let work_item_id = require_non_empty(
+        &payload.work_item_id,
+        MAX_ID_LEN,
+        "Work item ID is required.",
+    )?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -3597,9 +3604,7 @@ pub async fn setup_initial_action(
             ));
         }
         Err(WorkspaceProvisionError::SlugConflict) => {
-            return Err(ApiError::Conflict(
-                "Organization slug is already in use.",
-            ));
+            return Err(ApiError::Conflict("Organization slug is already in use."));
         }
         Err(WorkspaceProvisionError::Api(err)) => {
             return Err(err);
@@ -4060,7 +4065,15 @@ async fn seed_bootstrap_defaults_tx(
         .await?;
     }
 
-    type AccountingCategorySeed = (&'static str, &'static str, &'static str, &'static str, Option<f64>, Option<f64>, i32);
+    type AccountingCategorySeed = (
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        Option<f64>,
+        Option<f64>,
+        i32,
+    );
     let accounting_categories: &[AccountingCategorySeed] = &[
         (
             "COLLECTIONS",
@@ -4428,7 +4441,13 @@ async fn issue_provisioned_session_response(
         r#"INSERT INTO "Session"
             ("id", "userId", "tokenHash", "activeClinicId", "expiresAt", "createdAt", "lastSeenAt")
            VALUES ($1, $2, $3, NULL, $4, $5, $5)"#,
-        &[&db_session_id, &workspace.owner_id, &token_hash, &expires_p, &now_p],
+        &[
+            &db_session_id,
+            &workspace.owner_id,
+            &token_hash,
+            &expires_p,
+            &now_p,
+        ],
     )
     .await?;
 
@@ -4577,7 +4596,11 @@ async fn next_learning_content_code(
     org_id: &str,
     content_type: &str,
 ) -> ApiResult<String> {
-    let prefix: String = content_type.chars().take(3).collect::<String>().to_uppercase();
+    let prefix: String = content_type
+        .chars()
+        .take(3)
+        .collect::<String>()
+        .to_uppercase();
     let like_pattern = format!("{prefix}-%");
     let row = tx
         .query_one(
@@ -4649,10 +4672,7 @@ fn demo_workspace_enabled() -> bool {
 }
 
 fn demo_workspace_enabled_from<F: Fn(&str) -> Option<String>>(lookup: F) -> bool {
-    lookup("DEMO_WORKSPACE_ENABLED")
-        .as_deref()
-        .map(str::trim)
-        == Some("true")
+    lookup("DEMO_WORKSPACE_ENABLED").as_deref().map(str::trim) == Some("true")
 }
 
 fn demo_workspace_ttl_hours() -> u32 {
@@ -4762,13 +4782,12 @@ fn validate_optional_safe_url(raw: Option<String>) -> ApiResult<Option<String>> 
     let Some(url) = raw else {
         return Ok(None);
     };
-    if is_safe_relative_path(&url)
-        || url.starts_with("https://")
-        || url.starts_with("http://")
-    {
+    if is_safe_relative_path(&url) || url.starts_with("https://") || url.starts_with("http://") {
         Ok(Some(url))
     } else {
-        Err(ApiError::BadRequest("URL must use http, https, or a relative path."))
+        Err(ApiError::BadRequest(
+            "URL must use http, https, or a relative path.",
+        ))
     }
 }
 
@@ -4887,7 +4906,9 @@ fn parse_optional_nonneg_i32(input: Option<&FlexibleNumber>) -> ApiResult<Option
         }
     };
     if parsed < 0 || parsed > i64::from(i32::MAX) {
-        return Err(ApiError::BadRequest("Duration must be a non-negative integer."));
+        return Err(ApiError::BadRequest(
+            "Duration must be a non-negative integer.",
+        ));
     }
     Ok(Some(parsed as i32))
 }
@@ -4978,7 +4999,9 @@ fn validate_reset_password_input(
         ));
     }
     if password != confirm_password {
-        return Err(ApiError::BadRequest("Password confirmation does not match."));
+        return Err(ApiError::BadRequest(
+            "Password confirmation does not match.",
+        ));
     }
     Ok(())
 }
@@ -5007,7 +5030,9 @@ fn validate_trial_signup_input(
         ));
     }
     if password != password_confirmation {
-        return Err(ApiError::BadRequest("Password confirmation does not match."));
+        return Err(ApiError::BadRequest(
+            "Password confirmation does not match.",
+        ));
     }
     Ok(())
 }
@@ -5045,7 +5070,9 @@ fn validate_initial_setup_input(
         ));
     }
     if password != password_confirmation {
-        return Err(ApiError::BadRequest("Password confirmation does not match."));
+        return Err(ApiError::BadRequest(
+            "Password confirmation does not match.",
+        ));
     }
     Ok(())
 }
@@ -5098,7 +5125,12 @@ pub fn slugify(value: &str) -> String {
         }
     }
     let trimmed = raw.trim_matches('-');
-    trimmed.chars().take(40).collect::<String>().trim_end_matches('-').to_owned()
+    trimmed
+        .chars()
+        .take(40)
+        .collect::<String>()
+        .trim_end_matches('-')
+        .to_owned()
 }
 
 fn generate_trial_slug(clinic_name: &str) -> ApiResult<String> {
@@ -5125,17 +5157,17 @@ fn generate_trial_slug(clinic_name: &str) -> ApiResult<String> {
 
 fn fold_vietnamese_char(ch: char) -> char {
     match ch {
-        'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ'
-        | 'ẩ' | 'ẫ' | 'ậ' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ'
-        | 'Â' | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
-        'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'È' | 'É' | 'Ẻ'
-        | 'Ẽ' | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
+        'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ' | 'ẩ'
+        | 'ẫ' | 'ậ' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ' | 'Â'
+        | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
+        'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'È' | 'É' | 'Ẻ' | 'Ẽ'
+        | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
         'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'i',
-        'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ'
-        | 'ở' | 'ỡ' | 'ợ' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ'
-        | 'Ơ' | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
-        'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ù' | 'Ú' | 'Ủ'
-        | 'Ũ' | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
+        'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở'
+        | 'ỡ' | 'ợ' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ' | 'Ơ'
+        | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
+        'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ù' | 'Ú' | 'Ủ' | 'Ũ'
+        | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
         'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'y',
         'đ' | 'Đ' => 'd',
         other => other,
@@ -5330,7 +5362,10 @@ mod tests {
 
     #[test]
     fn vietnamese_slugify_and_tenant_slug_validation_match_ts() {
-        assert_eq!(slugify("Nha Khoa Sài Gòn Đệ Nhất"), "nha-khoa-sai-gon-de-nhat");
+        assert_eq!(
+            slugify("Nha Khoa Sài Gòn Đệ Nhất"),
+            "nha-khoa-sai-gon-de-nhat"
+        );
         assert_eq!(slugify("  Phòng Khám 123!! "), "phong-kham-123");
         assert!(is_valid_tenant_slug("nha-khoa-sai-gon"));
         assert!(!is_valid_tenant_slug("ab"));

@@ -283,8 +283,9 @@ pub async fn create_payroll_run_from_accruals(
     let period_start = parse_vietnam_date_start(&payload.period_start)
         .ok_or(ApiError::BadRequest("Invalid periodStart date."))?;
     let period_end = match payload.period_end.as_deref().map(str::trim) {
-        Some(raw) if !raw.is_empty() => parse_vietnam_date_end(raw)
-            .ok_or(ApiError::BadRequest("Invalid periodEnd date."))?,
+        Some(raw) if !raw.is_empty() => {
+            parse_vietnam_date_end(raw).ok_or(ApiError::BadRequest("Invalid periodEnd date."))?
+        }
         _ => now,
     };
     if period_start > period_end {
@@ -500,7 +501,9 @@ pub async fn create_payroll_run_from_accruals(
             .entry(line.user_id.clone())
             .or_default()
             .push(line.id.clone());
-        *commission_by_user.entry(line.user_id.clone()).or_insert(0.0) += line.amount;
+        *commission_by_user
+            .entry(line.user_id.clone())
+            .or_insert(0.0) += line.amount;
     }
     for user_id in profile_by_user.keys() {
         line_ids_by_user.entry(user_id.clone()).or_default();
@@ -546,12 +549,9 @@ pub async fn create_payroll_run_from_accruals(
         };
         let line_ids = line_ids_by_user.get(&user_id).cloned().unwrap_or_default();
         let commission_amount = round_2(commission_by_user.get(&user_id).copied().unwrap_or(0.0));
-        let worked_days = i32::try_from(
-            workdays_by_profile
-                .get(&profile.id)
-                .map_or(0, HashSet::len),
-        )
-        .unwrap_or(0);
+        let worked_days =
+            i32::try_from(workdays_by_profile.get(&profile.id).map_or(0, HashSet::len))
+                .unwrap_or(0);
         let effective = effective_payroll_policy_for_profile(
             policy.as_ref(),
             &profile.id,
@@ -560,7 +560,11 @@ pub async fn create_payroll_run_from_accruals(
             base_policy,
         );
         let base_amount = if include_base_salary {
-            prorated_base_salary(profile.base_salary, worked_days, effective.standard_workdays)
+            prorated_base_salary(
+                profile.base_salary,
+                worked_days,
+                effective.standard_workdays,
+            )
         } else {
             0.0
         };
@@ -1094,7 +1098,9 @@ pub async fn create_staff_shift(
     let ends_at = parse_vietnam_date_time(&payload.date, &payload.end_time)
         .ok_or(ApiError::BadRequest("Invalid shift end date or time."))?;
     if starts_at >= ends_at {
-        return Err(ApiError::BadRequest("Shift start must be before shift end."));
+        return Err(ApiError::BadRequest(
+            "Shift start must be before shift end.",
+        ));
     }
     if !auth.accessible_clinic_ids.contains(&clinic_id) {
         return Err(ApiError::Forbidden);
@@ -1105,11 +1111,8 @@ pub async fn create_staff_shift(
         MAX_TEXT_LEN,
         "roleOnShift is too long.",
     )?;
-    let notes = normalize_optional_str(
-        payload.notes.as_deref(),
-        MAX_NOTE_LEN,
-        "notes is too long.",
-    )?;
+    let notes =
+        normalize_optional_str(payload.notes.as_deref(), MAX_NOTE_LEN, "notes is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1285,12 +1288,9 @@ pub async fn clock_out_staff(
         MAX_ID_LEN,
         "attendanceLogId is required.",
     )?;
-    let out_status = normalize_optional_str(
-        payload.out_status.as_deref(),
-        64,
-        "outStatus is too long.",
-    )?
-    .unwrap_or_else(|| "NORMAL".to_owned());
+    let out_status =
+        normalize_optional_str(payload.out_status.as_deref(), 64, "outStatus is too long.")?
+            .unwrap_or_else(|| "NORMAL".to_owned());
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1385,12 +1385,9 @@ pub async fn create_leave_request(
         ));
     }
 
-    let leave_type = normalize_optional_str(
-        payload.leave_type.as_deref(),
-        64,
-        "leaveType is too long.",
-    )?
-    .unwrap_or_else(|| "ANNUAL".to_owned());
+    let leave_type =
+        normalize_optional_str(payload.leave_type.as_deref(), 64, "leaveType is too long.")?
+            .unwrap_or_else(|| "ANNUAL".to_owned());
     let hours = parse_optional_money(payload.hours.as_ref())?;
     if let Some(h) = hours
         && h <= 0.0
@@ -1484,7 +1481,10 @@ pub async fn create_leave_request(
 
     Ok((
         StatusCode::CREATED,
-        Json(StaffActionResponse::simple(leave_id, Some(status.to_owned()))),
+        Json(StaffActionResponse::simple(
+            leave_id,
+            Some(status.to_owned()),
+        )),
     ))
 }
 
@@ -1510,9 +1510,7 @@ pub async fn update_leave_request_status(
         "APPROVED" => "APPROVED",
         "REJECTED" => "REJECTED",
         _ => {
-            return Err(ApiError::BadRequest(
-                "status must be APPROVED or REJECTED.",
-            ));
+            return Err(ApiError::BadRequest("status must be APPROVED or REJECTED."));
         }
     };
     let decision_note = normalize_optional_str(
@@ -1636,12 +1634,9 @@ pub async fn adjust_attendance_log(
         }
     };
 
-    let out_status = normalize_optional_str(
-        payload.out_status.as_deref(),
-        64,
-        "outStatus is too long.",
-    )?
-    .unwrap_or_else(|| "ADJUSTED".to_owned());
+    let out_status =
+        normalize_optional_str(payload.out_status.as_deref(), 64, "outStatus is too long.")?
+            .unwrap_or_else(|| "ADJUSTED".to_owned());
     let note = normalize_optional_str(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
 
     let org_id = &auth.session.organization_id;
@@ -2053,8 +2048,9 @@ pub async fn clock_in_current_staff(
         .await?
         .ok_or(ApiError::NotFound)?;
 
-    let clinic_id = preferred_clinic_id(&auth, profile.clinic_id.as_deref())
-        .ok_or(ApiError::BadRequest("No active clinic assigned to staff profile."))?;
+    let clinic_id = preferred_clinic_id(&auth, profile.clinic_id.as_deref()).ok_or(
+        ApiError::BadRequest("No active clinic assigned to staff profile."),
+    )?;
 
     lock_resources_ordered(&tx, &[("staff_attendance", &profile.id)]).await?;
 
@@ -2185,7 +2181,10 @@ pub async fn clock_out_current_staff(
 
     Ok((
         StatusCode::OK,
-        Json(StaffActionResponse::simple(log_id, Some(out_status.to_owned()))),
+        Json(StaffActionResponse::simple(
+            log_id,
+            Some(out_status.to_owned()),
+        )),
     ))
 }
 
@@ -2481,7 +2480,10 @@ async fn find_payroll_policy(
 
 fn preferred_clinic_id(auth: &AuthContext, profile_clinic_id: Option<&str>) -> Option<String> {
     if let Some(cid) = profile_clinic_id
-        && auth.accessible_clinic_ids.iter().any(|allowed| allowed == cid)
+        && auth
+            .accessible_clinic_ids
+            .iter()
+            .any(|allowed| allowed == cid)
     {
         return Some(cid.to_owned());
     }
@@ -2579,11 +2581,7 @@ fn value_as_f64(value: &Value) -> Option<f64> {
     }
 }
 
-fn prorated_base_salary(
-    monthly_base_salary: f64,
-    worked_days: i32,
-    standard_workdays: i32,
-) -> f64 {
+fn prorated_base_salary(monthly_base_salary: f64, worked_days: i32, standard_workdays: i32) -> f64 {
     if monthly_base_salary <= 0.0 || standard_workdays <= 0 {
         return 0.0;
     }
@@ -2704,11 +2702,7 @@ fn normalize_scope_clinic_id(value: Option<&str>) -> ApiResult<Option<String>> {
     Ok(Some(trimmed.to_owned()))
 }
 
-fn require_trimmed(
-    value: &str,
-    max_len: usize,
-    missing_msg: &'static str,
-) -> ApiResult<String> {
+fn require_trimmed(value: &str, max_len: usize, missing_msg: &'static str) -> ApiResult<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(ApiError::BadRequest(missing_msg));
@@ -2821,7 +2815,9 @@ fn parse_optional_money(value: Option<&FlexibleNumber>) -> ApiResult<Option<f64>
         Some(FlexibleNumber::Int(n)) => {
             let f = *n as f64;
             if f > MAX_MONEY_VALUE {
-                return Err(ApiError::BadRequest("Amount exceeds maximum allowed value."));
+                return Err(ApiError::BadRequest(
+                    "Amount exceeds maximum allowed value.",
+                ));
             }
             Ok(Some(f))
         }
@@ -3034,7 +3030,10 @@ mod tests {
         assert!(manager.require_action(ActionKey::PayrollManage).is_ok());
 
         // Clinical staff cannot manage staff/payroll, but CAN use EmployeeApp
-        assert_eq!(dentist.require_view(ViewKey::Staff), Err(ApiError::Forbidden));
+        assert_eq!(
+            dentist.require_view(ViewKey::Staff),
+            Err(ApiError::Forbidden)
+        );
         assert_eq!(
             dentist.require_action(ActionKey::StaffManage),
             Err(ApiError::Forbidden)
@@ -3075,8 +3074,14 @@ mod tests {
     fn preferred_clinic_id_enforces_accessible_scope() {
         let auth = make_auth(AppRole::Dentist, "u_doc", &["c1"]);
         // Profile clinic outside accessible scope falls back to active clinic
-        assert_eq!(preferred_clinic_id(&auth, Some("c_other")), Some("c1".to_owned()));
-        assert_eq!(preferred_clinic_id(&auth, Some("c1")), Some("c1".to_owned()));
+        assert_eq!(
+            preferred_clinic_id(&auth, Some("c_other")),
+            Some("c1".to_owned())
+        );
+        assert_eq!(
+            preferred_clinic_id(&auth, Some("c1")),
+            Some("c1".to_owned())
+        );
     }
 
     #[test]

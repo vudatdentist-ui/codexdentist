@@ -24,11 +24,8 @@ use tokio_postgres::error::SqlState;
 use tokio_postgres::{IsolationLevel, Transaction};
 use zeroize::Zeroizing;
 
-const MUTABLE_SETTINGS_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-];
+const MUTABLE_SETTINGS_ROLES: &[AppRole] =
+    &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
 const MUTABLE_CRM_ROLES: &[AppRole] = &[
     AppRole::Owner,
@@ -1235,8 +1232,8 @@ pub async fn settings_workspace(
                 None
             };
             let user_clinics = clinics_by_user.remove(&uid).unwrap_or_default();
-            let primary_clinic_id = sp_clinic_id
-                .or_else(|| user_clinics.first().map(|c| c.id.clone()));
+            let primary_clinic_id =
+                sp_clinic_id.or_else(|| user_clinics.first().map(|c| c.id.clone()));
             let role_assignments = assignments_by_user.remove(&uid).unwrap_or_default();
             let has_pending_password_setup = pending_reset_users.contains(&uid);
             let can_create_password_setup = uid != auth.session.user_id;
@@ -1481,10 +1478,16 @@ pub async fn create_organization(
         return Err(ApiError::Forbidden);
     }
 
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Organization name is required.")?;
+    let name = require_trimmed(
+        &payload.name,
+        MAX_NAME_LEN,
+        "Organization name is required.",
+    )?;
     let slug = normalize_tenant_slug(&payload.slug);
     if !is_valid_tenant_slug(&slug) {
-        return Err(ApiError::BadRequest("Invalid or reserved organization slug."));
+        return Err(ApiError::BadRequest(
+            "Invalid or reserved organization slug.",
+        ));
     }
     let owner_full_name = require_trimmed(
         &payload.owner_full_name,
@@ -1503,11 +1506,16 @@ pub async fn create_organization(
     let tx = db.transaction().await?;
 
     let existing_email = tx
-        .query_opt(r#"SELECT "id" FROM "User" WHERE "email" = $1"#, &[&owner_email])
+        .query_opt(
+            r#"SELECT "id" FROM "User" WHERE "email" = $1"#,
+            &[&owner_email],
+        )
         .await?
         .is_some();
     if existing_email {
-        return Err(ApiError::Conflict("An account with this email already exists."));
+        return Err(ApiError::Conflict(
+            "An account with this email already exists.",
+        ));
     }
 
     let org_id = generate_id("org_")?;
@@ -1621,11 +1629,8 @@ pub async fn create_staff(
 
     let full_name = require_trimmed(&payload.full_name, MAX_NAME_LEN, "fullName is required.")?;
     let email = normalize_email(&payload.email)?;
-    let title = normalize_optional_str(
-        payload.title.as_deref(),
-        MAX_NAME_LEN,
-        "title is too long.",
-    )?;
+    let title =
+        normalize_optional_str(payload.title.as_deref(), MAX_NAME_LEN, "title is too long.")?;
     let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
     let roles = parse_staff_profile_roles(&payload.assignment_roles)?;
 
@@ -1662,7 +1667,9 @@ pub async fn create_staff(
         .await?
         .is_some();
     if existing {
-        return Err(ApiError::Conflict("An account with this email already exists."));
+        return Err(ApiError::Conflict(
+            "An account with this email already exists.",
+        ));
     }
 
     let user_id = generate_id("usr_")?;
@@ -1905,7 +1912,11 @@ pub async fn create_clinic(
 
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Clinic name is required.")?;
     let city = require_trimmed(&payload.city, MAX_NAME_LEN, "Clinic city is required.")?;
-    let address = require_trimmed(&payload.address, MAX_TEXT_LEN, "Clinic address is required.")?;
+    let address = require_trimmed(
+        &payload.address,
+        MAX_TEXT_LEN,
+        "Clinic address is required.",
+    )?;
     let phone = normalize_optional_str(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
@@ -1928,7 +1939,10 @@ pub async fn create_clinic(
     let target_org_id = if is_super_admin {
         let candidate = org_input.unwrap_or_else(|| auth.session.organization_id.clone());
         let exists = tx
-            .query_opt(r#"SELECT "id" FROM "Organization" WHERE "id" = $1"#, &[&candidate])
+            .query_opt(
+                r#"SELECT "id" FROM "Organization" WHERE "id" = $1"#,
+                &[&candidate],
+            )
             .await?
             .is_some();
         if !exists {
@@ -1945,7 +1959,15 @@ pub async fn create_clinic(
             ("id", "organizationId", "chainId", "name", "city", "address", "phone",
              "active", "createdAt", "updatedAt")
            VALUES ($1, $2, NULL, $3, $4, $5, $6, true, $7, $7)"#,
-        &[&clinic_id, &target_org_id, &name, &city, &address, &phone, &now_p],
+        &[
+            &clinic_id,
+            &target_org_id,
+            &name,
+            &city,
+            &address,
+            &phone,
+            &now_p,
+        ],
     )
     .await
     .map_err(|err| map_unique_violation(err, "A clinic with this name already exists."))?;
@@ -1999,7 +2021,11 @@ pub async fn update_clinic(
     let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
     let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Clinic name is required.")?;
     let city = require_trimmed(&payload.city, MAX_NAME_LEN, "Clinic city is required.")?;
-    let address = require_trimmed(&payload.address, MAX_TEXT_LEN, "Clinic address is required.")?;
+    let address = require_trimmed(
+        &payload.address,
+        MAX_TEXT_LEN,
+        "Clinic address is required.",
+    )?;
     let phone = normalize_optional_str(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
@@ -2390,18 +2416,12 @@ pub async fn create_chain(
         MAX_TEXT_LEN,
         "website is too long.",
     )?;
-    let specialty = normalize_optional_str(
-        payload.specialty.as_deref(),
-        64,
-        "specialty is too long.",
-    )?
-    .unwrap_or_else(|| "DENTAL".to_owned());
-    let owner_mode = normalize_optional_str(
-        payload.owner_mode.as_deref(),
-        32,
-        "ownerMode is invalid.",
-    )?
-    .unwrap_or_else(|| "none".to_owned());
+    let specialty =
+        normalize_optional_str(payload.specialty.as_deref(), 64, "specialty is too long.")?
+            .unwrap_or_else(|| "DENTAL".to_owned());
+    let owner_mode =
+        normalize_optional_str(payload.owner_mode.as_deref(), 32, "ownerMode is invalid.")?
+            .unwrap_or_else(|| "none".to_owned());
     let owner_user_id = normalize_optional_str(
         payload.owner_user_id.as_deref(),
         MAX_ID_LEN,
@@ -2460,7 +2480,9 @@ pub async fn create_chain(
             .await?
             .is_some();
         if exists {
-            return Err(ApiError::Conflict("An account with this email already exists."));
+            return Err(ApiError::Conflict(
+                "An account with this email already exists.",
+            ));
         }
 
         let new_uid = generate_id("usr_")?;
@@ -2611,12 +2633,9 @@ pub async fn update_chain(
         MAX_TEXT_LEN,
         "website is too long.",
     )?;
-    let specialty = normalize_optional_str(
-        payload.specialty.as_deref(),
-        64,
-        "specialty is too long.",
-    )?
-    .unwrap_or_else(|| "DENTAL".to_owned());
+    let specialty =
+        normalize_optional_str(payload.specialty.as_deref(), 64, "specialty is too long.")?
+            .unwrap_or_else(|| "DENTAL".to_owned());
     let owner_id_input = normalize_optional_str(
         payload.owner_id.as_deref(),
         MAX_ID_LEN,
@@ -2866,7 +2885,12 @@ pub async fn update_staff_role(
         r#"UPDATE "User"
            SET "role" = $1::text::"UserRole", "updatedAt" = $2
            WHERE "id" = $3 AND "organizationId" = $4"#,
-        &[&derived_role_str, &now_p, &target.id, &target.organization_id],
+        &[
+            &derived_role_str,
+            &now_p,
+            &target.id,
+            &target.organization_id,
+        ],
     )
     .await?;
 
@@ -2883,7 +2907,11 @@ pub async fn update_staff_role(
                WHERE "userId" = $1
                  AND "organizationId" = $2
                  AND "clinicId" = ANY($3)"#,
-            &[&target.id, &target.organization_id, &auth.accessible_clinic_ids],
+            &[
+                &target.id,
+                &target.organization_id,
+                &auth.accessible_clinic_ids,
+            ],
         )
         .await?;
     }
@@ -2931,9 +2959,7 @@ pub async fn update_staff_role(
         .await?;
     }
 
-    if has_clinic_scoped_roles
-        && let Some(ref cid) = resolved_clinic_id
-    {
+    if has_clinic_scoped_roles && let Some(ref cid) = resolved_clinic_id {
         tx.execute(
             r#"INSERT INTO "UserClinic" ("userId", "clinicId")
                VALUES ($1, $2)
@@ -3030,11 +3056,8 @@ pub async fn update_staff_profile(
         64,
         "employeeCode is too long.",
     )?;
-    let title = normalize_optional_str(
-        payload.title.as_deref(),
-        MAX_NAME_LEN,
-        "title is too long.",
-    )?;
+    let title =
+        normalize_optional_str(payload.title.as_deref(), MAX_NAME_LEN, "title is too long.")?;
     let department = normalize_optional_str(
         payload.department.as_deref(),
         MAX_NAME_LEN,
@@ -3077,7 +3100,9 @@ pub async fn update_staff_profile(
     if let Some(ref cid) = clinic_id {
         let scoped = find_scoped_clinic(&tx, &auth, is_super_admin, cid, true).await?;
         if scoped.is_none() {
-            return Err(ApiError::BadRequest("Selected clinic is inactive or unavailable."));
+            return Err(ApiError::BadRequest(
+                "Selected clinic is inactive or unavailable.",
+            ));
         }
     }
 
@@ -3164,7 +3189,10 @@ pub async fn update_staff_profile(
     )
     .await
     .map_err(|err| {
-        map_unique_violation(err, "Employee code is already used by another staff member.")
+        map_unique_violation(
+            err,
+            "Employee code is already used by another staff member.",
+        )
     })?;
 
     write_audit_log(
@@ -3305,16 +3333,13 @@ pub async fn create_source_commission_policy(
         MAX_NAME_LEN,
         "ownerLabel is too long.",
     )?;
-    let rate_percent = parse_optional_decimal(payload.rate_percent.as_ref())?
-        .unwrap_or_else(|| "0".to_owned());
-    let fixed_amount = parse_optional_decimal(payload.fixed_amount.as_ref())?
-        .unwrap_or_else(|| "0".to_owned());
+    let rate_percent =
+        parse_optional_decimal(payload.rate_percent.as_ref())?.unwrap_or_else(|| "0".to_owned());
+    let fixed_amount =
+        parse_optional_decimal(payload.fixed_amount.as_ref())?.unwrap_or_else(|| "0".to_owned());
     let monthly_budget = parse_optional_decimal(payload.monthly_budget.as_ref())?;
-    let notes = normalize_optional_str(
-        payload.notes.as_deref(),
-        MAX_NOTE_LEN,
-        "notes is too long.",
-    )?;
+    let notes =
+        normalize_optional_str(payload.notes.as_deref(), MAX_NOTE_LEN, "notes is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -4257,10 +4282,7 @@ pub async fn add_crm_activity(
         .find(|t| *t == payload.r#type.trim())
         .ok_or(ApiError::BadRequest("Invalid CRM activity type."))?;
     let channel: Option<&str> = match payload.channel.as_deref().map(str::trim) {
-        Some(raw) if !raw.is_empty() => NOTIFICATION_CHANNELS
-            .iter()
-            .copied()
-            .find(|c| *c == raw),
+        Some(raw) if !raw.is_empty() => NOTIFICATION_CHANNELS.iter().copied().find(|c| *c == raw),
         _ => None,
     };
     let lead_id_in = normalize_optional_str(
@@ -4275,10 +4297,7 @@ pub async fn add_crm_activity(
     )?;
     let due_at = parse_optional_vietnam_date(payload.due_at.as_deref())?;
     let body = normalize_optional_str(payload.body.as_deref(), MAX_NOTE_LEN, "body is too long.")?;
-    let completed = payload
-        .completed
-        .as_ref()
-        .is_some_and(parse_flexible_bool);
+    let completed = payload.completed.as_ref().is_some_and(parse_flexible_bool);
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -4289,7 +4308,11 @@ pub async fn add_crm_activity(
     let tx = db.transaction().await?;
 
     let scoped_lead = if let Some(ref lid) = lead_id_in {
-        Some(find_scoped_crm_lead(&tx, &auth, lid).await?.ok_or(ApiError::NotFound)?)
+        Some(
+            find_scoped_crm_lead(&tx, &auth, lid)
+                .await?
+                .ok_or(ApiError::NotFound)?,
+        )
     } else {
         None
     };
@@ -4447,7 +4470,14 @@ pub async fn update_crm_lead_status(
                "lostReason" = $3,
                "updatedAt" = $4
            WHERE "id" = $5 AND "organizationId" = $6"#,
-        &[&status, &converted_at, &lost_reason, &now_p, &lead.id, org_id],
+        &[
+            &status,
+            &converted_at,
+            &lost_reason,
+            &now_p,
+            &lead.id,
+            org_id,
+        ],
     )
     .await?;
 
@@ -4767,10 +4797,7 @@ pub async fn generate_crm_recall_tasks(
             &[org_id, &patient_ids, &now_p],
         )
         .await?;
-    let has_future_appt: HashSet<String> = future_appt_rows
-        .into_iter()
-        .map(|r| r.get(0))
-        .collect();
+    let has_future_appt: HashSet<String> = future_appt_rows.into_iter().map(|r| r.get(0)).collect();
 
     let open_recall_rows = tx
         .query(
@@ -4979,11 +5006,7 @@ fn strongest_role_rank(roles: &[AppRole]) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-fn can_assign_staff_roles(
-    auth: &AuthContext,
-    is_super_admin: bool,
-    roles: &[AppRole],
-) -> bool {
+fn can_assign_staff_roles(auth: &AuthContext, is_super_admin: bool, roles: &[AppRole]) -> bool {
     if roles.is_empty() || roles.contains(&AppRole::Patient) {
         return false;
     }
@@ -5618,7 +5641,9 @@ fn parse_staff_profile_roles(input: &FlexibleStringList) -> ApiResult<Vec<AppRol
             return Err(ApiError::BadRequest("Invalid staff role."));
         };
         if role == AppRole::Patient {
-            return Err(ApiError::BadRequest("PATIENT role cannot be assigned to staff."));
+            return Err(ApiError::BadRequest(
+                "PATIENT role cannot be assigned to staff.",
+            ));
         }
         if seen.insert(role) {
             roles.push(role);
@@ -5706,11 +5731,7 @@ fn notification_from_email() -> Option<String> {
     None
 }
 
-fn require_trimmed(
-    value: &str,
-    max_len: usize,
-    missing_msg: &'static str,
-) -> ApiResult<String> {
+fn require_trimmed(value: &str, max_len: usize, missing_msg: &'static str) -> ApiResult<String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(ApiError::BadRequest(missing_msg));
@@ -5831,22 +5852,28 @@ fn parse_optional_vietnam_date(raw: Option<&str>) -> ApiResult<Option<OffsetDate
     let year: i32 = parts
         .next()
         .and_then(|s| s.parse().ok())
-        .ok_or(ApiError::BadRequest("Invalid date format (expected YYYY-MM-DD)."))?;
+        .ok_or(ApiError::BadRequest(
+            "Invalid date format (expected YYYY-MM-DD).",
+        ))?;
     let month_num: u8 = parts
         .next()
         .and_then(|s| s.parse().ok())
-        .ok_or(ApiError::BadRequest("Invalid date format (expected YYYY-MM-DD)."))?;
+        .ok_or(ApiError::BadRequest(
+            "Invalid date format (expected YYYY-MM-DD).",
+        ))?;
     let day: u8 = parts
         .next()
         .and_then(|s| s.parse().ok())
-        .ok_or(ApiError::BadRequest("Invalid date format (expected YYYY-MM-DD)."))?;
+        .ok_or(ApiError::BadRequest(
+            "Invalid date format (expected YYYY-MM-DD).",
+        ))?;
     if parts.next().is_some() {
         return Err(ApiError::BadRequest(
             "Invalid date format (expected YYYY-MM-DD).",
         ));
     }
-    let month = Month::try_from(month_num)
-        .map_err(|_| ApiError::BadRequest("Invalid calendar month."))?;
+    let month =
+        Month::try_from(month_num).map_err(|_| ApiError::BadRequest("Invalid calendar month."))?;
     let date = Date::from_calendar_date(year, month, day)
         .map_err(|_| ApiError::BadRequest("Invalid calendar date."))?;
     Ok(Some(
@@ -5989,7 +6016,11 @@ mod tests {
 
         // Non-super-admin owner cannot assign OWNER, can assign AREA_MANAGER..BILLING
         assert!(!can_assign_staff_roles(&owner, false, &[AppRole::Owner]));
-        assert!(can_assign_staff_roles(&owner, false, &[AppRole::AreaManager]));
+        assert!(can_assign_staff_roles(
+            &owner,
+            false,
+            &[AppRole::AreaManager]
+        ));
         assert!(can_assign_staff_roles(&owner, false, &[AppRole::Dentist]));
 
         // Super-admin CAN assign OWNER, never PATIENT
@@ -5997,8 +6028,16 @@ mod tests {
         assert!(!can_assign_staff_roles(&owner, true, &[AppRole::Patient]));
 
         // ClinicManager cannot assign ClinicManager or higher
-        assert!(!can_assign_staff_roles(&manager, false, &[AppRole::ClinicManager]));
-        assert!(!can_assign_staff_roles(&manager, false, &[AppRole::AreaManager]));
+        assert!(!can_assign_staff_roles(
+            &manager,
+            false,
+            &[AppRole::ClinicManager]
+        ));
+        assert!(!can_assign_staff_roles(
+            &manager,
+            false,
+            &[AppRole::AreaManager]
+        ));
         assert!(can_assign_staff_roles(
             &manager,
             false,

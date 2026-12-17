@@ -739,10 +739,7 @@ pub fn build_router(state: AppState) -> Router {
             "/actions/settings/sendNotificationTestAction",
             post(routes::settings_crm::send_notification_test),
         )
-        .route(
-            "/workspaces/crm",
-            get(routes::settings_crm::crm_workspace),
-        )
+        .route("/workspaces/crm", get(routes::settings_crm::crm_workspace))
         .route(
             "/actions/crm/createCrmLeadAction",
             post(routes::settings_crm::create_crm_lead),
@@ -790,10 +787,7 @@ pub fn build_router(state: AppState) -> Router {
             "/jobs/patient-file-gc",
             post(routes::jobs_exports::run_patient_file_gc_job),
         )
-        .route(
-            "/jobs/recalls",
-            post(routes::jobs_exports::run_recalls_job),
-        )
+        .route("/jobs/recalls", post(routes::jobs_exports::run_recalls_job))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES));
 

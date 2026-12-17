@@ -1553,8 +1553,8 @@ pub async fn create_sterilization_cycle(
     )
     .await?;
 
-    let created = fetch_sterilization_cycle_by_id(&tx, &cycle_id, &auth.session.organization_id)
-        .await?;
+    let created =
+        fetch_sterilization_cycle_by_id(&tx, &cycle_id, &auth.session.organization_id).await?;
     tx.commit().await?;
 
     Ok((
@@ -2100,9 +2100,7 @@ pub fn validate_sterilization_transition(from: &str, to: &str) -> ApiResult<()> 
     }
     let allowed = matches!(
         (from, to),
-        ("PREPARING", "RUNNING")
-            | ("RUNNING", "PASSED" | "FAILED")
-            | ("PASSED", "RELEASED")
+        ("PREPARING", "RUNNING") | ("RUNNING", "PASSED" | "FAILED") | ("PASSED", "RELEASED")
     );
     if !allowed {
         return Err(ApiError::BadRequest(
@@ -2290,8 +2288,8 @@ pub fn open_integration_secrets(
     let mut tag = [0u8; 16];
     tag.copy_from_slice(&tag_vec);
 
-    let plaintext = aes256_gcm_decrypt(key, &nonce, &aad, &ct_vec, &tag)
-        .ok_or(ApiError::ServiceUnavailable)?;
+    let plaintext =
+        aes256_gcm_decrypt(key, &nonce, &aad, &ct_vec, &tag).ok_or(ApiError::ServiceUnavailable)?;
     let parsed: BTreeMap<String, String> =
         serde_json::from_slice(&plaintext).map_err(|_| ApiError::ServiceUnavailable)?;
     let _validated = encode_vault_plaintext(&parsed).map_err(|_| ApiError::ServiceUnavailable)?;
