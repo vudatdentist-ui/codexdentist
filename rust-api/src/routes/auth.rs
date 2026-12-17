@@ -647,7 +647,7 @@ pub async fn forgot_password(
     Json(payload): Json<ForgotPasswordRequest>,
 ) -> ApiResult<Json<ForgotPasswordResponse>> {
     let normalized_email = payload.email.trim().to_ascii_lowercase();
-    let client_ip = extract_client_ip(&headers, state.config.trusted_proxy_provider.as_deref());
+    let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let rate_ip = client_ip.as_deref().unwrap_or("unknown");
 
     // Always return the same success payload to prevent account enumeration.
@@ -666,7 +666,7 @@ pub async fn forgot_password(
         return Ok(generic_ok);
     }
 
-    let hostname = extract_hostname(&headers, state.config.trusted_proxy_provider.as_deref());
+    let hostname = extract_hostname(&headers, &state.config);
     let tenant_slug = tenant_slug_from_hostname(&hostname, &state.config.app_root_domain);
 
     let Ok(mut db) = state.pool.get().await else {
