@@ -3618,7 +3618,11 @@ mod tests {
 
         assert!(parse_money_cents(&MoneyInput::Int(-100)).is_err());
         assert!(parse_money_cents(&MoneyInput::Float(1.005)).is_err());
-        assert!(parse_money_cents(&MoneyInput::Text("1.005".to_owned())).is_err());
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Text("1.005".to_owned())).unwrap(),
+            100_500
+        );
+        assert!(parse_money_cents(&MoneyInput::Text("1.0005".to_owned())).is_err());
         assert!(parse_money_cents(&MoneyInput::Text("-50".to_owned())).is_err());
     }
 
