@@ -143,11 +143,7 @@ async fn all_waves_b_to_e_workspaces_rbac_and_security_boundaries() {
         "/api/v1/workspaces/patient-app",
     ] {
         let resp = send_req(&app, Method::GET, path, None, Some(&owner), None).await;
-        assert_eq!(
-            resp.status(),
-            StatusCode::OK,
-            "OWNER failed to load {path}"
-        );
+        assert_eq!(resp.status(), StatusCode::OK, "OWNER failed to load {path}");
         let cc = resp
             .headers()
             .get(CACHE_CONTROL)
