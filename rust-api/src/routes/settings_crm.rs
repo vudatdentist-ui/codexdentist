@@ -2452,7 +2452,7 @@ pub async fn create_chain(
         }
         resolved_owner_id = valid_owner;
     } else if owner_mode == "new"
-        && let (Some(ref full_name), Some(ref o_email), Some(ref pwd_hash)) =
+        && let (Some(full_name), Some(o_email), Some(pwd_hash)) =
             (&owner_full_name, &owner_email, &new_owner_hash)
     {
         let exists = tx

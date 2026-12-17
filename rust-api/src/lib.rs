@@ -49,6 +49,16 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/logout", post(routes::auth::logout))
         .route("/auth/me", get(routes::auth::me))
         .route("/auth/switch-clinic", post(routes::auth::switch_clinic))
+        .route("/actions/login/loginAction", post(routes::auth::login))
+        .route(
+            "/actions/login/forgotPasswordAction",
+            post(routes::auth::forgot_password),
+        )
+        .route("/actions/app/logoutAction", post(routes::auth::logout))
+        .route(
+            "/odontogram-assets/{fileName}",
+            get(routes::jobs_exports::odontogram_asset),
+        )
         .route("/workspaces/dashboard", get(routes::workspaces::dashboard))
         .route(
             "/workspaces/task-inbox",

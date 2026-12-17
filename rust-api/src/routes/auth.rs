@@ -626,3 +626,177 @@ async fn record_login_failure(
     tx.commit().await?;
     Ok(())
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForgotPasswordRequest {
+    pub email: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForgotPasswordResponse {
+    pub ok: bool,
+    pub sent: bool,
+}
+
+/// Request a password reset link without revealing whether the account exists.
+pub async fn forgot_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(payload): Json<ForgotPasswordRequest>,
+) -> ApiResult<Json<ForgotPasswordResponse>> {
+    let normalized_email = payload.email.trim().to_ascii_lowercase();
+    let client_ip = extract_client_ip(&headers, state.config.trusted_proxy_provider.as_deref());
+    let rate_ip = client_ip.as_deref().unwrap_or("unknown");
+
+    // Always return the same success payload to prevent account enumeration.
+    let generic_ok = Json(ForgotPasswordResponse {
+        ok: true,
+        sent: true,
+    });
+
+    if normalized_email.is_empty()
+        || !normalized_email.contains('@')
+        || state
+            .rate_limiter
+            .check_and_record(rate_ip, &format!("forgot:{normalized_email}"))
+            .is_err()
+    {
+        return Ok(generic_ok);
+    }
+
+    let hostname = extract_hostname(&headers, state.config.trusted_proxy_provider.as_deref());
+    let tenant_slug = tenant_slug_from_hostname(&hostname, &state.config.app_root_domain);
+
+    let Ok(mut db) = state.pool.get().await else {
+        return Ok(generic_ok);
+    };
+
+    let tenant_org_id = if let Some(slug) = tenant_slug.as_deref() {
+        match db
+            .query_opt(
+                r#"SELECT "id" FROM "Organization" WHERE "slug" = $1 LIMIT 1"#,
+                &[&slug],
+            )
+            .await
+        {
+            Ok(Some(row)) => Some(row.get::<_, String>(0)),
+            _ => return Ok(generic_ok),
+        }
+    } else {
+        None
+    };
+
+    let Ok(Some(user_row)) = db
+        .query_opt(
+            r#"
+            SELECT u."id", u."organizationId", u."email", u."active",
+                   (SELECT uc."clinicId" FROM "UserClinic" uc
+                    WHERE uc."userId" = u."id" LIMIT 1) AS clinic_id
+            FROM "User" u
+            WHERE lower(u."email") = $1
+            LIMIT 1
+            "#,
+            &[&normalized_email],
+        )
+        .await
+    else {
+        return Ok(generic_ok);
+    };
+
+    let user_id: String = user_row.get(0);
+    let org_id: String = user_row.get(1);
+    let user_email: String = user_row.get(2);
+    let active: bool = user_row.get(3);
+    let clinic_id: Option<String> = user_row.get(4);
+
+    let domain_allowed = tenant_org_id
+        .as_deref()
+        .is_none_or(|expected| expected == org_id);
+    if !active || !domain_allowed {
+        return Ok(generic_ok);
+    }
+
+    let Ok(raw_token) = generate_session_id() else {
+        return Ok(generic_ok);
+    };
+    let token_hash = hash_session_token(&raw_token);
+    let Ok(token_id) = generate_id("prt_") else {
+        return Ok(generic_ok);
+    };
+    let Ok(notif_id) = generate_id("ntf_") else {
+        return Ok(generic_ok);
+    };
+    let now = OffsetDateTime::now_utc();
+    let now_ts = to_utc_primitive(now);
+    let expires_ts = to_utc_primitive(now + Duration::hours(1));
+
+    if let Ok(tx) = db.transaction().await {
+        let inserted_token = tx
+            .execute(
+                r#"
+                INSERT INTO "PasswordResetToken" (
+                    "id", "organizationId", "userId", "tokenHash", "purpose",
+                    "expiresAt", "createdAt"
+                ) VALUES ($1, $2, $3, $4, 'PASSWORD_RESET', $5, $6)
+                "#,
+                &[
+                    &token_id,
+                    &org_id,
+                    &user_id,
+                    &token_hash,
+                    &expires_ts,
+                    &now_ts,
+                ],
+            )
+            .await;
+
+        if inserted_token.is_ok() {
+            let meta = json!({ "purpose": "PASSWORD_RESET" });
+            let _ = tx
+                .execute(
+                    r#"
+                    INSERT INTO "Notification" (
+                        "id", "organizationId", "clinicId", "userId", "channel",
+                        "status", "templateKey", "recipient", "subject", "body",
+                        "scheduledAt", "metadata", "createdAt", "updatedAt"
+                    ) VALUES (
+                        $1, $2, $3, $4, 'EMAIL'::"NotificationChannel",
+                        'SCHEDULED'::"NotificationStatus", 'PASSWORD_RESET', $5,
+                        'Đặt lại mật khẩu Codexdentist',
+                        'A password reset email was requested for this account.',
+                        $6, $7, $6, $6
+                    )
+                    "#,
+                    &[
+                        &notif_id,
+                        &org_id,
+                        &clinic_id,
+                        &user_id,
+                        &user_email,
+                        &now_ts,
+                        &meta,
+                    ],
+                )
+                .await;
+
+            let _ = write_audit_log(
+                &tx,
+                AuditLogEntry {
+                    organization_id: &org_id,
+                    actor_id: None,
+                    action: "user.password_reset_requested",
+                    entity_type: "User",
+                    entity_id: Some(&user_id),
+                    ip_address: client_ip.as_deref(),
+                    metadata: Some(json!({ "notificationId": notif_id })),
+                },
+            )
+            .await;
+            let _ = tx.commit().await;
+        }
+    }
+
+    Ok(generic_ok)
+}
