@@ -5264,7 +5264,7 @@ mod tests {
             duration_days: Some(3),
             instructions: None,
         };
-        assert!(validate_prescription_items(&[item.clone()]).is_ok());
+        assert!(validate_prescription_items(std::slice::from_ref(&item)).is_ok());
 
         // Duplicate medicationId rejected with Conflict
         assert!(matches!(

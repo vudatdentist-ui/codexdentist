@@ -859,7 +859,7 @@ pub async fn accounting_workspace(
         }
     }
 
-    all_entries.sort_by(|left, right| right.occurred_at_ts.cmp(&left.occurred_at_ts));
+    all_entries.sort_by_key(|left| std::cmp::Reverse(left.occurred_at_ts));
 
     let budget_rows = db
         .query(
