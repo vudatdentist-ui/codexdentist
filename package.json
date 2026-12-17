@@ -93,6 +93,9 @@
     "test:phase5": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-transform-types --experimental-loader ./scripts/ts-alias-loader.mjs scripts/phase5-lab-smoke.mjs",
     "test:phase5:sterilization": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-transform-types --experimental-loader ./scripts/ts-alias-loader.mjs scripts/phase5-sterilization-smoke.mjs",
     "test:api-contract": "node scripts/api-contract-smoke.mjs",
+    "contracts:generate": "node scripts/generate-contracts.mjs",
+    "contracts:verify": "node scripts/verify-contracts.mjs",
+    "test:rust-adapter": "node --test scripts/rust-api-adapter.test.mjs",
     "test:disposable-restore": "node scripts/disposable-postgres-restore-smoke.mjs",
     "test:domain-operations": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-transform-types --experimental-loader ./scripts/ts-alias-loader.mjs scripts/domain-operations-smoke.mjs && node scripts/phase5-operator-contract-smoke.mjs"
   },
