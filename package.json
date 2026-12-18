@@ -17,8 +17,10 @@
     "test:owned-mail-db": "node scripts/owned-mail-postgres.cjs",
     "browser:owned-mail": "node scripts/owned-mail-app-qa.cjs",
     "dev": "npm run fonts:assets && codexdentist-odontogram-assets public/odontogram-assets && next dev --webpack",
+    "dev:spa": "vite",
     "prebuild": "npm run typecheck",
     "build": "npm run fonts:assets && codexdentist-odontogram-assets public/odontogram-assets && next build",
+    "build:spa": "npm run fonts:assets && codexdentist-odontogram-assets public/odontogram-assets && vite build",
     "postinstall": "prisma generate",
     "start": "next start",
     "start:cpanel": "node server.cjs",
@@ -122,9 +124,11 @@
     "@types/qrcode": "1.5.6",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "playwright": "1.65.1",
     "prisma": "7.10.1",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vite": "^8.4.4"
   },
   "overrides": {
     "effect": "3.22.1",

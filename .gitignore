@@ -35,3 +35,5 @@ selfhost-notes/
 *.p12
 *.pfx
 public/fonts/*.ttf
+
+/dist

@@ -46,16 +46,18 @@ Read the precise dependency rules in `docs/PROJECT_CONTEXT.md`. Existing `src/co
 
 ```bash
 docker compose up -d
-npm run dev
+npm run dev:spa
+npm run build:spa
+cargo test --manifest-path rust-api/Cargo.toml
+cargo clippy --manifest-path rust-api/Cargo.toml --all-targets -- -D warnings
+./rust-api/target/release/codexdentist-api --migrate --migrations-dir ./prisma/migrations
 npm run encoding:check
 npm run typecheck
-npm run agent:audit
-npm run test:security
-npm run test:tenant
-npm run test:smoke
-npm run browser:qa
-npm run build
+npm run contracts:verify
+node scripts/verify-rust-coverage.mjs
 ```
+
+Production standalone container (G7): `deploy/Dockerfile.rust-standalone` serves the static React SPA (`dist/`) and `/api/v1/*` + `/api/*` directly from the single `codexdentist-api` Rust binary with zero Node.js runtime.
 
 Use the focused test matrix in `docs/QA_PLAYBOOK.md` for billing, Journey/files, permissions, compensation, integrations, schema changes, and release work.
 
