@@ -861,7 +861,10 @@ async fn direct_root_aliases_and_static_spa_routing_work_without_db() {
     let spa_res = send_json(&app, Method::GET, "/dashboard", None, None, None).await;
     assert_eq!(spa_res.status(), StatusCode::OK);
     assert!(header_str(&spa_res, CONTENT_SECURITY_POLICY).is_some());
-    assert!(header_str(&spa_res, CACHE_CONTROL).is_none());
+    assert_eq!(
+        header_str(&spa_res, CACHE_CONTROL),
+        Some("no-cache, no-store, must-revalidate")
+    );
     let spa_bytes = to_bytes(spa_res.into_body(), 64 * 1024).await.unwrap();
     assert!(
         String::from_utf8(spa_bytes.to_vec())
