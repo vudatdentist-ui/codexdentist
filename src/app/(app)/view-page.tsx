@@ -23,6 +23,7 @@ import { getServicesWorkspace } from "@/lib/services";
 import { getSettingsWorkspace } from "@/lib/settings";
 import { getTaskInboxWorkspace } from "@/lib/task-inbox";
 import { getTreatmentWorkspace } from "@/lib/treatments";
+import { loadWorkspaceWithRustFlag } from "@/lib/rust-api/workspaces";
 
 export async function AppViewPage({
   view,
@@ -50,7 +51,11 @@ export async function AppViewPage({
     view === "forms" ||
     view === "crm";
   const preloadedPatientWorkspace =
-    usesPatientJourney && shouldLoadPatients ? await getPatientWorkspace(session) : null;
+    usesPatientJourney && shouldLoadPatients
+      ? await loadWorkspaceWithRustFlag("patients", "/workspaces/patients", {}, () =>
+          getPatientWorkspace(session),
+        )
+      : null;
   const selectedJourneyPatientId =
     usesPatientJourney && journeyPatientId && preloadedPatientWorkspace?.patients.length
       ? preloadedPatientWorkspace.patients.some((patient) => patient.id === journeyPatientId)
@@ -60,85 +65,200 @@ export async function AppViewPage({
   const journeyScope = selectedJourneyPatientId
     ? { patientId: selectedJourneyPatientId }
     : undefined;
+  const scheduleScope =
+    usesPatientJourney || view === "schedule" || view === "billing" ? "all" : "today";
   const patientWorkspacePromise = preloadedPatientWorkspace
     ? Promise.resolve(preloadedPatientWorkspace)
     : shouldLoadPatients
-      ? getPatientWorkspace(session, { includeAmountDue: view === "patients" })
+      ? loadWorkspaceWithRustFlag(
+          "patients",
+          "/workspaces/patients",
+          { includeAmountDue: view === "patients" },
+          () => getPatientWorkspace(session, { includeAmountDue: view === "patients" }),
+        )
       : Promise.resolve(null);
   const scheduleWorkspacePromise =
     view === "schedule" || usesPatientJourney || view === "billing"
-      ? getScheduleWorkspace(session, {
-          scope: usesPatientJourney || view === "schedule" || view === "billing" ? "all" : "today",
-          patientId: selectedJourneyPatientId ?? undefined,
-        })
+      ? loadWorkspaceWithRustFlag(
+          "schedule",
+          "/workspaces/schedule",
+          {
+            scope: scheduleScope,
+            patientId: selectedJourneyPatientId ?? undefined,
+          },
+          () =>
+            getScheduleWorkspace(session, {
+              scope: scheduleScope,
+              patientId: selectedJourneyPatientId ?? undefined,
+            }),
+        )
       : Promise.resolve(null);
   const treatmentWorkspacePromise =
     usesPatientJourney
-      ? getTreatmentWorkspace(session, journeyScope)
+      ? loadWorkspaceWithRustFlag(
+          "treatment",
+          "/workspaces/treatment",
+          journeyScope ?? {},
+          () => getTreatmentWorkspace(session, journeyScope),
+        )
       : Promise.resolve(null);
   const billingWorkspacePromise =
     view === "billing" || (usesPatientJourney && canAccessView(session, "billing"))
-      ? getBillingWorkspace(session, usesPatientJourney ? journeyScope : undefined)
+      ? loadWorkspaceWithRustFlag(
+          "billing",
+          "/workspaces/billing",
+          usesPatientJourney ? journeyScope ?? {} : {},
+          () => getBillingWorkspace(session, usesPatientJourney ? journeyScope : undefined),
+        )
       : Promise.resolve(null);
   const clinicalWorkspacePromise =
     usesPatientJourney
-      ? getClinicalWorkspace(session, journeyScope)
+      ? loadWorkspaceWithRustFlag(
+          "clinical",
+          "/workspaces/clinical",
+          journeyScope ?? {},
+          () => getClinicalWorkspace(session, journeyScope),
+        )
       : Promise.resolve(null);
   const communityWorkspacePromise =
-    view === "community" ? getCommunityWorkspace(session) : Promise.resolve(null);
-  const taskInboxWorkspacePromise = getTaskInboxWorkspace(session);
+    view === "community"
+      ? loadWorkspaceWithRustFlag("community", "/workspaces/community", {}, () =>
+          getCommunityWorkspace(session),
+        )
+      : Promise.resolve(null);
+  const taskInboxWorkspacePromise = loadWorkspaceWithRustFlag(
+    "task-inbox",
+    "/workspaces/task-inbox",
+    {},
+    () => getTaskInboxWorkspace(session),
+  );
   const dashboardWorkspacePromise =
-    view === "dashboard" ? getDashboardWorkspace(session) : Promise.resolve(null);
+    view === "dashboard"
+      ? loadWorkspaceWithRustFlag("dashboard", "/workspaces/dashboard", {}, () =>
+          getDashboardWorkspace(session),
+        )
+      : Promise.resolve(null);
   const reportsWorkspacePromise =
     view === "reports"
-      ? getReportsWorkspace(session, {
-          clinicId: reportsClinicId,
-          from: reportsFrom,
-          to: reportsTo,
-        })
+      ? loadWorkspaceWithRustFlag(
+          "reports",
+          "/workspaces/reports",
+          {
+            clinicId: reportsClinicId,
+            from: reportsFrom,
+            to: reportsTo,
+          },
+          () =>
+            getReportsWorkspace(session, {
+              clinicId: reportsClinicId,
+              from: reportsFrom,
+              to: reportsTo,
+            }),
+        )
       : Promise.resolve(null);
   const accountingWorkspacePromise =
     view === "accounting"
-      ? getAccountingWorkspace(session, { periodMonth: accountingPeriodMonth })
+      ? loadWorkspaceWithRustFlag(
+          "accounting",
+          "/workspaces/accounting",
+          { periodMonth: accountingPeriodMonth },
+          () => getAccountingWorkspace(session, { periodMonth: accountingPeriodMonth }),
+        )
       : Promise.resolve(null);
   const patientPortalWorkspacePromise =
-    view === "patient-app" ? getPatientPortalWorkspace(session) : Promise.resolve(null);
+    view === "patient-app"
+      ? loadWorkspaceWithRustFlag("patient-app", "/workspaces/patient-app", {}, () =>
+          getPatientPortalWorkspace(session),
+        )
+      : Promise.resolve(null);
   const settingsWorkspacePromise =
     view === "settings" || view === "staff"
-      ? getSettingsWorkspace(session)
+      ? loadWorkspaceWithRustFlag("settings", "/workspaces/settings", {}, () =>
+          getSettingsWorkspace(session),
+        )
       : Promise.resolve(null);
   const servicesWorkspacePromise =
     view === "services" || usesPatientJourney || view === "staff"
-      ? getServicesWorkspace(session, usesPatientJourney ? journeyScope : undefined)
+      ? loadWorkspaceWithRustFlag(
+          "services",
+          "/workspaces/services",
+          usesPatientJourney ? journeyScope ?? {} : {},
+          () => getServicesWorkspace(session, usesPatientJourney ? journeyScope : undefined),
+        )
       : Promise.resolve(null);
   const staffPayrollWorkspacePromise =
     view === "staff"
-      ? getStaffPayrollWorkspace(session)
+      ? loadWorkspaceWithRustFlag("staff", "/workspaces/staff", {}, () =>
+          getStaffPayrollWorkspace(session),
+        )
       : view === "employee-app"
-        ? getStaffPayrollWorkspace(session, { scope: "self" })
+        ? loadWorkspaceWithRustFlag("employee-app", "/workspaces/staff", { scope: "self" }, () =>
+            getStaffPayrollWorkspace(session, { scope: "self" }),
+          )
         : Promise.resolve(null);
   const crmWorkspacePromise =
     view === "crm" || (usesPatientJourney && canAccessView(session, "crm"))
-      ? getCrmWorkspace(session, usesPatientJourney ? journeyScope : undefined)
+      ? loadWorkspaceWithRustFlag(
+          "crm",
+          "/workspaces/crm",
+          usesPatientJourney ? journeyScope ?? {} : {},
+          () => getCrmWorkspace(session, usesPatientJourney ? journeyScope : undefined),
+        )
       : Promise.resolve(null);
   const inventoryWorkspacePromise =
-    view === "inventory" ? getInventoryWorkspace(session) : Promise.resolve(null);
+    view === "inventory"
+      ? loadWorkspaceWithRustFlag("inventory", "/workspaces/inventory", {}, () =>
+          getInventoryWorkspace(session),
+        )
+      : Promise.resolve(null);
   const learningWorkspacePromise =
-    view === "learning" ? getLearningWorkspace(session) : Promise.resolve(null);
+    view === "learning"
+      ? loadWorkspaceWithRustFlag("learning", "/workspaces/learning", {}, () =>
+          getLearningWorkspace(session),
+        )
+      : Promise.resolve(null);
   const patientFilesWorkspacePromise =
-    usesPatientJourney ? getPatientFilesWorkspace(session, journeyScope) : Promise.resolve(null);
+    usesPatientJourney
+      ? loadWorkspaceWithRustFlag(
+          "patient-files",
+          "/workspaces/patient-files",
+          journeyScope ?? {},
+          () => getPatientFilesWorkspace(session, journeyScope),
+        )
+      : Promise.resolve(null);
   const journeyRecordsWorkspacePromise =
-    usesPatientJourney ? getJourneyRecordsWorkspace(session, journeyScope) : Promise.resolve(null);
+    usesPatientJourney
+      ? loadWorkspaceWithRustFlag(
+          "journey",
+          "/workspaces/journey",
+          journeyScope ?? {},
+          () => getJourneyRecordsWorkspace(session, journeyScope),
+        )
+      : Promise.resolve(null);
   const pharmacyWorkspacePromise =
     view === "pharmacy" ||
     (usesPatientJourney && canAccessView(session, "pharmacy"))
-      ? getPharmacyWorkspace(session, usesPatientJourney ? journeyScope : undefined)
+      ? loadWorkspaceWithRustFlag(
+          "pharmacy",
+          "/workspaces/pharmacy",
+          usesPatientJourney ? journeyScope ?? {} : {},
+          () => getPharmacyWorkspace(session, usesPatientJourney ? journeyScope : undefined),
+        )
       : Promise.resolve(null);
   const formsWorkspacePromise =
     view === "forms" || (usesPatientJourney && canAccessView(session, "forms"))
-      ? getFormsWorkspace(session, usesPatientJourney ? journeyScope : undefined)
+      ? loadWorkspaceWithRustFlag(
+          "forms",
+          "/workspaces/forms",
+          usesPatientJourney ? journeyScope ?? {} : {},
+          () => getFormsWorkspace(session, usesPatientJourney ? journeyScope : undefined),
+        )
       : Promise.resolve(null);
-  const staffDirectory = usesPatientJourney ? await getStaffDirectory(session) : [];
+  const staffDirectory = usesPatientJourney
+    ? await loadWorkspaceWithRustFlag("staff-directory", "/workspaces/staff-directory", {}, () =>
+        getStaffDirectory(session),
+      )
+    : [];
 
   const [
     accountingWorkspace,
