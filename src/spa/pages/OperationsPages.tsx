@@ -15,6 +15,7 @@ import { allowedClinicIds } from "@/lib/patient-access";
 import { accessibleViews, effectiveRoles, roleLabels } from "@/lib/permissions";
 import type { AppSession } from "@/lib/session";
 import { fetchRustJson, SpaApiError } from "../api";
+import { clearCachedSession, getCachedSession, setCachedSession } from "../session-cache";
 import { navigateTo, useRefreshVersion } from "../shims/next-navigation";
 
 type LabCaseItem = {
@@ -49,34 +50,43 @@ type SterilizationInstrumentItem = {
   busy?: boolean;
 };
 
+let cachedLabCases: LabCaseItem[] | null = null;
+let cachedSterilizationData: {
+  cycles: SterilizationCycleItem[];
+  instruments: SterilizationInstrumentItem[];
+} | null = null;
+
 export function SpaLabPage() {
   const refreshVersion = useRefreshVersion();
-  const [session, setSession] = useState<AppSession | null>(null);
-  const [cases, setCases] = useState<LabCaseItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<AppSession | null>(() => getCachedSession());
+  const [cases, setCases] = useState<LabCaseItem[]>(() => cachedLabCases ?? []);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const me = await fetchRustJson<{ session: AppSession }>("/auth/me");
+        const [me, res] = await Promise.all([
+          fetchRustJson<{ session: AppSession }>("/auth/me"),
+          fetchRustJson<{ cases: LabCaseItem[] }>("/lab/cases").catch(() => ({ cases: [] })),
+        ]);
         if (cancelled) return;
+        setCachedSession(me.session);
         if (!canPerformAction(me.session, "lab.case.view")) {
           navigateTo("/unauthorized", { replace: true });
           return;
         }
-        const res = await fetchRustJson<{ cases: LabCaseItem[] }>("/lab/cases");
-        if (cancelled) return;
+        const nextCases = res.cases ?? [];
+        cachedLabCases = nextCases;
         setSession(me.session);
-        setCases(res.cases ?? []);
-        setLoading(false);
+        setCases(nextCases);
       } catch (err) {
         if (cancelled) return;
         if (err instanceof SpaApiError && err.status === 401) {
+          clearCachedSession();
+          cachedLabCases = null;
           navigateTo("/login?next=/lab", { replace: true });
           return;
         }
-        setLoading(false);
       }
     }
     void load();
@@ -85,7 +95,7 @@ export function SpaLabPage() {
     };
   }, [refreshVersion]);
 
-  if (loading || !session) {
+  if (!session) {
     return (
       <main className="workspace" aria-busy="true">
         <section className="panel empty-route">
@@ -165,10 +175,13 @@ export function SpaLabPage() {
 
 export function SpaSterilizationPage() {
   const refreshVersion = useRefreshVersion();
-  const [session, setSession] = useState<AppSession | null>(null);
-  const [cycles, setCycles] = useState<SterilizationCycleItem[]>([]);
-  const [instruments, setInstruments] = useState<SterilizationInstrumentItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<AppSession | null>(() => getCachedSession());
+  const [cycles, setCycles] = useState<SterilizationCycleItem[]>(
+    () => cachedSterilizationData?.cycles ?? [],
+  );
+  const [instruments, setInstruments] = useState<SterilizationInstrumentItem[]>(
+    () => cachedSterilizationData?.instruments ?? [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -176,6 +189,7 @@ export function SpaSterilizationPage() {
       try {
         const me = await fetchRustJson<{ session: AppSession }>("/auth/me");
         if (cancelled) return;
+        setCachedSession(me.session);
         if (!canPerformAction(me.session, "sterilization.view")) {
           navigateTo("/unauthorized", { replace: true });
           return;
@@ -190,17 +204,20 @@ export function SpaSterilizationPage() {
             : Promise.resolve({ instruments: [] }),
         ]);
         if (cancelled) return;
+        const nextCycles = cyclesRes.cycles ?? [];
+        const nextInstruments = instrumentsRes.instruments ?? [];
+        cachedSterilizationData = { cycles: nextCycles, instruments: nextInstruments };
         setSession(me.session);
-        setCycles(cyclesRes.cycles ?? []);
-        setInstruments(instrumentsRes.instruments ?? []);
-        setLoading(false);
+        setCycles(nextCycles);
+        setInstruments(nextInstruments);
       } catch (err) {
         if (cancelled) return;
         if (err instanceof SpaApiError && err.status === 401) {
+          clearCachedSession();
+          cachedSterilizationData = null;
           navigateTo("/login?next=/sterilization", { replace: true });
           return;
         }
-        setLoading(false);
       }
     }
     void load();
@@ -209,7 +226,7 @@ export function SpaSterilizationPage() {
     };
   }, [refreshVersion]);
 
-  if (loading || !session) {
+  if (!session) {
     return (
       <main className="workspace" aria-busy="true">
         <section className="panel empty-route">
