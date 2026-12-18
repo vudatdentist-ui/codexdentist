@@ -25,6 +25,7 @@ import type { StaffDirectoryMember } from "@/lib/staff-directory";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
 import type { TreatmentWorkspace } from "@/lib/treatment-types";
 import { fetchRustJson, SpaApiError } from "../api";
+import { clearCachedSession, getCachedSession, setCachedSession } from "../session-cache";
 import {
   navigateTo,
   usePathname,
@@ -60,7 +61,7 @@ type LoadedWorkspaceState = {
 };
 
 const workspaceCache = new Map<string, LoadedWorkspaceState>();
-let cachedSession: AppSession | null = null;
+let lastLoadedState: LoadedWorkspaceState | null = null;
 
 function makeCacheKey(
   view: ViewKey,
@@ -82,7 +83,8 @@ function makeCacheKey(
 
 function clearWorkspaceCache() {
   workspaceCache.clear();
-  cachedSession = null;
+  lastLoadedState = null;
+  clearCachedSession();
 }
 
 export function WorkspaceViewPage({ view }: { view: ViewKey }) {
@@ -105,7 +107,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
   );
 
   const [loaded, setLoaded] = useState<LoadedWorkspaceState | null>(
-    () => workspaceCache.get(cacheKey) ?? null,
+    () => workspaceCache.get(cacheKey) ?? lastLoadedState,
   );
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -126,23 +128,19 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
         setError(null);
         let session: AppSession;
         let mePromise: Promise<{ session: AppSession }> | null = null;
+        const existingSession = getCachedSession();
 
-        if (cachedSession && refreshVersion === 0) {
-          session = cachedSession;
+        if (existingSession && refreshVersion === 0) {
+          session = existingSession;
           mePromise = fetchRustJson<{ session: AppSession }>("/auth/me");
         } else {
           const me = await fetchRustJson<{ session: AppSession }>("/auth/me");
           if (cancelled || reqId !== requestIdRef.current) return;
           session = me.session;
-          if (
-            cachedSession &&
-            (cachedSession.userId !== session.userId ||
-              cachedSession.activeClinicId !== session.activeClinicId ||
-              cachedSession.organizationId !== session.organizationId)
-          ) {
+          if (setCachedSession(session)) {
             workspaceCache.clear();
+            lastLoadedState = null;
           }
-          cachedSession = session;
         }
 
         if (!canAccessView(session, view)) {
@@ -305,15 +303,10 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
           const freshMe = await mePromise;
           if (cancelled || reqId !== requestIdRef.current) return;
           session = freshMe.session;
-          if (
-            cachedSession &&
-            (cachedSession.userId !== session.userId ||
-              cachedSession.activeClinicId !== session.activeClinicId ||
-              cachedSession.organizationId !== session.organizationId)
-          ) {
+          if (setCachedSession(session)) {
             workspaceCache.clear();
+            lastLoadedState = null;
           }
-          cachedSession = session;
           if (!canAccessView(session, view)) {
             navigateTo("/unauthorized", { replace: true });
             return;
@@ -374,6 +367,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
           }
         }
         workspaceCache.set(cacheKey, nextState);
+        lastLoadedState = nextState;
         setLoaded(nextState);
         setIsTransitioning(false);
       } catch (err) {

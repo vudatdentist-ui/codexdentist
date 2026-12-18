@@ -1,7 +1,8 @@
 use crate::error::ApiError;
 use axum::Router;
 use axum::extract::Request;
-use axum::http::StatusCode;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use std::path::Path;
 use tower::ServiceExt;
@@ -21,13 +22,33 @@ where
 }
 
 async fn serve_spa_or_asset(service: ServeDir<ServeFile>, req: Request) -> Response {
-    let path = req.uri().path();
+    let path = req.uri().path().to_owned();
     if path == "/api" || path.starts_with("/api/") {
         return ApiError::NotFound.into_response();
     }
 
     match service.oneshot(req).await {
-        Ok(res) => res.into_response(),
+        Ok(res) => {
+            let mut response = res.into_response();
+            let is_html = response
+                .headers()
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|ct| ct.starts_with("text/html"));
+
+            if is_html {
+                response.headers_mut().insert(
+                    CACHE_CONTROL,
+                    HeaderValue::from_static("no-cache, no-store, must-revalidate"),
+                );
+            } else if path.starts_with("/assets/") {
+                response.headers_mut().insert(
+                    CACHE_CONTROL,
+                    HeaderValue::from_static("public, max-age=31536000, immutable"),
+                );
+            }
+            response
+        }
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
