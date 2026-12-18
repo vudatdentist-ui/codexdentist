@@ -360,11 +360,28 @@ fn generate_uuid_v4() -> Result<String, String> {
     ))
 }
 
+fn format_pg_error(err: &tokio_postgres::Error) -> String {
+    if let Some(db_err) = err.as_db_error() {
+        format!("{} ({})", db_err.message(), db_err.code().code())
+    } else {
+        err.to_string()
+    }
+}
+
 async fn ensure_migrations_table(client: &tokio_postgres::Client) -> Result<(), String> {
+    client
+        .batch_execute("SET search_path = public, pg_catalog;")
+        .await
+        .map_err(|err| format!("Failed to set search_path: {}", format_pg_error(&err)))?;
     client
         .batch_execute(CREATE_PRISMA_MIGRATIONS_TABLE_SQL)
         .await
-        .map_err(|err| format!("Failed to ensure _prisma_migrations table: {err}"))
+        .map_err(|err| {
+            format!(
+                "Failed to ensure _prisma_migrations table: {}",
+                format_pg_error(&err)
+            )
+        })
 }
 
 pub async fn get_migration_status(pool: &Pool, dir: &Path) -> Result<MigrationStatus, String> {
@@ -486,18 +503,25 @@ pub async fn apply_pending_migrations(
             .await
             .map_err(|err| format!("Failed to begin transaction for {}: {err}", migration.name))?;
 
-        tx.batch_execute("SET LOCAL statement_timeout = 0; SET LOCAL lock_timeout = 0;")
-            .await
-            .map_err(|err| {
-                format!(
-                    "Failed to configure transaction timeouts for {}: {err}",
-                    migration.name
-                )
-            })?;
+        tx.batch_execute(
+            "SET LOCAL search_path = public, pg_catalog; SET LOCAL statement_timeout = 0; SET LOCAL lock_timeout = 0;",
+        )
+        .await
+        .map_err(|err| {
+            format!(
+                "Failed to configure transaction timeouts for {}: {}",
+                migration.name,
+                format_pg_error(&err)
+            )
+        })?;
 
-        tx.batch_execute(&migration.sql)
-            .await
-            .map_err(|err| format!("Migration {} failed: {err}", migration.name))?;
+        tx.batch_execute(&migration.sql).await.map_err(|err| {
+            format!(
+                "Migration {} failed: {}",
+                migration.name,
+                format_pg_error(&err)
+            )
+        })?;
 
         let finished_at = OffsetDateTime::now_utc();
         let id = generate_uuid_v4()?;
