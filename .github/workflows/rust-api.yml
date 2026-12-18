@@ -324,7 +324,7 @@ jobs:
 
             // 2. Login via SPA form -> Rust /api/v1/actions/login/loginAction
             await page.goto("http://127.0.0.1:8080/login", { waitUntil: "networkidle" });
-            await page.fill('input[name="email"]', "owner@codexdentist.local");
+            await page.fill('input[name="email"]', "owner@nhavista.vn");
             await page.fill('input[name="password"]', "CodexSmoke2026!");
             await Promise.all([
               page.waitForURL(/\/dashboard/, { timeout: 15000 }),
