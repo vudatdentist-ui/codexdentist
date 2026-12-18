@@ -277,7 +277,13 @@ export function SpaPharmacyPrintPage({ prescriptionNo }: { prescriptionNo: strin
   if (notFound) return <main className="prescription-print-page">Không tìm thấy đơn thuốc.</main>;
   if (!prescription) return <main className="prescription-print-page">Đang tải đơn thuốc...</main>;
 
-  const dp = dateParts(prescription.signedAtIso ?? prescription.createdAtIso ?? null);
+  const rxDate = prescription.signedAtIso ?? prescription.createdAtIso ?? null;
+  const rxDateObj = rxDate ? new Date(rxDate) : new Date();
+  const dp = {
+    day: String(rxDateObj.getDate()).padStart(2, "0"),
+    month: String(rxDateObj.getMonth() + 1).padStart(2, "0"),
+    year: String(rxDateObj.getFullYear()),
+  };
 
   return (
     <main className="prescription-print-page">
@@ -645,14 +651,6 @@ export function SpaFormTemplatePrintPage({ templateId }: { templateId: string })
   );
 }
 
-function dateParts(iso: string | null) {
-  const date = iso ? new Date(iso) : new Date();
-  return {
-    day: String(date.getDate()).padStart(2, "0"),
-    month: String(date.getMonth() + 1).padStart(2, "0"),
-    year: String(date.getFullYear()),
-  };
-}
 
 const PRESCRIPTION_PRINT_CSS = `
   @page { size: A4; margin: 14mm; }

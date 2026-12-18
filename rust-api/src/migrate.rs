@@ -103,13 +103,17 @@ pub fn discover_migrations(dir: &Path) -> Result<Vec<MigrationFile>, String> {
         ));
     }
 
-    let entries = fs::read_dir(dir)
-        .map_err(|err| format!("Failed to read migrations directory {}: {err}", dir.display()))?;
+    let entries = fs::read_dir(dir).map_err(|err| {
+        format!(
+            "Failed to read migrations directory {}: {err}",
+            dir.display()
+        )
+    })?;
 
     let mut migrations = Vec::new();
     for entry_res in entries {
-        let entry = entry_res
-            .map_err(|err| format!("Failed to read entry in {}: {err}", dir.display()))?;
+        let entry =
+            entry_res.map_err(|err| format!("Failed to read entry in {}: {err}", dir.display()))?;
         let path = entry.path();
         if !path.is_dir() {
             continue;
@@ -135,9 +139,8 @@ pub fn discover_migrations(dir: &Path) -> Result<Vec<MigrationFile>, String> {
         let raw_bytes = fs::read(&sql_path)
             .map_err(|err| format!("Failed to read {}: {err}", sql_path.display()))?;
         let checksum = compute_checksum(&raw_bytes);
-        let sql = String::from_utf8(raw_bytes).map_err(|err| {
-            format!("Migration {} is not valid UTF-8: {err}", sql_path.display())
-        })?;
+        let sql = String::from_utf8(raw_bytes)
+            .map_err(|err| format!("Migration {} is not valid UTF-8: {err}", sql_path.display()))?;
 
         let statements = split_sql_statements(&sql)
             .map_err(|err| format!("Invalid SQL in migration {name}: {err}"))?;
@@ -580,7 +583,11 @@ mod tests {
         fs::create_dir_all(temp_dir.join(".hidden_dir")).unwrap();
         fs::create_dir_all(temp_dir.join("empty_folder")).unwrap();
 
-        fs::write(temp_dir.join("migration_lock.toml"), "provider = \"postgresql\"\n").unwrap();
+        fs::write(
+            temp_dir.join("migration_lock.toml"),
+            "provider = \"postgresql\"\n",
+        )
+        .unwrap();
         fs::write(
             temp_dir.join("20260502_second/migration.sql"),
             "ALTER TABLE \"Patient\" ADD COLUMN \"nick\" TEXT;\n",
@@ -656,7 +663,11 @@ mod tests {
         );
         for m in &discovered {
             assert_eq!(m.checksum.len(), 64);
-            assert!(m.statement_count >= 1, "migration {} had 0 statements", m.name);
+            assert!(
+                m.statement_count >= 1,
+                "migration {} had 0 statements",
+                m.name
+            );
         }
     }
 }

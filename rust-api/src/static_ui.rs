@@ -186,7 +186,11 @@ mod tests {
             .unwrap();
         assert_eq!(spa_res.status(), StatusCode::OK);
         let spa_body = to_bytes(spa_res.into_body(), 64 * 1024).await.unwrap();
-        assert!(String::from_utf8(spa_body.to_vec()).unwrap().contains("SPA"));
+        assert!(
+            String::from_utf8(spa_body.to_vec())
+                .unwrap()
+                .contains("SPA")
+        );
 
         // 5. Unknown /api/* route returns JSON 404, never index.html
         let api_res = app
