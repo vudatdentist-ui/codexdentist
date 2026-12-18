@@ -59,31 +59,92 @@ type LoadedWorkspaceState = {
   treatmentWorkspace: TreatmentWorkspace | null;
 };
 
+const workspaceCache = new Map<string, LoadedWorkspaceState>();
+let cachedSession: AppSession | null = null;
+
+function makeCacheKey(
+  view: ViewKey,
+  accountingPeriodMonth: string | null,
+  journeyPatientId: string | null,
+  reportsClinicId: string | null,
+  reportsFrom: string | null,
+  reportsTo: string | null,
+): string {
+  return [
+    view,
+    accountingPeriodMonth ?? "",
+    journeyPatientId ?? "",
+    reportsClinicId ?? "",
+    reportsFrom ?? "",
+    reportsTo ?? "",
+  ].join("|");
+}
+
+function clearWorkspaceCache() {
+  workspaceCache.clear();
+  cachedSession = null;
+}
+
 export function WorkspaceViewPage({ view }: { view: ViewKey }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const refreshVersion = useRefreshVersion();
-  const [loaded, setLoaded] = useState<LoadedWorkspaceState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const requestIdRef = useRef(0);
-
   const accountingPeriodMonth = searchParams.get("month");
   const journeyPatientId = searchParams.get("patientId");
   const reportsClinicId = searchParams.get("clinicId");
   const reportsFrom = searchParams.get("from");
   const reportsTo = searchParams.get("to");
 
+  const cacheKey = makeCacheKey(
+    view,
+    accountingPeriodMonth,
+    journeyPatientId,
+    reportsClinicId,
+    reportsFrom,
+    reportsTo,
+  );
+
+  const [loaded, setLoaded] = useState<LoadedWorkspaceState | null>(
+    () => workspaceCache.get(cacheKey) ?? null,
+  );
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+
   useEffect(() => {
     const reqId = ++requestIdRef.current;
     let cancelled = false;
 
+    const cachedEntry = workspaceCache.get(cacheKey);
+    if (cachedEntry) {
+      setLoaded(cachedEntry);
+    }
+    setIsTransitioning(true);
+
     async function load() {
       try {
         setError(null);
-        const me = await fetchRustJson<{ session: AppSession }>("/auth/me");
-        if (cancelled || reqId !== requestIdRef.current) return;
+        let session: AppSession;
+        let mePromise: Promise<{ session: AppSession }> | null = null;
 
-        const session = me.session;
+        if (cachedSession && refreshVersion === 0) {
+          session = cachedSession;
+          mePromise = fetchRustJson<{ session: AppSession }>("/auth/me");
+        } else {
+          const me = await fetchRustJson<{ session: AppSession }>("/auth/me");
+          if (cancelled || reqId !== requestIdRef.current) return;
+          session = me.session;
+          if (
+            cachedSession &&
+            (cachedSession.userId !== session.userId ||
+              cachedSession.activeClinicId !== session.activeClinicId ||
+              cachedSession.organizationId !== session.organizationId)
+          ) {
+            workspaceCache.clear();
+          }
+          cachedSession = session;
+        }
+
         if (!canAccessView(session, view)) {
           navigateTo("/unauthorized", { replace: true });
           return;
@@ -240,7 +301,26 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
 
         if (cancelled || reqId !== requestIdRef.current) return;
 
-        setLoaded({
+        if (mePromise) {
+          const freshMe = await mePromise;
+          if (cancelled || reqId !== requestIdRef.current) return;
+          session = freshMe.session;
+          if (
+            cachedSession &&
+            (cachedSession.userId !== session.userId ||
+              cachedSession.activeClinicId !== session.activeClinicId ||
+              cachedSession.organizationId !== session.organizationId)
+          ) {
+            workspaceCache.clear();
+          }
+          cachedSession = session;
+          if (!canAccessView(session, view)) {
+            navigateTo("/unauthorized", { replace: true });
+            return;
+          }
+        }
+
+        const nextState: LoadedWorkspaceState = {
           session,
           view,
           staffDirectory,
@@ -285,10 +365,22 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
           treatmentWorkspace: usesPatientJourney
             ? scopeWorkspacePatientArrays(treatmentWorkspace, selectedJourneyPatientId)
             : treatmentWorkspace,
-        });
+        };
+
+        if (workspaceCache.size >= 24 && !workspaceCache.has(cacheKey)) {
+          const oldestKey = workspaceCache.keys().next().value;
+          if (oldestKey !== undefined) {
+            workspaceCache.delete(oldestKey);
+          }
+        }
+        workspaceCache.set(cacheKey, nextState);
+        setLoaded(nextState);
+        setIsTransitioning(false);
       } catch (err) {
         if (cancelled || reqId !== requestIdRef.current) return;
+        setIsTransitioning(false);
         if (err instanceof SpaApiError && err.status === 401) {
+          clearWorkspaceCache();
           const searchStr = searchParams.toString();
           const next = searchStr ? `${pathname}?${searchStr}` : pathname;
           navigateTo(`/login?next=${encodeURIComponent(next)}`, { replace: true });
@@ -308,6 +400,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
     };
   }, [
     view,
+    cacheKey,
     pathname,
     accountingPeriodMonth,
     journeyPatientId,
@@ -337,7 +430,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
     );
   }
 
-  if (!loaded || loaded.view !== view) {
+  if (!loaded) {
     return (
       <main className="workspace" aria-busy="true">
         <section className="panel empty-route">
@@ -349,32 +442,50 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
   }
 
   return (
-    <DentalSuite
-      activeView={view}
-      staffDirectory={loaded.staffDirectory}
-      accountingWorkspace={loaded.accountingWorkspace}
-      billingWorkspace={loaded.billingWorkspace}
-      clinicalWorkspace={loaded.clinicalWorkspace}
-      communityWorkspace={loaded.communityWorkspace}
-      crmWorkspace={loaded.crmWorkspace}
-      dashboardWorkspace={loaded.dashboardWorkspace}
-      formsWorkspace={loaded.formsWorkspace}
-      inventoryWorkspace={loaded.inventoryWorkspace}
-      journeyRecordsWorkspace={loaded.journeyRecordsWorkspace}
-      learningWorkspace={loaded.learningWorkspace}
-      patientFilesWorkspace={loaded.patientFilesWorkspace}
-      patientPortalWorkspace={loaded.patientPortalWorkspace}
-      patientWorkspace={loaded.patientWorkspace}
-      pharmacyWorkspace={loaded.pharmacyWorkspace}
-      reportsWorkspace={loaded.reportsWorkspace}
-      scheduleWorkspace={loaded.scheduleWorkspace}
-      servicesWorkspace={loaded.servicesWorkspace}
-      settingsWorkspace={loaded.settingsWorkspace}
-      session={loaded.session}
-      staffPayrollWorkspace={loaded.staffPayrollWorkspace}
-      taskInboxWorkspace={loaded.taskInboxWorkspace}
-      treatmentWorkspace={loaded.treatmentWorkspace}
-    />
+    <>
+      {isTransitioning && loaded.view !== view ? (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "2.5px",
+            zIndex: 9999,
+            background: "linear-gradient(90deg, #0f766e 0%, #2dd4bf 50%, #0f766e 100%)",
+            opacity: 0.9,
+            pointerEvents: "none",
+          }}
+        />
+      ) : null}
+      <DentalSuite
+        activeView={loaded.view}
+        staffDirectory={loaded.staffDirectory}
+        accountingWorkspace={loaded.accountingWorkspace}
+        billingWorkspace={loaded.billingWorkspace}
+        clinicalWorkspace={loaded.clinicalWorkspace}
+        communityWorkspace={loaded.communityWorkspace}
+        crmWorkspace={loaded.crmWorkspace}
+        dashboardWorkspace={loaded.dashboardWorkspace}
+        formsWorkspace={loaded.formsWorkspace}
+        inventoryWorkspace={loaded.inventoryWorkspace}
+        journeyRecordsWorkspace={loaded.journeyRecordsWorkspace}
+        learningWorkspace={loaded.learningWorkspace}
+        patientFilesWorkspace={loaded.patientFilesWorkspace}
+        patientPortalWorkspace={loaded.patientPortalWorkspace}
+        patientWorkspace={loaded.patientWorkspace}
+        pharmacyWorkspace={loaded.pharmacyWorkspace}
+        reportsWorkspace={loaded.reportsWorkspace}
+        scheduleWorkspace={loaded.scheduleWorkspace}
+        servicesWorkspace={loaded.servicesWorkspace}
+        settingsWorkspace={loaded.settingsWorkspace}
+        session={loaded.session}
+        staffPayrollWorkspace={loaded.staffPayrollWorkspace}
+        taskInboxWorkspace={loaded.taskInboxWorkspace}
+        treatmentWorkspace={loaded.treatmentWorkspace}
+      />
+    </>
   );
 }
 
