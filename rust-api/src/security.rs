@@ -2,8 +2,8 @@ use crate::config::{AppConfig, TrustedProxyProvider};
 use crate::error::{ApiError, ApiResult};
 use axum::extract::Request;
 use axum::http::header::{
-    CACHE_CONTROL, HOST, HeaderName, HeaderValue, ORIGIN, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
-    X_FRAME_OPTIONS,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, HOST, HeaderName, HeaderValue, ORIGIN, REFERRER_POLICY,
+    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
@@ -348,14 +348,21 @@ fn bucket_key(ip: &str, normalized_email: &str) -> [u8; 32] {
     hasher.finalize().into()
 }
 
+const SPA_CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
 pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
-    let is_api_path = req.uri().path().starts_with("/api/");
+    let path = req.uri().path();
+    let is_api_path = path == "/api" || path.starts_with("/api/");
     let mut response = next.run(req).await;
     let headers = response.headers_mut();
 
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("same-origin"));
+    headers.insert(
+        CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(SPA_CONTENT_SECURITY_POLICY),
+    );
 
     if is_api_path {
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));

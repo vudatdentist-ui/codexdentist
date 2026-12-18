@@ -3,8 +3,8 @@
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, HeaderName, ORIGIN, REFERRER_POLICY, SET_COOKIE,
-    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, HOST, HeaderName, ORIGIN,
+    REFERRER_POLICY, SET_COOKIE, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::http::{Method, Request, Response, StatusCode};
 use codexdentist_api::config::{AppConfig, TrustedProxyProvider};
@@ -772,4 +772,102 @@ async fn wave_a_workspaces_rbac_and_shapes() {
         )
         .await;
     }
+}
+
+#[tokio::test]
+async fn direct_root_aliases_and_static_spa_routing_work_without_db() {
+    let unique = format!("codexdentist_router_spa_test_{}", std::process::id());
+    let temp_dir = env::temp_dir().join(unique);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    std::fs::create_dir_all(temp_dir.join("assets")).unwrap();
+    std::fs::write(
+        temp_dir.join("index.html"),
+        "<!doctype html><html><body>CodexDentist SPA</body></html>",
+    )
+    .unwrap();
+    std::fs::write(temp_dir.join("assets/main.js"), "console.log('spa');").unwrap();
+
+    let mut cfg = test_config("postgresql://postgres:postgres@127.0.0.1:5432/unused".to_owned());
+    cfg.static_ui_dir = Some(temp_dir.clone());
+    let pool = create_pool(cfg.database_url.as_str()).unwrap();
+    let app = build_router(AppState::new(cfg, pool));
+
+    // 1. Direct /api/health works and includes CSP + no-store
+    let health_resp = send_json(&app, Method::GET, "/api/health", None, None, None).await;
+    assert_eq!(health_resp.status(), StatusCode::OK);
+    assert_eq!(header_str(&health_resp, CACHE_CONTROL), Some("no-store"));
+    let csp = header_str(&health_resp, CONTENT_SECURITY_POLICY).unwrap();
+    assert!(csp.contains("script-src 'self'"));
+    assert!(csp.contains("frame-ancestors 'none'"));
+    let health_json = read_json(health_resp).await;
+    assert_eq!(health_json["status"], "ok");
+
+    // 2. Direct /api/lab/cases POST enforces CSRF origin check
+    let lab_no_origin = send_json(
+        &app,
+        Method::POST,
+        "/api/lab/cases",
+        None,
+        None,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(lab_no_origin.status(), StatusCode::FORBIDDEN);
+    let lab_body = read_json(lab_no_origin).await;
+    assert_eq!(lab_body["error"], "csrf_origin_mismatch");
+
+    // 3. Direct /api/jobs/recalls POST bypasses CSRF origin check (uses JOB_SECRET)
+    let job_no_origin = send_json(
+        &app,
+        Method::POST,
+        "/api/jobs/recalls",
+        None,
+        None,
+        Some(json!({})),
+    )
+    .await;
+    let job_body = read_json(job_no_origin).await;
+    assert_ne!(job_body["error"], "csrf_origin_mismatch");
+
+    // 4. Unknown /api/* and /api/v1/* return JSON 404 (not index.html)
+    for unknown in ["/api/does-not-exist", "/api/v1/does-not-exist"] {
+        let res = send_json(&app, Method::GET, unknown, None, None, None).await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let body = read_json(res).await;
+        assert_eq!(body["error"], "not_found");
+    }
+
+    // 5. Root download/export aliases are mounted (return 401 unauthorized, not SPA HTML)
+    for root_alias in [
+        "/patient-files/file_1",
+        "/accounting-attachments/entry_1",
+        "/learning-assets/asset_1",
+        "/staff-avatars/user_1",
+        "/billing/export",
+        "/reports/export",
+        "/settings/source-commission-export",
+        "/staff/payroll-export",
+        "/staff/payroll-policy-export",
+    ] {
+        let res = send_json(&app, Method::GET, root_alias, None, None, None).await;
+        assert_eq!(
+            res.status(),
+            StatusCode::UNAUTHORIZED,
+            "expected 401 for root alias {root_alias}"
+        );
+    }
+
+    // 6. Static asset & SPA fallback serve files with CSP header
+    let spa_res = send_json(&app, Method::GET, "/dashboard", None, None, None).await;
+    assert_eq!(spa_res.status(), StatusCode::OK);
+    assert!(header_str(&spa_res, CONTENT_SECURITY_POLICY).is_some());
+    assert!(header_str(&spa_res, CACHE_CONTROL).is_none());
+    let spa_bytes = to_bytes(spa_res.into_body(), 64 * 1024).await.unwrap();
+    assert!(
+        String::from_utf8(spa_bytes.to_vec())
+            .unwrap()
+            .contains("CodexDentist SPA")
+    );
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
 }

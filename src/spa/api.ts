@@ -1,0 +1,407 @@
+import { navigateTo, refreshActiveView } from "./shims/next-navigation";
+
+export type QueryParams = Record<string, string | number | boolean | null | undefined>;
+
+export class SpaApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message?: string) {
+    super(message || `Request failed (${status} ${code})`);
+    this.name = "SpaApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function buildApiUrl(path: string, query?: QueryParams): string {
+  const clean = path.startsWith("/") ? path : `/${path}`;
+  const versioned = clean.startsWith("/api/v1/") ? clean : `/api/v1${clean}`;
+  if (!query) return versioned;
+
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value === null || value === undefined || value === "") continue;
+    params.set(key, typeof value === "boolean" ? (value ? "true" : "false") : String(value));
+  }
+  const qs = params.toString();
+  return qs ? `${versioned}?${qs}` : versioned;
+}
+
+export async function fetchRustJson<T>(path: string, query?: QueryParams): Promise<T> {
+  const url = buildApiUrl(path, query);
+  const response = await fetch(url, {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+  });
+
+  const text = await response.text();
+  let parsed: unknown = null;
+  if (text.trim()) {
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!response.ok) {
+    const errObj = (parsed && typeof parsed === "object" ? parsed : {}) as {
+      code?: string;
+      error?: string;
+      message?: string;
+    };
+    throw new SpaApiError(
+      response.status,
+      errObj.code || errObj.error || `http_${response.status}`,
+      errObj.message || errObj.error,
+    );
+  }
+
+  return parsed as T;
+}
+
+export type ActionCallResult<T = Record<string, unknown>> =
+  | { ok: true; status: number; data: T }
+  | { ok: false; status: number; code: string; message?: string; data: unknown };
+
+export async function postRustAction<T = Record<string, unknown>>(
+  path: string,
+  payload: unknown,
+): Promise<ActionCallResult<T>> {
+  const url = buildApiUrl(path);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload ?? {}),
+    });
+
+    const text = await response.text();
+    let parsed: unknown = null;
+    if (text.trim()) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = null;
+      }
+    }
+
+    if (response.ok) {
+      return { ok: true, status: response.status, data: (parsed ?? {}) as T };
+    }
+
+    const errObj = (parsed && typeof parsed === "object" ? parsed : {}) as {
+      code?: string;
+      error?: string;
+      message?: string;
+    };
+    return {
+      ok: false,
+      status: response.status,
+      code: errObj.code || errObj.error || `http_${response.status}`,
+      message: errObj.message || errObj.error,
+      data: parsed,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      code: "network_error",
+      message: "Network error",
+      data: null,
+    };
+  }
+}
+
+export async function postRustMultipart<T = Record<string, unknown>>(
+  path: string,
+  formData: FormData,
+): Promise<ActionCallResult<T>> {
+  const url = buildApiUrl(path);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "application/json" },
+      body: formData,
+    });
+
+    const text = await response.text();
+    let parsed: unknown = null;
+    if (text.trim()) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = null;
+      }
+    }
+
+    if (response.ok) {
+      return { ok: true, status: response.status, data: (parsed ?? {}) as T };
+    }
+
+    const errObj = (parsed && typeof parsed === "object" ? parsed : {}) as {
+      code?: string;
+      error?: string;
+      message?: string;
+    };
+    return {
+      ok: false,
+      status: response.status,
+      code: errObj.code || errObj.error || `http_${response.status}`,
+      message: errObj.message || errObj.error,
+      data: parsed,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      code: "network_error",
+      message: "Network error",
+      data: null,
+    };
+  }
+}
+
+export type FormPayloadOptions = {
+  arrayFields?: string[];
+  splitFields?: string[];
+  booleanFields?: string[];
+  numberFields?: string[];
+  jsonFields?: string[];
+};
+
+export function splitDelimitedList(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.flatMap((item) => splitDelimitedList(item));
+  }
+  const str = typeof raw === "string" ? raw : "";
+  return str
+    .split(/[\n,;]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+export function formDataToPayload(
+  formData: FormData,
+  options?: FormPayloadOptions,
+): Record<string, unknown> {
+  const arraySet = new Set(options?.arrayFields ?? []);
+  const splitSet = new Set(options?.splitFields ?? []);
+  const boolSet = new Set(options?.booleanFields ?? []);
+  const numSet = new Set(options?.numberFields ?? []);
+  const jsonSet = new Set(options?.jsonFields ?? []);
+
+  const grouped = new Map<string, FormDataEntryValue[]>();
+  for (const [key, value] of formData.entries()) {
+    if (value instanceof File) {
+      if (value.size === 0) continue;
+      continue;
+    }
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.push(value);
+    } else {
+      grouped.set(key, [value]);
+    }
+  }
+
+  const out: Record<string, unknown> = {};
+
+  for (const [key, values] of grouped.entries()) {
+    const strings = values.map((v) => String(v));
+
+    if (splitSet.has(key)) {
+      out[key] = strings.flatMap((s) => splitDelimitedList(s));
+      continue;
+    }
+
+    if (arraySet.has(key)) {
+      out[key] = strings.map((s) => s.trim()).filter(Boolean);
+      continue;
+    }
+
+    if (boolSet.has(key)) {
+      const last = strings[strings.length - 1]?.trim().toLowerCase() ?? "";
+      out[key] = last === "true" || last === "on" || last === "1" || last === "yes";
+      continue;
+    }
+
+    if (numSet.has(key)) {
+      const raw = strings[strings.length - 1]?.trim() ?? "";
+      if (raw !== "") {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) {
+          out[key] = parsed;
+        }
+      }
+      continue;
+    }
+
+    if (jsonSet.has(key)) {
+      const raw = strings[strings.length - 1]?.trim() ?? "";
+      if (raw) {
+        try {
+          out[key] = JSON.parse(raw);
+        } catch {
+          out[key] = raw;
+        }
+      }
+      continue;
+    }
+
+    if (strings.length > 1) {
+      out[key] = strings;
+    } else {
+      out[key] = strings[0];
+    }
+  }
+
+  // Ensure declared array/split fields always exist as arrays, and declared boolean fields default to false
+  for (const key of arraySet) {
+    if (!(key in out)) out[key] = [];
+  }
+  for (const key of splitSet) {
+    if (!(key in out)) out[key] = [];
+  }
+
+  return out;
+}
+
+export function withNotice(
+  basePath: string,
+  notice: string,
+  extra?: Record<string, string | null | undefined>,
+): string {
+  const params = new URLSearchParams();
+  if (notice) params.set("notice", notice);
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v) params.set(k, v);
+    }
+  }
+  const qs = params.toString();
+  return qs ? `${basePath}?${qs}` : basePath;
+}
+
+export function currentPathWithNotice(notice: string, extra?: Record<string, string | null | undefined>): string {
+  if (typeof window === "undefined") return withNotice("/", notice, extra);
+  const url = new URL(window.location.href);
+  url.searchParams.set("notice", notice);
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v) url.searchParams.set(k, v);
+    }
+  }
+  return `${url.pathname}?${url.searchParams.toString()}`;
+}
+
+export type RunFormActionOptions<T = Record<string, unknown>> = FormPayloadOptions & {
+  buildPayload?: (formData: FormData) => unknown;
+  successRedirect?: string | ((data: T, formData: FormData) => string);
+  errorRedirect?: string | ((err: { status: number; code: string; message?: string }, formData: FormData) => string);
+  successNotice?: string;
+  errorNotice?: string;
+  basePath?: string;
+};
+
+export async function runFormAction<T = Record<string, unknown>>(
+  actionPath: string,
+  formData?: FormData,
+  options?: RunFormActionOptions<T>,
+): Promise<void> {
+  const payload = options?.buildPayload
+    ? options.buildPayload(formData ?? new FormData())
+    : formData
+      ? formDataToPayload(formData, options)
+      : {};
+
+  const result = await postRustAction<T>(actionPath, payload);
+
+  if (result.ok) {
+    if (options?.successRedirect) {
+      const target =
+        typeof options.successRedirect === "function"
+          ? options.successRedirect(result.data, formData ?? new FormData())
+          : options.successRedirect;
+      navigateTo(target, { replace: false, refresh: true });
+      return;
+    }
+    if (options?.successNotice) {
+      const base = options.basePath;
+      const target = base
+        ? withNotice(base, options.successNotice)
+        : currentPathWithNotice(options.successNotice);
+      navigateTo(target, { replace: false, refresh: true });
+      return;
+    }
+    refreshActiveView();
+    return;
+  }
+
+  if (result.status === 401) {
+    const next = typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/dashboard";
+    navigateTo(`/login?next=${encodeURIComponent(next)}`, { replace: true });
+    return;
+  }
+
+  if (options?.errorRedirect) {
+    const target =
+      typeof options.errorRedirect === "function"
+        ? options.errorRedirect(result, formData ?? new FormData())
+        : options.errorRedirect;
+    navigateTo(target, { replace: true, refresh: false });
+    return;
+  }
+
+  const notice = options?.errorNotice || result.code || "action-failed";
+  const target = options?.basePath
+    ? withNotice(options.basePath, notice)
+    : currentPathWithNotice(notice);
+  navigateTo(target, { replace: true, refresh: false });
+}
+
+const LEGACY_API_PREFIXES = [
+  "/api/integrations/",
+  "/api/lab/",
+  "/api/sterilization/",
+  "/api/odontogram-assets/",
+];
+
+let fetchShimInstalled = false;
+
+export function installLegacyApiFetchShim() {
+  if (fetchShimInstalled || typeof window === "undefined") return;
+  fetchShimInstalled = true;
+
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    let urlStr: string | null = null;
+    if (typeof input === "string") {
+      urlStr = input;
+    } else if (input instanceof URL) {
+      urlStr = input.pathname + input.search;
+    }
+
+    if (urlStr && !urlStr.startsWith("/api/v1/")) {
+      for (const prefix of LEGACY_API_PREFIXES) {
+        if (urlStr.startsWith(prefix)) {
+          const rewritten = `/api/v1${urlStr.slice("/api".length)}`;
+          return originalFetch(rewritten, {
+            credentials: "include",
+            ...init,
+          });
+        }
+      }
+    }
+
+    return originalFetch(input, init);
+  };
+}

@@ -210,3 +210,147 @@ jobs:
             sleep 1
           done
           G5_PASSWORD=CodexSmoke2026! node scripts/g5-rollback-drill.mjs verify-rollback
+
+  g7-standalone-e2e:
+    needs: rust-api
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: codexdentist
+          POSTGRES_PASSWORD: codexdentist
+          POSTGRES_DB: codexdentist
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U codexdentist -d codexdentist"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://codexdentist:codexdentist@127.0.0.1:5432/codexdentist?schema=public
+      APP_BASE_URL: http://127.0.0.1:8080
+      AUTH_SECRET: ci-only-auth-secret-with-at-least-32-characters
+      JOB_SECRET: ci-only-job-secret-with-at-least-32-characters
+      PATIENT_FILE_STORAGE_DRIVER: local
+      SESSION_COOKIE_SECURE: "false"
+      TRUSTED_PROXY_PROVIDER: reverse-proxy
+      TRIAL_SIGNUP_ENABLED: "true"
+      CARGO_NET_RETRY: "5"
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Node dependencies and Playwright Chromium
+        run: |
+          npm ci --include=dev --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Build Vite static SPA (dist/)
+        run: npm run build:spa
+
+      - name: Install Rust stable and build release binary
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          cargo build --manifest-path rust-api/Cargo.toml --release
+
+      - name: Run pure-Rust SQL migrator (--migrate & --migrate-status) and seed test data
+        run: |
+          ./rust-api/target/release/codexdentist-api --migrate --migrations-dir ./prisma/migrations
+          ./rust-api/target/release/codexdentist-api --migrate-status --migrations-dir ./prisma/migrations
+          npx prisma db seed
+          node scripts/seed-smoke-users.mjs
+        env:
+          NODE_ENV: test
+
+      - name: Verify single Rust binary serving Static SPA + API with ZERO Node.js server
+        shell: bash
+        env:
+          NODE_ENV: test
+          STATIC_UI_DIR: ./dist
+          MIGRATIONS_DIR: ./prisma/migrations
+        run: |
+          set -euo pipefail
+          ./rust-api/target/release/codexdentist-api > /tmp/rust-standalone.log 2>&1 &
+          RUST_PID=$!
+          trap 'kill $RUST_PID 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8080/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          echo "=== 1. Direct root & v1 API health checks ==="
+          curl --fail --silent http://127.0.0.1:8080/api/health
+          echo ""
+          curl --fail --silent http://127.0.0.1:8080/api/v1/health
+          echo ""
+          curl --fail --silent http://127.0.0.1:8080/api/v1/readiness
+          echo ""
+          curl --fail --silent http://127.0.0.1:8080/manifest.webmanifest > /dev/null
+
+          echo "=== 2. Unknown /api/* must return JSON 404 (never SPA HTML) ==="
+          STATUS=$(curl -s -o /tmp/notfound.json -w "%{http_code}" http://127.0.0.1:8080/api/does-not-exist)
+          test "$STATUS" = "404"
+          grep -q '"error"' /tmp/notfound.json
+
+          echo "=== 3. Playwright Browser E2E directly against single Rust binary ==="
+          node - <<'EOF'
+          const { chromium } = require("playwright");
+          (async () => {
+            const browser = await chromium.launch();
+            const context = await browser.newContext();
+            const page = await context.newPage();
+            const errors = [];
+            page.on("pageerror", (e) => errors.push(e.message));
+
+            // 1. Public landing page
+            await page.goto("http://127.0.0.1:8080/", { waitUntil: "networkidle" });
+            const title = await page.title();
+            if (!title.toLowerCase().includes("codexdentist")) {
+              throw new Error(`Unexpected title: ${title}`);
+            }
+
+            // 2. Login via SPA form -> Rust /api/v1/actions/login/loginAction
+            await page.goto("http://127.0.0.1:8080/login", { waitUntil: "networkidle" });
+            await page.fill('input[name="email"]', "owner@nhavista.vn");
+            await page.fill('input[name="password"]', "CodexSmoke2026!");
+            await Promise.all([
+              page.waitForURL(/\/dashboard/, { timeout: 15000 }),
+              page.click('button[type="submit"]'),
+            ]);
+            await page.waitForLoadState("networkidle");
+
+            // 3. Navigate core workspaces in SPA
+            for (const route of ["/patients", "/schedule", "/billing", "/settings"]) {
+              await page.goto(`http://127.0.0.1:8080${route}`, { waitUntil: "networkidle" });
+              const bodyText = await page.innerText("body");
+              if (bodyText.trim().length < 50) {
+                throw new Error(`Empty workspace render at ${route}`);
+              }
+            }
+
+            if (errors.length > 0) {
+              throw new Error(`Browser pageerrors: ${errors.join(" | ")}`);
+            }
+            console.log("G7_STANDALONE_PLAYWRIGHT_PASS");
+            await browser.close();
+          })().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF
+
+          echo "=== 4. Ledger reconciliation check ==="
+          RUST_API_URL=http://127.0.0.1:8080 node scripts/g6-reconcile-check.mjs

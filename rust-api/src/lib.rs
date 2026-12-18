@@ -1,6 +1,7 @@
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod migrate;
 pub mod permissions;
 pub mod routes;
 pub mod security;
@@ -800,15 +801,128 @@ pub fn build_router(state: AppState) -> Router {
 
     let api_v1 = api_v1_jobs.merge(api_v1_browser);
 
+    // Direct /api/* aliases so the Rust binary can serve the static SPA directly
+    // without Next.js or Nginx path rewrites while keeping /api/v1/* intact.
+    let api_direct_browser = Router::new()
+        .route("/health", get(routes::health::health))
+        .route("/readiness", get(routes::health::readiness))
+        .route(
+            "/integrations/bank-transfer/settings",
+            get(routes::services_kept::get_bank_transfer_settings)
+                .post(routes::services_kept::save_bank_transfer_settings),
+        )
+        .route(
+            "/integrations/bank-transfer/qr",
+            post(routes::services_kept::generate_bank_transfer_qr),
+        )
+        .route(
+            "/lab/cases",
+            get(routes::services_kept::list_lab_cases).post(routes::services_kept::create_lab_case),
+        )
+        .route(
+            "/lab/cases/{caseId}/status",
+            post(routes::services_kept::update_lab_case_status),
+        )
+        .route(
+            "/lab/patients",
+            post(routes::services_kept::search_lab_patients),
+        )
+        .route(
+            "/sterilization/cycles",
+            get(routes::services_kept::list_sterilization_cycles)
+                .post(routes::services_kept::create_sterilization_cycle),
+        )
+        .route(
+            "/sterilization/cycles/{cycleId}/status",
+            post(routes::services_kept::update_sterilization_cycle_status),
+        )
+        .route(
+            "/sterilization/instruments",
+            get(routes::services_kept::list_sterilization_instruments)
+                .post(routes::services_kept::create_sterilization_instrument),
+        )
+        .route(
+            "/odontogram-assets/{fileName}",
+            get(routes::jobs_exports::odontogram_asset),
+        )
+        .fallback(api_not_found)
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
+        .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            csrf_origin_middleware,
+        ));
+
+    let api_direct_jobs = Router::new()
+        .route(
+            "/jobs/demo-cleanup",
+            post(routes::jobs_exports::run_demo_cleanup_job),
+        )
+        .route(
+            "/jobs/notifications",
+            post(routes::jobs_exports::run_notifications_job),
+        )
+        .route(
+            "/jobs/patient-file-gc",
+            post(routes::jobs_exports::run_patient_file_gc_job),
+        )
+        .route("/jobs/recalls", post(routes::jobs_exports::run_recalls_job))
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
+        .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES));
+
+    let api_root = api_direct_jobs
+        .merge(api_direct_browser)
+        .nest("/v1", api_v1);
+
+    let root_downloads_and_exports = Router::new()
+        .route(
+            "/patient-files/{fileId}",
+            get(routes::forms_files_actions::download_patient_file),
+        )
+        .route(
+            "/accounting-attachments/{entryId}",
+            get(routes::jobs_exports::download_accounting_attachment),
+        )
+        .route(
+            "/learning-assets/{assetId}",
+            get(routes::jobs_exports::download_learning_asset),
+        )
+        .route(
+            "/staff-avatars/{userId}",
+            get(routes::jobs_exports::download_staff_avatar),
+        )
+        .route(
+            "/billing/export",
+            get(routes::billing_ws::export_billing_csv),
+        )
+        .route(
+            "/reports/export",
+            get(routes::jobs_exports::export_reports_csv),
+        )
+        .route(
+            "/settings/source-commission-export",
+            get(routes::jobs_exports::export_source_commission_csv),
+        )
+        .route(
+            "/staff/payroll-export",
+            get(routes::accounting_payroll::export_payroll_csv),
+        )
+        .route(
+            "/staff/payroll-policy-export",
+            get(routes::accounting_payroll::export_payroll_policy_csv),
+        );
+
     let mut router = Router::new()
-        .nest("/api/v1", api_v1)
-        .layer(middleware::from_fn(security_headers_middleware));
+        .nest("/api", api_root)
+        .merge(root_downloads_and_exports);
 
     if let Some(ref static_dir) = state.config.static_ui_dir {
         router = static_ui::attach_static_ui(router, static_dir);
     }
 
-    router.with_state(state)
+    router
+        .layer(middleware::from_fn(security_headers_middleware))
+        .with_state(state)
 }
 
 async fn api_not_found() -> ApiError {
