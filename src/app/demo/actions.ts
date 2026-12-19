@@ -7,12 +7,10 @@ import { createDemoWorkspace } from "@/lib/demo-workspaces";
 import { reportApplicationError } from "@/lib/error-reporting";
 import { consumeDemoWorkspaceAttempt } from "@/lib/rate-limit";
 import { clientIpFromHeaders } from "@/lib/request-ip";
-import { currentHostname, systemSubdomainFromHostname } from "@/lib/tenant";
 
 export async function startDemoWorkspaceAction() {
   const headerStore = await headers();
-  const demoEntryPath =
-    systemSubdomainFromHostname(await currentHostname()) === "demo" ? "/" : "/demo";
+  const demoEntryPath = "/demo";
   const key = clientIpFromHeaders(headerStore);
   const limit = await consumeDemoWorkspaceAttempt(key);
 

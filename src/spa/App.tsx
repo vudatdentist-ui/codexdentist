@@ -76,14 +76,11 @@ function RedirectEffect({ to }: { to: string }) {
 function SpaRouter() {
   const pathname = normalizePath(usePathname());
 
+  const sub = getSubdomainKind();
+  if (sub === "demo") return <main>Trang này đã ngừng hoạt động.</main>;
   if (pathname === "/") {
-    const sub = getSubdomainKind();
     if (sub === "docs") return <RedirectEffect to="/docs" />;
     if (sub === "odontogram") return <PublicOdontogram />;
-    if (sub === "demo") {
-      const rootDomain = process.env.NEXT_PUBLIC_APP_ROOT_DOMAIN || "codexdentist.com";
-      return <SpaDemoPage homeUrl={`https://${rootDomain}`} />;
-    }
     if (sub === "app" || sub === "tenant") return <RedirectEffect to="/dashboard" />;
     return <LandingPage />;
   }

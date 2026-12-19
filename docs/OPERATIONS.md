@@ -433,19 +433,18 @@ npm audit --omit=dev
 
 ### Shared Hosted Runtime Checks
 
-Production `/api/readiness` requires `x-job-secret: <JOB_SECRET>` or a Bearer token. Do not put this secret in public uptime monitors.
+The standalone Rust service exposes public `/api/v1/readiness` for the database ping and migration status. Never send job secrets to public monitors.
 
 Public host routing:
 
 - All staff accounts use `https://codexdentist.com/login`; set `APP_BASE_URL=https://codexdentist.com` for recovery and invitation links. Organization scope remains server-enforced. The host-only `codexdentist_session` cookie replaces the legacy shared-domain cookie and requires users to sign in again once after deployment.
 - root/`www`: product site, hosted trial signup at `/signup`, feature guide at `/features`, and compatibility demo entry at `/demo`;
-- `demo`: 24-hour demo entry directly at `/`;
 - `docs`: redirects to `/docs`;
 - `odontogram`: rewrites `/` internally to the standalone odontogram entry;
 - `app`/`admin`: neutral application entry;
 - legacy workspace subdomains and `app`/`www` page links redirect to the root application with the path/query preserved (the subdomain root opens `/login`). API/webhook POST requests retain their scoped routing; dedicated service hosts remain separate.
 
-Production availability is checked hourly by `.github/workflows/production-health.yml`. It verifies the product page, hosted signup page, feature guide, demo entry, application health, and database health. A failed run is an operational alert and must be investigated before release or onboarding.
+Production availability is checked hourly by `.github/workflows/production-health.yml`. It verifies the product page, hosted signup page, feature guide, and Rust readiness including database and migration checks. A failed run is an operational alert and must be investigated before release or onboarding.
 
 Public health checks do not replace VPS resource monitoring. Review CPU, memory,
 processes, disk, PostgreSQL size, container logs and deployment timer failures
@@ -476,7 +475,7 @@ Call with `POST` plus `x-job-secret: <JOB_SECRET>` or `Authorization: Bearer <JO
 
 - `/api/jobs/notifications`: every 5 minutes.
 - `/api/jobs/recalls`: daily before clinic opening.
-- `/api/jobs/demo-cleanup`: hourly on the public demo host.
+- `/api/jobs/demo-cleanup`: hourly only where demo workspaces are enabled.
 - `/api/jobs/patient-file-gc`: staged/purge cleanup and expired-file retention;
   activate its schedule only after reviewing the configured retention policy.
 

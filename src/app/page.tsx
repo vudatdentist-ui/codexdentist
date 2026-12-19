@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { DemoLanding } from "@/components/DemoLanding";
 import { PublicOdontogram } from "@/components/PublicOdontogram";
-import { appRootDomain, demoWorkspaceEnabled } from "@/lib/env";
 import {
   currentHostname,
   systemSubdomainFromHostname,
@@ -29,13 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
     : marketingMetadata;
 }
 
-type HomePageProps = {
-  searchParams?: Promise<{
-    error?: string;
-  }>;
-};
-
-export default async function Home({ searchParams }: HomePageProps) {
+export default async function Home() {
   const hostname = await currentHostname();
   const systemSubdomain = systemSubdomainFromHostname(hostname);
   const tenantSlug = tenantSlugFromHostname(hostname);
@@ -46,17 +38,6 @@ export default async function Home({ searchParams }: HomePageProps) {
 
   if (systemSubdomain === "odontogram") {
     return <PublicOdontogram />;
-  }
-
-  if (systemSubdomain === "demo") {
-    const params = await searchParams;
-    return (
-      <DemoLanding
-        enabled={demoWorkspaceEnabled()}
-        error={params?.error}
-        homeUrl={`https://${appRootDomain()}`}
-      />
-    );
   }
 
   if (
