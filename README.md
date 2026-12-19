@@ -8,14 +8,11 @@ Codexdentist là phần mềm mã nguồn mở để vận hành phòng khám nh
 
 ## Tiếng Việt
 
-### Dùng thử và tìm hiểu
+### Tìm hiểu
 
 - Website: [codexdentist.com](https://codexdentist.com)
-- Demo đầy đủ trong 24 giờ: [demo.codexdentist.com](https://demo.codexdentist.com)
 - Hướng dẫn tính năng: [codexdentist.com/features](https://codexdentist.com/features)
 - Hướng dẫn cài đặt: [codexdentist.com/docs](https://codexdentist.com/docs)
-
-Mỗi lượt demo dùng một phòng khám tách biệt và sẽ tự hết hạn. Không nhập dữ liệu bệnh nhân thật vào bản demo.
 
 | Lịch hẹn | Hồ sơ bệnh nhân |
 | --- | --- |
@@ -86,14 +83,11 @@ npm run build
 
 Codexdentist is an open-source operating system for small and medium dental clinics in Viet Nam. It combines scheduling, patient records, clinical journeys, billing, inventory, staff operations, CRM, forms, and reporting in one multi-tenant application.
 
-### Try it
+### Learn more
 
 - Product: [codexdentist.com](https://codexdentist.com)
-- Isolated 24-hour demo: [demo.codexdentist.com](https://demo.codexdentist.com)
 - Feature guide: [codexdentist.com/features](https://codexdentist.com/features)
 - Installation guide: [codexdentist.com/docs](https://codexdentist.com/docs)
-
-Do not enter real patient information into the public demo.
 
 ### Self-host
 

@@ -115,13 +115,6 @@ export default function DocsPage() {
               <a className={styles.primaryCta} href="#before-start">
                 Bắt đầu từ bước 1
               </a>
-              <a
-                className={styles.secondaryCta}
-                href="https://demo.codexdentist.com"
-              >
-                Dùng thử trước khi cài
-                <ExternalLink size={16} />
-              </a>
             </div>
           </header>
 

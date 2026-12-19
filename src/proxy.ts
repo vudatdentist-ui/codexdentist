@@ -32,7 +32,10 @@ export function proxy(request: NextRequest) {
   const subdomain = effectiveHost.endsWith(`.${rootDomain}`)
     ? effectiveHost.slice(0, -(rootDomain.length + 1))
     : null;
-  const dedicatedHosts = new Set(["admin", "api", "assets", "billing", "demo", "docs", "mail", "odontogram", "status", "static", "support"]);
+  if (subdomain === "demo") {
+    return new NextResponse("Gone", { status: 410 });
+  }
+  const dedicatedHosts = new Set(["admin", "api", "assets", "billing", "docs", "mail", "odontogram", "status", "static", "support"]);
   const pathname = request.nextUrl.pathname;
   if (
     (request.method === "GET" || request.method === "HEAD") &&

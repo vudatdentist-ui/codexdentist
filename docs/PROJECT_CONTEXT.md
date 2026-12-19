@@ -48,7 +48,7 @@ These rules survive every refactor and integration.
 ### Tenant and authorization
 
 - Hosted staff sign in at `https://codexdentist.com/login` and remain on that host. Organization and clinic scope comes from the authenticated account and stored session; subdomains are not required for workspaces.
-- Signup, password recovery and staff setup use the shared application origin. Legacy workspace page links redirect to the shared host with their path/query preserved; dedicated demo/docs/odontogram/platform hosts retain their routing.
+- Signup, password recovery and staff setup use the shared application origin. Legacy workspace page links redirect to the shared host with their path/query preserved; dedicated docs/odontogram/platform hosts retain their routing.
 - Sessions use a host-only `codexdentist_session` cookie. Legacy shared-domain sessions require a fresh login after this rollout.
 - `Organization` is the canonical tenant boundary.
 - Business data is scoped by `organizationId` server-side.

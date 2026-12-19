@@ -328,9 +328,9 @@ export function SpaSignupPage() {
   );
 }
 
-export function SpaDemoPage({ homeUrl = "/" }: { homeUrl?: string }) {
+export function SpaDemoPage() {
   const params = useSearchParams();
-  return <DemoLanding enabled error={params.get("error") ?? undefined} homeUrl={homeUrl} />;
+  return <DemoLanding enabled error={params.get("error") ?? undefined} homeUrl="/" />;
 }
 
 function loginErrorText(error: string) {

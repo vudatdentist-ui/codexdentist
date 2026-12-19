@@ -25,8 +25,7 @@ jobs:
           for url in \
             "https://codexdentist.com/" \
             "https://codexdentist.com/signup" \
-            "https://codexdentist.com/features" \
-            "https://demo.codexdentist.com/"; do
+            "https://codexdentist.com/features"; do
             echo "Checking $url"
             if ! curl --fail --silent --show-error \
               --location --max-time 20 --retry 2 --retry-all-errors \
@@ -45,12 +44,17 @@ jobs:
           response="$(
             curl --fail --silent --show-error \
               --max-time 20 --retry 2 --retry-all-errors \
-              "https://codexdentist.com/api/health"
+              "https://codexdentist.com/api/v1/readiness"
           )"
           HEALTH_RESPONSE="$response" node <<'NODE'
           const health = JSON.parse(process.env.HEALTH_RESPONSE);
-          if (health.status !== "ok" || health.database !== "ok") {
-            throw new Error(`Unhealthy production response: ${JSON.stringify(health)}`);
+          if (health.status !== "ok" || health.runtime !== "rust" || !Array.isArray(health.checks)) {
+            throw new Error("Rust readiness check failed");
           }
-          console.log("Production application and database are healthy.");
+          for (const name of ["database", "migrations"]) {
+            if (health.checks.find(check => check.name === name)?.status !== "ok") {
+              throw new Error(`Missing or unhealthy readiness check: ${name}`);
+            }
+          }
+          console.log("Rust application, database and migrations are healthy.");
           NODE

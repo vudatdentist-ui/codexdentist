@@ -40,11 +40,12 @@ test("password recovery and staff setup links always use the configured shared o
 });
 
 test("legacy page redirects preserve deep links while APIs and dedicated hosts stay routed", () => {
-  const { proxy } = load("src/proxy.ts", { "next/server": { NextResponse: class { static next() { return { next: true }; } static redirect(url, status) { return { url: url.href, status }; } } } });
+  const { proxy } = load("src/proxy.ts", { "next/server": { NextResponse: class { constructor(body, init) { this.status = init.status; } static next() { return { next: true }; } static redirect(url, status) { return { url: url.href, status }; } } } });
   const request = (host, path, method = "GET") => ({ method, headers: new Headers({ host }), nextUrl: new URL(`https://${host}${path}`) });
   assert.equal(proxy(request("phuongthao.codexdentist.com", "/reset-password?token=synthetic")).url, "https://codexdentist.com/reset-password?token=synthetic");
   assert.equal(proxy(request("phuongthao.codexdentist.com", "/")).url, "https://codexdentist.com/login");
-  for (const host of ["codexdentist.com", "demo.codexdentist.com", "admin.codexdentist.com", "odontogram.codexdentist.com"]) assert.equal(proxy(request(host, "/login")).next, true);
+  for (const path of ["/", "/login", "/demo"]) assert.equal(proxy(request("demo.codexdentist.com", path)).status, 410);
+  for (const host of ["codexdentist.com", "admin.codexdentist.com", "odontogram.codexdentist.com"]) assert.equal(proxy(request(host, "/login")).next, true);
   assert.equal(proxy(request("phuongthao.codexdentist.com", "/api/health")).next, true);
   assert.equal(proxy(request("phuongthao.codexdentist.com", "/login", "POST")).next, true);
 });
