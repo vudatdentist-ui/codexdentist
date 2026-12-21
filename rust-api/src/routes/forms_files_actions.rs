@@ -2018,7 +2018,7 @@ fn ensure_private_dir(path: &FsPath) -> ApiResult<()> {
 }
 
 fn create_single_private_dir(path: &FsPath) -> ApiResult<()> {
-    let mut builder = fs::DirBuilder::new();
+    let builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;

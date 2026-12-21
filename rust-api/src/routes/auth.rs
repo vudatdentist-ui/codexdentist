@@ -733,6 +733,26 @@ pub async fn forgot_password(
     let expires_ts = to_utc_primitive(now + Duration::hours(1));
 
     if let Ok(tx) = db.transaction().await {
+        // A new reset request retires older live tokens for this account.
+        // Keeping this in the same transaction prevents two valid reset links
+        // from being issued during concurrent requests.
+        if tx
+            .execute(
+                r#"
+                UPDATE "PasswordResetToken"
+                   SET "usedAt" = $1
+                 WHERE "userId" = $2
+                   AND "purpose" = 'PASSWORD_RESET'
+                   AND "usedAt" IS NULL
+                   AND "expiresAt" > $1
+                "#,
+                &[&now_ts, &user_id],
+            )
+            .await
+            .is_err()
+        {
+            return Ok(generic_ok);
+        }
         let inserted_token = tx
             .execute(
                 r#"

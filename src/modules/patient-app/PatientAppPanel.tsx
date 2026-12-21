@@ -5,7 +5,6 @@ import { useSearchParams } from "next/navigation";
 import {
   acceptPortalTreatmentAction,
   confirmPortalAppointmentAction,
-  payPortalInvoiceAction,
   renewPortalConsentAction,
 } from "@/app/(app)/patient-app/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
@@ -89,6 +88,10 @@ const noticeText: Record<string, Record<Language, string>> = {
   "portal-invoice-paid": {
     vi: "Đã thanh toán hóa đơn.",
     en: "Invoice paid.",
+  },
+  "portal-invoice-staff-confirmation-required": {
+    vi: "Vui lòng liên hệ phòng khám để xác nhận thanh toán.",
+    en: "Please contact the clinic to confirm payment.",
   },
   "portal-plan-accepted": {
     vi: "Đã chấp nhận kế hoạch điều trị.",
@@ -202,12 +205,9 @@ export function PatientAppPanel({
                   </button>
                 </form>
                 {openInvoice ? (
-                  <form action={payPortalInvoiceAction}>
-                    <input name="invoiceNo" type="hidden" value={openInvoice.id} />
-                    <button type="submit" disabled={!canMutate}>
-                      {text.pay}
-                    </button>
-                  </form>
+                  <button type="button" disabled title={noticeText["portal-invoice-staff-confirmation-required"][language]}>
+                    {text.pay}
+                  </button>
                 ) : (
                   <button type="button" disabled>
                     {text.pay}

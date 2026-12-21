@@ -145,8 +145,8 @@ async function main() {
     const f = await fixture(); await settle(f);
     const s = await service(f);
     await prisma.receiptAllocation.updateMany({ where: { invoiceId: f.invoice.id }, data: { treatmentServiceId: s.id } });
-    await expectCode(refund(f, 50000), "billing-refund-service-linked-unsupported");
-    assert.equal(Number((await snapshot(f)).invoice.paidAmount), 100000);
+    await refund(f, 50000);
+    assert.equal(Number((await snapshot(f)).invoice.paidAmount), 50000);
     await revenue.voidInvoiceCommand(session, f.invoice.invoiceNo);
     const rows = await prisma.receiptAllocation.findMany({ where: { treatmentServiceId: s.id } });
     assert.equal(rows.length, 1); assert.equal(rows[0].invoiceId, null);

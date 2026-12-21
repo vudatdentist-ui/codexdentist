@@ -1297,7 +1297,10 @@ fn build_statement_lines(
             .reference
             .as_deref()
             .is_some_and(|reference| receipt_nos.contains(reference));
-        if p.method != "void_reversal" && !already_receipted {
+        // Positive payments with a receipt reference are already represented by
+        // the receipt line. Negative refund payments are separate ledger debits
+        // even when they carry that same reference.
+        if p.method != "void_reversal" && (p.amount_cents < 0 || !already_receipted) {
             raw_lines.push(RawStatementLine {
                 id: format!("payment-{}", p.id),
                 patient_id: p.patient_id.clone(),

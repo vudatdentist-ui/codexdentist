@@ -121,9 +121,9 @@ export async function attributeInvoiceRefund(
       clinicId: input.clinicId, patientId: input.patientId },
     select: { receiptId: true, amount: true, treatmentServiceId: true },
   });
-  if (allocations.some((row) => row.treatmentServiceId)) {
-    throw new ApplicationCommandError("billing-refund-service-linked-unsupported");
-  }
+  // Treatment-linked allocations participate in the same signed refund ledger.
+  // Preserve treatmentServiceId on the allocation and attribute the refund to
+  // its receipt so service revenue, commission and credit remain reconcilable.
   const receiptIds = [...new Set(allocations.map((row) => row.receiptId))].sort();
   if (!receiptIds.length) throw new ApplicationCommandError("billing-refund-ledger-unreconciled");
   // A shared receipt is one commission basis. Touch only its bookkeeping timestamp

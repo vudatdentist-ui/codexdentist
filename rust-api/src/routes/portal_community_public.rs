@@ -2335,6 +2335,13 @@ pub async fn pay_portal_invoice(
 ) -> ApiResult<Json<PayPortalInvoiceResponse>> {
     auth.require_view(ViewKey::PatientApp)?;
 
+    // Patient portal actions may request a payment, but they must never write
+    // the clinic's financial ledger on the patient's own authority. A billing
+    // staff member records and reconciles the actual collection in Billing.
+    if auth.session.role == AppRole::Patient {
+        return Err(ApiError::Forbidden);
+    }
+
     let invoice_no = require_non_empty(
         &payload.invoice_no,
         MAX_CODE_LEN,
