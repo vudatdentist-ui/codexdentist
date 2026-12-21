@@ -79,14 +79,26 @@ function commandFixture({ paid = 100000, payments = null, service = false, items
     receiptAllocation: { findMany: async () => state.allocations.map((row) => ({ ...row })),
       updateMany: async ({ data }) => { for (const row of state.allocations) Object.assign(row, data); },
       deleteMany: async () => { state.allocations = []; } },
-    receipt: { update: async ({ data }) => {
-      state.receipt.allocatedAmount -= data.allocatedAmount.decrement;
-      state.receipt.unallocatedAmount += data.unallocatedAmount.increment;
-    } },
+    receipt: {
+      update: async ({ data }) => {
+        state.receipt.allocatedAmount -= data.allocatedAmount.decrement;
+        state.receipt.unallocatedAmount += data.unallocatedAmount.increment;
+      },
+      updateMany: async () => ({ count: 1 }),
+      findMany: async () => [{ id: "R", allocatedAmount: state.receipt.allocatedAmount }],
+    },
     patientCreditBalance: { upsert: async ({ update }) => { state.credit += update.amount.increment; } },
     sourceCommissionAccrual: { findMany: async () => [] },
-    payment: { create: async ({ data }) => { state.payments.push(data); return { id: "new", ...data }; } },
-    auditLog: { create: async ({ data }) => { state.audits.push(data); } },
+    payment: {
+      create: async ({ data }) => { state.payments.push(data); return { id: "new", ...data }; },
+      findMany: async () => state.payments
+        .filter((row) => Number(row.amount) < 0)
+        .map((row, index) => ({ id: row.id ?? `p${index}`, ...row })),
+    },
+    auditLog: {
+      create: async ({ data }) => { state.audits.push(data); },
+      findMany: async () => state.audits.map((row) => ({ ...row })),
+    },
   };
   const commands = load("src/lib/application/revenue/commands.ts", {
     "@/lib/prisma": { prisma: tx }, "@/lib/transaction": { runSerializableTransaction: (callback) => callback(tx) },
@@ -130,14 +142,14 @@ test("actual service-linked void preserves service collection and does not creat
   assert.equal(f.state.credit, 0);
 });
 
-test("actual service-linked refund is explicitly unsupported and leaves gross service collection intact", async () => {
+test("actual service-linked refund keeps treatment attribution and signed ledger totals", async () => {
   const f = commandFixture({ service: true });
-  await assert.rejects(f.commands.recordInvoiceRefundCommand(f.session, {
+  await f.commands.recordInvoiceRefundCommand(f.session, {
     invoiceNo: "INV", amount: 50000, method: "cash", reference: null,
-  }), (error) => error.code === "billing-refund-service-linked-unsupported");
-  assert.equal(f.state.invoice.paidAmount, 100000);
+  });
+  assert.equal(f.state.invoice.paidAmount, 50000);
   assert.equal(f.state.allocations[0].amount, 100000);
-  assert.equal(f.state.payments.length, 1);
+  assert.equal(f.state.payments.length, 2);
   assert.equal(f.state.credit, 0);
 });
 

@@ -5,7 +5,6 @@ import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewSession } from "@/lib/auth";
-import { nextDocumentNo } from "@/lib/document-sequence";
 import { databaseActorId, requiredString } from "@/lib/form-validation";
 import { prisma } from "@/lib/prisma";
 import type { AppSession } from "@/lib/session";
@@ -62,124 +61,12 @@ export async function confirmPortalAppointmentAction(formData: FormData) {
 
 export async function payPortalInvoiceAction(formData: FormData) {
   const session = await requireViewSession("patient-app");
-  const invoiceNo = requiredString(formData.get("invoiceNo"));
+  // Patient portal payment is intentionally request-only. A staff member must
+  // confirm and reconcile the receipt in Billing before money is recorded.
+  void formData;
+  void session;
+  redirect("/patient-app?notice=portal-invoice-staff-confirmation-required");
 
-  if (!invoiceNo) {
-    redirect("/patient-app?notice=portal-invoice-not-found");
-  }
-
-  let notice: string | null = null;
-
-  try {
-    await runSerializableTransaction(async (tx) => {
-      const invoice = await tx.invoice.findFirst({
-        where: {
-          invoiceNo,
-          status: {
-            in: ["OPEN", "PARTIAL"],
-          },
-          ...portalPatientScope(session),
-        },
-        select: {
-          id: true,
-          amount: true,
-          clinicId: true,
-          patientId: true,
-          paidAmount: true,
-        },
-      });
-
-      if (!invoice) {
-        throw new PortalActionError("portal-invoice-not-found");
-      }
-
-      const due = Math.max(
-        Number(invoice.amount) - Number(invoice.paidAmount),
-        0,
-      );
-
-      if (due <= 0) {
-        throw new PortalActionError("portal-invoice-paid");
-      }
-
-      const receiptNo = await nextPortalReceiptNo(session.organizationId, tx);
-      const receipt = await tx.receipt.create({
-        data: {
-          organizationId: session.organizationId,
-          clinicId: invoice.clinicId,
-          patientId: invoice.patientId,
-          receiptNo,
-          amount: due,
-          allocatedAmount: due,
-          unallocatedAmount: 0,
-          method: "patient_portal",
-          reference: invoiceNo,
-          note: "Patient portal invoice payment",
-        },
-        select: {
-          id: true,
-          receiptNo: true,
-        },
-      });
-      const nextPaid = Number(invoice.paidAmount) + due;
-      const nextStatus =
-        nextPaid >= Number(invoice.amount) ? "PAID" : "PARTIAL";
-
-      await tx.payment.create({
-        data: {
-          invoiceId: invoice.id,
-          amount: due,
-          method: "patient_portal",
-          reference: receipt.receiptNo,
-        },
-      });
-      await tx.receiptAllocation.create({
-        data: {
-          organizationId: session.organizationId,
-          clinicId: invoice.clinicId,
-          patientId: invoice.patientId,
-          receiptId: receipt.id,
-          invoiceId: invoice.id,
-          amount: due,
-          note: "Patient portal invoice payment",
-        },
-      });
-      await tx.invoice.update({
-        where: {
-          id: invoice.id,
-        },
-        data: {
-          paidAmount: nextPaid,
-          status: nextStatus,
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          organizationId: session.organizationId,
-          actorId: databaseActorId(session.userId),
-          action: "patient_portal.invoice_paid",
-          entityType: "Invoice",
-          entityId: invoice.id,
-          metadata: {
-            invoiceNo,
-            receiptNo: receipt.receiptNo,
-            amount: due,
-          } as Prisma.InputJsonValue,
-        },
-      });
-    });
-  } catch (error) {
-    reportApplicationError("app/(app)/patient-app/actions", error);
-    notice =
-      error instanceof PortalActionError ? error.notice : "portal-database";
-  }
-
-  if (notice) {
-    redirect(`/patient-app?notice=${notice}`);
-  }
-
-  revalidatePath("/patient-app");
-  redirect("/patient-app?notice=portal-invoice-paid");
 }
 
 export async function acceptPortalTreatmentAction(formData: FormData) {
@@ -315,25 +202,6 @@ function portalPatientScope(session: AppSession) {
 }
 
 type PatientPortalDbClient = Prisma.TransactionClient | typeof prisma;
-
-async function nextPortalReceiptNo(
-  organizationId: string,
-  client: PatientPortalDbClient = prisma,
-) {
-  return nextDocumentNo({
-    client,
-    organizationId,
-    type: "RCT",
-    seedCurrentValue: () =>
-      client.receipt
-        .count({
-          where: {
-            organizationId,
-          },
-        })
-        .then((count) => 1000 + count),
-  });
-}
 
 async function writePortalAuditLog(
   client: PatientPortalDbClient,

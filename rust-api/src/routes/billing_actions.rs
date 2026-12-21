@@ -2540,12 +2540,9 @@ async fn attribute_invoice_refund(
     for row in &alloc_rows {
         let receipt_id: String = row.get(0);
         let amt_cents: i64 = row.get(1);
-        let service_id: Option<String> = row.get(2);
-        if service_id.is_some() {
-            return Err(ApiError::Conflict(
-                "Refunding service-linked invoices is not supported.",
-            ));
-        }
+        // Service-linked allocations remain in the same signed refund ledger.
+        // Their treatment-service attribution is retained in the allocation
+        // row and the existing receipt/commission snapshot logic below.
         receipt_ids_set.insert(receipt_id.clone());
         let entry = capacities.entry(receipt_id).or_insert(0);
         *entry = entry

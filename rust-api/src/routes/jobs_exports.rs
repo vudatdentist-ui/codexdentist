@@ -18,10 +18,12 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
+use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs;
 use std::path::PathBuf;
 use subtle::ConstantTimeEq;
 use time::format_description::well_known::Rfc3339;
@@ -368,7 +370,7 @@ pub async fn run_demo_cleanup_job(
 ) -> ApiResult<Json<DemoCleanupResponse>> {
     verify_job_secret(&headers)?;
 
-    let req = parse_optional_json::<DemoCleanupRequest>(&body);
+    let req = parse_optional_json::<DemoCleanupRequest>(&body)?;
     let limit = req.limit.unwrap_or(20).clamp(1, 100);
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
 
@@ -662,7 +664,7 @@ pub async fn run_notifications_job(
 ) -> ApiResult<Json<NotificationsJobResponse>> {
     verify_job_secret(&headers)?;
 
-    let req = parse_optional_json::<NotificationsJobRequest>(&body);
+    let req = parse_optional_json::<NotificationsJobRequest>(&body)?;
     let max_batch = notification_batch_limit();
     let limit = req
         .limit
@@ -680,6 +682,10 @@ pub async fn run_notifications_job(
                  n."channel"::text,
                  n."recipient",
                  n."templateKey",
+                 n."subject",
+                 n."body",
+                 n."createdAt",
+                 n."scheduledAt",
                  o."isDemo"
                FROM "Notification" n
                JOIN "Organization" o ON o."id" = n."organizationId"
@@ -689,7 +695,14 @@ pub async fn run_notifications_job(
                  )
                  AND (
                    n."templateKey" IS NULL
-                   OR n."templateKey" NOT IN ('PASSWORD_RESET', 'STAFF_PASSWORD_SETUP')
+                   OR n."templateKey" <> 'APPOINTMENT_REMINDER'
+                   OR EXISTS (
+                     SELECT 1
+                     FROM "PatientConsent" pc
+                     WHERE pc."patientId" = n."patientId"
+                       AND pc."status" = 'GRANTED'::"ConsentStatus"
+                       AND lower(pc."channel") = 'email'
+                   )
                  )
                  AND (n."scheduledAt" IS NULL OR n."scheduledAt" <= $1)
                ORDER BY n."scheduledAt" ASC NULLS FIRST, n."createdAt" ASC
@@ -740,10 +753,15 @@ pub async fn run_notifications_job(
         let org_id: String = row.get(1);
         let channel: String = row.get(2);
         let recipient: String = row.get(3);
-        let is_demo: bool = row.get(5);
+        let template_key: Option<String> = row.get(4);
+        let subject: Option<String> = row.get(5);
+        let body_text: String = row.get(6);
+        let created_at: PrimitiveDateTime = row.get(7);
+        let scheduled_at: Option<PrimitiveDateTime> = row.get(8);
+        let is_demo: bool = row.get(9);
 
         if seen_orgs.insert(org_id.clone()) {
-            affected_org_ids.push(org_id);
+            affected_org_ids.push(org_id.clone());
         }
 
         let claim_now = to_utc_primitive(OffsetDateTime::now_utc());
@@ -816,13 +834,88 @@ pub async fn run_notifications_job(
                 status: "sent",
                 reason: None,
             });
+        } else if mode == "owned-mail" && channel == "EMAIL" {
+            let expires_at = scheduled_at.unwrap_or(created_at) + Duration::hours(24);
+            match deliver_owned_mail(
+                &id,
+                &org_id,
+                &recipient,
+                subject.as_deref(),
+                &body_text,
+                template_key.as_deref(),
+                expires_at,
+            )
+            .await
+            {
+                Ok(OwnedMailState::Sent) => {
+                    let sent_now = to_utc_primitive(OffsetDateTime::now_utc());
+                    db.execute(
+                        r#"UPDATE "Notification"
+                           SET "status" = 'SENT'::"NotificationStatus",
+                               "sentAt" = $1, "failedReason" = NULL, "updatedAt" = $1
+                           WHERE "id" = $2"#,
+                        &[&sent_now, &id],
+                    )
+                    .await?;
+                    sent += 1;
+                    results.push(NotificationDeliveryResult {
+                        id,
+                        channel,
+                        recipient,
+                        status: "sent",
+                        reason: None,
+                    });
+                }
+                Ok(OwnedMailState::Pending) => {
+                    db.execute(
+                        r#"UPDATE "Notification"
+                           SET "status" = 'PROCESSING'::"NotificationStatus",
+                               "failedReason" = $1, "updatedAt" = $2
+                           WHERE "id" = $3"#,
+                        &[
+                            &"Email delivery awaits authenticated reconciliation.",
+                            &claim_now,
+                            &id,
+                        ],
+                    )
+                    .await?;
+                    skipped += 1;
+                    results.push(NotificationDeliveryResult {
+                        id,
+                        channel,
+                        recipient,
+                        status: "skipped",
+                        reason: Some(
+                            "Email delivery awaits authenticated reconciliation.".to_owned(),
+                        ),
+                    });
+                }
+                Err(reason) => {
+                    let fail_now = to_utc_primitive(OffsetDateTime::now_utc());
+                    db.execute(
+                        r#"UPDATE "Notification"
+                           SET "status" = 'FAILED'::"NotificationStatus",
+                               "failedReason" = $1, "updatedAt" = $2
+                           WHERE "id" = $3"#,
+                        &[&reason, &fail_now, &id],
+                    )
+                    .await?;
+                    failed += 1;
+                    results.push(NotificationDeliveryResult {
+                        id,
+                        channel,
+                        recipient,
+                        status: "failed",
+                        reason: Some(reason),
+                    });
+                }
+            }
         } else {
-            let fail_reason =
-                if matches!(mode.as_str(), "owned-mail" | "resend") && channel != "EMAIL" {
-                    "notification-channel-not-configured"
-                } else {
-                    "External notification HTTP transport is not configured in the Rust runtime."
-                };
+            let fail_reason = if mode == "owned-mail" {
+                "notification-channel-not-configured"
+            } else {
+                "External notification HTTP transport is not configured in the Rust runtime."
+            };
             let fail_now = to_utc_primitive(OffsetDateTime::now_utc());
             db.execute(
                 r#"UPDATE "Notification"
@@ -866,6 +959,127 @@ pub async fn run_notifications_job(
         skipped,
         results,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OwnedMailReceipt {
+    id: String,
+    #[serde(rename = "organizationId")]
+    organization_id: String,
+    state: String,
+    #[allow(dead_code)]
+    delivery_id: Option<String>,
+}
+
+enum OwnedMailState {
+    Sent,
+    Pending,
+}
+
+async fn deliver_owned_mail(
+    id: &str,
+    organization_id: &str,
+    recipient: &str,
+    subject: Option<&str>,
+    body: &str,
+    template_key: Option<&str>,
+    expires_at: PrimitiveDateTime,
+) -> Result<OwnedMailState, String> {
+    let base_url = std::env::var("OWNED_MAIL_BASE_URL")
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_owned())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "owned-mail-configuration-invalid".to_owned())?;
+    let secret = std::env::var("OWNED_MAIL_SIGNING_SECRET")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "owned-mail-configuration-invalid".to_owned())?;
+    let from = std::env::var("OWNED_MAIL_FROM")
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "owned-mail-configuration-invalid".to_owned())?;
+    let envelope = json!({
+        "id": id,
+        "organizationId": organization_id,
+        "channel": "EMAIL",
+        "from": from,
+        "recipient": recipient,
+        "subject": subject.unwrap_or("Codexdentist notification"),
+        "body": body,
+        "templateKey": template_key,
+        "expiresAt": expires_at.assume_utc().unix_timestamp() * 1000,
+    });
+    let body_bytes =
+        serde_json::to_vec(&envelope).map_err(|_| "owned-mail-request-invalid".to_owned())?;
+    if body_bytes.len() > 64 * 1024 {
+        return Err("owned-mail-content-too-large".to_owned());
+    }
+    let timestamp = OffsetDateTime::now_utc().unix_timestamp().to_string();
+    let key = format!("notification/{id}");
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())
+        .map_err(|_| "owned-mail-configuration-invalid".to_owned())?;
+    mac.update(format!("{timestamp}\nPOST\n/v1/deliver\n{key}\n").as_bytes());
+    mac.update(&body_bytes);
+    let signature = hex::encode(mac.finalize().into_bytes());
+
+    let mut client_builder = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(30));
+    if let Some(ca_file) = std::env::var("OWNED_MAIL_CA_FILE")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|path| !path.as_os_str().is_empty())
+    {
+        let pem =
+            fs::read(ca_file).map_err(|_| "owned-mail-tls-configuration-invalid".to_owned())?;
+        let cert = reqwest::Certificate::from_pem(&pem)
+            .map_err(|_| "owned-mail-tls-configuration-invalid".to_owned())?;
+        client_builder = client_builder.add_root_certificate(cert);
+    }
+    let client = client_builder
+        .build()
+        .map_err(|_| "owned-mail-client-invalid".to_owned())?;
+    let response = client
+        .post(format!("{base_url}/v1/deliver"))
+        .header("content-type", "application/json")
+        .header("idempotency-key", &key)
+        .header("x-codexdentist-timestamp", &timestamp)
+        .header("x-codexdentist-signature", signature)
+        .body(body_bytes)
+        .send()
+        .await
+        .map_err(|_| "owned-mail-response-uncertain".to_owned())?;
+    let status = response.status();
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|_| "owned-mail-response-invalid".to_owned())?;
+    if bytes.len() > 4096
+        || !(status == reqwest::StatusCode::OK
+            || status == reqwest::StatusCode::ACCEPTED
+            || status == reqwest::StatusCode::UNPROCESSABLE_ENTITY)
+    {
+        return Err(
+            if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+                "owned-mail-response-uncertain".to_owned()
+            } else {
+                "owned-mail-response-unavailable".to_owned()
+            },
+        );
+    }
+    let receipt: OwnedMailReceipt =
+        serde_json::from_slice(&bytes).map_err(|_| "owned-mail-receipt-invalid".to_owned())?;
+    if receipt.id != id || receipt.organization_id != organization_id {
+        return Err("owned-mail-receipt-invalid".to_owned());
+    }
+    match receipt.state.as_str() {
+        "SENT" => Ok(OwnedMailState::Sent),
+        "QUEUED" | "DISPATCHING" | "UNCERTAIN" => Ok(OwnedMailState::Pending),
+        "REJECTED" => Err("owned-mail-rejected".to_owned()),
+        _ => Err("owned-mail-receipt-invalid".to_owned()),
+    }
 }
 
 async fn write_notification_batch_audits(
@@ -915,7 +1129,7 @@ pub async fn run_patient_file_gc_job(
 ) -> ApiResult<Json<PatientFileGcResponse>> {
     verify_job_secret(&headers)?;
 
-    let req = parse_optional_json::<PatientFileGcRequest>(&body);
+    let req = parse_optional_json::<PatientFileGcRequest>(&body)?;
     let org_filter = req
         .organization_id
         .as_deref()
@@ -1521,7 +1735,7 @@ pub async fn run_recalls_job(
 ) -> ApiResult<Json<RecallsJobResponse>> {
     verify_job_secret(&headers)?;
 
-    let req = parse_optional_json::<RecallsJobRequest>(&body);
+    let req = parse_optional_json::<RecallsJobRequest>(&body)?;
     let org_filter = req
         .organization_id
         .as_deref()
@@ -1611,7 +1825,9 @@ async fn generate_crm_recalls_for_org(
     let clinic_vec = clinic_ids.to_vec();
 
     let mut db = state.pool.get().await?;
-    let service_rows = db
+    let tx = db.transaction().await?;
+    lock_resources_ordered(&tx, &[("crm_recall", organization_id)]).await?;
+    let service_rows = tx
         .query(
             r#"SELECT
                  ts."id",
@@ -1627,6 +1843,8 @@ async fn generate_crm_recalls_for_org(
                JOIN "Patient" p ON p."id" = ts."patientId"
                WHERE ts."organizationId" = $1
                  AND ts."clinicId" = ANY($2)
+                 AND p."organizationId" = $1
+                 AND p."clinicId" = ts."clinicId"
                  AND ts."status" IN (
                    'PLANNED'::"TreatmentServiceStatus",
                    'IN_PROGRESS'::"TreatmentServiceStatus"
@@ -1663,7 +1881,7 @@ async fn generate_crm_recalls_for_org(
         });
     }
 
-    let future_appt_rows = db
+    let future_appt_rows = tx
         .query(
             r#"SELECT DISTINCT a."patientId"
                FROM "Appointment" a
@@ -1681,7 +1899,7 @@ async fn generate_crm_recalls_for_org(
     let patients_with_future_appt: HashSet<String> =
         future_appt_rows.into_iter().map(|r| r.get(0)).collect();
 
-    let open_recall_rows = db
+    let open_recall_rows = tx
         .query(
             r#"SELECT DISTINCT "patientId"
                FROM "CrmActivity"
@@ -1698,17 +1916,18 @@ async fn generate_crm_recalls_for_org(
         .filter_map(|r| r.get::<_, Option<String>>(0))
         .collect();
 
-    let lead_rows = db
+    let lead_rows = tx
         .query(
             r#"SELECT "id", "patientId"
                FROM "CrmLead"
                WHERE "organizationId" = $1
                  AND "patientId" = ANY($2)
+                 AND "clinicId" = ANY($3)
                  AND "status" NOT IN (
                    'CONVERTED'::"LeadStatus",
                    'LOST'::"LeadStatus"
                  )"#,
-            &[&organization_id, &unique_patient_ids],
+            &[&organization_id, &unique_patient_ids, &clinic_vec],
         )
         .await?;
     let mut lead_by_patient: HashMap<String, String> = HashMap::new();
@@ -1732,8 +1951,6 @@ async fn generate_crm_recalls_for_org(
     }
 
     let created_count = selected_by_patient.len();
-    let tx = db.transaction().await?;
-
     for item in selected_by_patient {
         let lead_id = if let Some(existing_lead) = lead_by_patient.get(&item.patient_id) {
             existing_lead.clone()
@@ -2473,11 +2690,11 @@ fn safe_binary_mime_and_disposition(raw_mime: &str) -> (String, &'static str) {
 // Utility Helpers
 // ============================================================================
 
-fn parse_optional_json<T: Default + for<'de> Deserialize<'de>>(bytes: &[u8]) -> T {
+fn parse_optional_json<T: Default + for<'de> Deserialize<'de>>(bytes: &[u8]) -> ApiResult<T> {
     if bytes.is_empty() {
-        return T::default();
+        return Ok(T::default());
     }
-    serde_json::from_slice(bytes).unwrap_or_default()
+    serde_json::from_slice(bytes).map_err(|_| ApiError::BadRequest("Invalid JSON request body."))
 }
 
 fn notification_delivery_mode(is_production: bool) -> ApiResult<String> {

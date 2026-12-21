@@ -519,7 +519,10 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
         : metricReceipts.reduce((total, receipt) => total + receipt.amount, 0);
     const creditBalanceTotal = visibleCreditBalances.reduce((total, balance) => total + balance.amount, 0);
     const unappliedReceiptTotal = billingWorkspace?.source === "database"
-        ? Math.max(creditBalanceTotal, receiptTotal - allocatedTotal, 0)
+        // The database workspace already exposes the canonical PatientCreditBalance.
+        // Receipt minus treatment-service allocations double-counts service-linked
+        // invoices and turns a valid refund into spendable credit.
+        ? Math.max(creditBalanceTotal, 0)
         : Math.max(receiptTotal - allocatedTotal, 0);
     const directDatabaseReceipts = metricDatabaseReceipts.filter((receipt) => receipt.method !== "credit_balance");
     const creditBalanceAllocationReceipts = metricDatabaseReceipts.filter((receipt) => receipt.method === "credit_balance");
@@ -571,7 +574,9 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
         }
         return left.patient.name.localeCompare(right.patient.name, "vi");
     });
-    const databaseVisibleInvoices = periodInvoices.filter((invoice) => !invoiceIsServiceLinked(invoice));
+    // Service-linked invoices use the same signed invoice/payment ledger. They
+    // must remain visible for adjustment and refund after a treatment is paid.
+    const databaseVisibleInvoices = periodInvoices;
     const adjustableInvoices = databaseVisibleInvoices.filter((invoice) => invoice.status !== "Void");
     const refundableInvoices = databaseVisibleInvoices.filter((invoice) => (invoice.paidAmount ?? 0) > 0 && invoice.status !== "Void");
     const visibleStatementLines = billingWorkspace?.statementLines.filter((line) => visiblePatientIds.has(line.patientId) &&
