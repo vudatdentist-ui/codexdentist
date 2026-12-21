@@ -147,11 +147,11 @@ async function main() {
     await prisma.receiptAllocation.updateMany({ where: { invoiceId: f.invoice.id }, data: { treatmentServiceId: s.id } });
     await refund(f, 50000);
     assert.equal(Number((await snapshot(f)).invoice.paidAmount), 50000);
-    await revenue.voidInvoiceCommand(session, f.invoice.invoiceNo);
+    await expectCode(revenue.voidInvoiceCommand(session, f.invoice.invoiceNo), "billing-invoice-refund-void-unsupported");
     const rows = await prisma.receiptAllocation.findMany({ where: { treatmentServiceId: s.id } });
-    assert.equal(rows.length, 1); assert.equal(rows[0].invoiceId, null);
+    assert.equal(rows.length, 1); assert.equal(rows[0].invoiceId, f.invoice.id);
     assert.equal(Number(rows[0].amount), 100000); assert.equal((await snapshot(f)).credit, 0);
-    console.log("ok service refund denied before mutation; ordinary service void retains collection without credit");
+    console.log("ok service refund is attributed; void remains blocked after refunded money");
   }
   {
     const f = await shared(`FIXED-${serial}`); await generate();
