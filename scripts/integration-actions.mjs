@@ -1536,10 +1536,6 @@ async function patientPortalFlow(cookie, patientId, clinicId) {
     fixtures.appointmentId,
   );
 
-  await postAction("/patient-app", cookie, findActionName(html, "Pay"), {
-    invoiceNo: fixtures.invoiceNo,
-  });
-
   const invoice = await prisma.invoice.findUniqueOrThrow({
     where: {
       organizationId_invoiceNo: {
@@ -1550,9 +1546,9 @@ async function patientPortalFlow(cookie, patientId, clinicId) {
     select: { status: true, paidAmount: true, amount: true, id: true },
   });
 
-  assert(invoice.status === "PAID", "Portal invoice was not paid.");
-  assert(Number(invoice.paidAmount) === Number(invoice.amount), "Portal invoice paid amount mismatch.");
-  await assertAudit("patient_portal.invoice_paid", "Invoice", invoice.id);
+  assert(invoice.status === "OPEN", "Patient portal must not settle an invoice directly.");
+  assert(Number(invoice.paidAmount) === 0, "Patient portal changed the invoice balance.");
+  assert(!html.includes("patient_portal.invoice_paid"), "Patient portal exposed a direct payment action.");
 
   await postAction("/patient-app", cookie, findActionName(html, "Accept plan"), {
     planId: fixtures.planId,
@@ -1575,7 +1571,7 @@ async function patientPortalFlow(cookie, patientId, clinicId) {
   const consentAfter = await prisma.patientConsent.count({ where: { patientId } });
 
   assert(consentAfter === consentBefore + 1, "Portal consent was not renewed.");
-  console.log("ok action patient portal confirm/pay/accept/consent");
+  console.log("ok action patient portal confirm/request-only payment/accept/consent");
 }
 
 async function createPortalFixtures(patientId, clinicId) {
