@@ -2017,8 +2017,9 @@ fn ensure_private_dir(path: &FsPath) -> ApiResult<()> {
         .map_err(|err| ApiError::from_internal("storage_root_mkdir", err))
 }
 
+#[allow(unused_mut)]
 fn create_single_private_dir(path: &FsPath) -> ApiResult<()> {
-    let builder = fs::DirBuilder::new();
+    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
