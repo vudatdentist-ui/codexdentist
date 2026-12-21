@@ -91,7 +91,7 @@ assertSourceMissing("src/app/(app)/billing/actions.ts", [
 assertSource("src/app/(app)/patient-app/actions.ts", [
   'status: "REQUESTED"',
   'status: "PRESENTED"',
-  'in: ["OPEN", "PARTIAL"]',
+  'portal-invoice-staff-confirmation-required',
 ]);
 
 console.log("ok security hardening check");
