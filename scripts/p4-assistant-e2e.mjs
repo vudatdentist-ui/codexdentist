@@ -12,8 +12,6 @@ assert.equal(url.hostname, "127.0.0.1");
 assert.equal(url.pathname, "/p4_test");
 const db = new pg.Client({ connectionString });
 await db.connect();
-const id = randomUUID(), email = id + "@example.test", password = randomUUID(), salt = randomUUID();
-const hash = ["pbkdf2_sha256", 310000, salt, pbkdf2Sync(password, salt, 310000, 32, "sha256").toString("hex")].join("$");
 const origin = "http://localhost:18217";
 const app = spawn(process.env.TEST_RUST_BINARY || "./rust-api/target/release/codexdentist-api", [], {
   stdio: "inherit",
@@ -28,15 +26,26 @@ try {
     if (await fetch(origin + "/api/v1/health").then(r => r.ok).catch(() => false)) break;
     await delay(100);
   }
+  browser = await chromium.launch();
+  await exercise("OWNER");
+  await exercise("DENTIST");
+} finally {
+  await browser?.close();
+  app.kill();
+  await db.end();
+}
+
+async function exercise(role) {
+  const id = randomUUID(), email = id + "@example.test", password = randomUUID(), salt = randomUUID();
+  const hash = ["pbkdf2_sha256", 310000, salt, pbkdf2Sync(password, salt, 310000, 32, "sha256").toString("hex")].join("$");
   await db.query(`INSERT INTO "Organization"(id,name,"updatedAt") VALUES($1,'Dental QA',now())`,[id]);
   await db.query(`INSERT INTO "Clinic"(id,"organizationId",name,city,address,"updatedAt") VALUES($1,$1,'Hà Nội','HN','Test',now())`,[id]);
-  await db.query(`INSERT INTO "User"(id,"organizationId",email,"fullName","passwordHash",role,"updatedAt") VALUES($1,$1,$2,'Test Owner',$3,'OWNER',now())`,[id,email,hash]);
+  await db.query(`INSERT INTO "User"(id,"organizationId",email,"fullName","passwordHash",role,"updatedAt") VALUES($1,$1,$2,'Test Staff',$3,$4,now())`,[id,email,hash,role]);
   await db.query(`INSERT INTO "UserClinic"("userId","clinicId") VALUES($1,$1)`,[id]);
-  await db.query(`INSERT INTO "UserRoleAssignment"(id,"organizationId","userId",role,"updatedAt") VALUES($1,$1,$1,'OWNER',now())`,[id]);
+  await db.query(`INSERT INTO "UserRoleAssignment"(id,"organizationId","userId",role,"updatedAt") VALUES($1,$1,$1,$2,now())`,[id,role]);
   await db.query(`INSERT INTO "Patient"(id,"organizationId","clinicId","fullName",phone,"updatedAt") VALUES($1,$1,$1,'Private Patient','000',now())`,[id]);
   await db.query(`INSERT INTO "Appointment"(id,"clinicId","patientId","providerId","startsAt","endsAt",reason,status,"updatedAt")
     VALUES($1,$1,$1,$1,now()+interval '2 hours',now()+interval '3 hours','Private reason','REQUESTED',now())`,[id]);
-  browser = await chromium.launch();
   const page = await browser.newPage({ timezoneId: "Asia/Ho_Chi_Minh" });
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -46,14 +55,32 @@ try {
   await page.locator("input[name=email]").first().fill(email);
   await page.locator("input[name=password]").fill(password);
   await page.locator("button[type=submit]").first().click();
-  await page.waitForURL("**/dashboard");
+  await page.waitForURL(role === "OWNER" ? "**/dashboard" : "**/schedule");
   const panel = page.locator(".ai-native-assistant");
-  const writes = [];
+  const posts = [];
   page.on("request", r => {
-    if (r.method() === "POST") writes.push(new URL(r.url()).pathname);
+    if (r.method() === "POST") posts.push(new URL(r.url()).pathname);
     if (new URL(r.url()).origin !== origin) errors.push("external request");
   });
   await panel.locator("summary").click();
+  if (role === "DENTIST") {
+    assert.equal(await panel.locator("a[href='/billing'],a[href='/inventory'],form,.workspace-text-button").count(), 0);
+    await panel.locator("input[type=search]").fill("cong no");
+    assert.equal(await panel.locator("a").count(), 0);
+    await page.locator(".language-switch").getByText("EN",{exact:true}).click();
+    await page.getByText("Operations assistant",{exact:false}).waitFor();
+    await panel.locator("summary").click();
+    await panel.locator("input[type=search]").fill("Pending appointment requests?");
+    await panel.locator("a[href='/schedule']").waitFor();
+    assert.equal(await panel.locator(".workspace-text-button").count(),0);
+    assert.doesNotMatch(await panel.innerText(),/Private/);
+    const deny = await page.request.post(origin+"/api/v1/actions/dashboard/createWorkItemAction", {headers:{Origin:origin}, data:{title:"Unauthorized",clinicId:id}});
+    assert.equal(deny.status(),403);
+    assert.equal((await db.query('SELECT id FROM "WorkItem" WHERE "organizationId"=$1',[id])).rowCount,0);
+    assert.deepEqual(errors,[]);
+    console.log("PASS dentist scope, EN, forbidden assignment and no writes");
+    return;
+  }
   for (const chip of await panel.locator(".ai-native-topics button").all()) {
     await chip.click();
     assert.equal(await panel.locator("a").count(), 1, await chip.innerText());
@@ -79,7 +106,7 @@ try {
     if (process.env.QA_OUTPUT) await panel.screenshot({path:process.env.QA_OUTPUT + "/assistant-" + width + ".png"});
     assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "overflow " + width);
   }
-  assert.deepEqual(writes, []);
+  assert.deepEqual(posts, []);
   const response = page.waitForResponse(r => r.url().endsWith("/createWorkItemAction"));
   await form.locator("button[type=submit]").click();
   assert.ok((await response).ok());
@@ -92,11 +119,16 @@ try {
   assert.equal(rows[0].patientId, null);
   assert.match(rows[0].title, /đặt lịch/);
   assert.match(rows[0].detail, /giờ trống/);
-  assert.equal(writes.length, 1);
+  assert.deepEqual(posts, ["/api/v1/actions/dashboard/createWorkItemAction"]);
+  for (const [route, question] of [["/lab", "labo"], ["/sterilization", "tiệt trùng"]]) {
+    await page.goto(origin + route, {waitUntil: "networkidle"});
+    await panel.locator("summary").click();
+    await panel.locator("input[type=search]").fill(question);
+    assert.match(await panel.innerText(), /0 mục trên trang này/);
+    await panel.locator("input[type=search]").fill("lich hen");
+    assert.match(await panel.innerText(), /1 mục trong hộp việc/);
+  }
+  assert.deepEqual(posts.slice(1), ["/api/v1/lab/patients"]);
   assert.deepEqual(errors, []);
   console.log("PASS cross-workspace intent, privacy, discard, responsive layout, confirmed assignment");
-} finally {
-  await browser?.close();
-  app.kill();
-  await db.end();
 }

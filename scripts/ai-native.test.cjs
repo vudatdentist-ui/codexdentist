@@ -99,3 +99,16 @@ test('dashboard total supersedes preview and missing inbox is distinct from empt
     assert.equal(result.answers.find(x => x.key === 'crm').count, taskInboxWorkspace?.items ? 0 : null);
   }
 });
+
+test('operational counts are restricted to authorized, loaded sources', () => {
+  const input = {vi: true, permittedViews: new Set(['lab','sterilization']), taskInboxWorkspace: {items: []}};
+  for (const view of input.permittedViews) {
+    const operations = {view, count: 2};
+    const {suggestions, answers} = buildAiNativeBriefing({...input, operations});
+    assert.equal(suggestions.length, 1);
+    assert.equal(suggestions[0].count, 2);
+    assert.equal(inferTopic(suggestions[0].title), view);
+    assert.equal(answers.find(a => a.key !== view).count, null);
+    assert.equal(buildAiNativeBriefing({...input, operations, permittedViews}).suggestions.length, 0);
+  }
+});

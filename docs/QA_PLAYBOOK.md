@@ -449,7 +449,8 @@ visible in the total without being assigned to a chain.
 P4 requires `npm run test:ai-native`, workspace QA and `node scripts/p4-assistant-e2e.mjs`
 after building the SPA and Rust binary. Use NODE_ENV=test and a migrated,
 disposable loopback PostgreSQL database named p4_test. The test creates a
-synthetic organization. Verify bilingual intents, unknown queries, scoped
+synthetic organization per role. Check dentist landing, forbidden assignment,
+lab and sterilization context. Verify bilingual intents, unknown queries, scoped
 links, dashboard versus inbox counts, mobile layout, no external request,
 no write on discard and one authorized task after confirmation.
 The legacy billing concurrency smoke uses the app's bounded serializable retry

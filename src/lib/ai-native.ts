@@ -3,6 +3,8 @@ import type { TaskInboxWorkspace, TaskInboxPriority } from "@/lib/task-inbox-typ
 import { viewRoutes, type ViewKey } from "@/lib/permissions";
 
 const topics = {
+  lab: ["Kiểm tra phiếu labo sẵn sàng giao", "Review ready lab cases", "labo|phieu labo|lab cases|lab"],
+  sterilization: ["Rà soát chu trình tiệt trùng không đạt", "Review failed sterilization cycles", "tiet trung|chu trinh khong dat|sterilization|failed cycles"],
   billing: ["Đối soát hóa đơn quá hạn", "Review overdue invoices", "hoa don qua han|cong no|thu tien|no qua han|thanh toan|overdue invoices|billing|outstanding debt"],
   inventory: ["Kiểm tra vật tư sắp hết", "Review low stock", "ton kho|kho|vat tu|sap het|vat tu sap het|hang sap het|nhap hang|low stock|inventory|supplies"],
   schedule: ["Xác nhận yêu cầu đặt lịch", "Review appointment requests", "lich hen|yeu cau dat lich|appointment requests|lich kham|dat lich|xac nhan lich|lich hen cho xac nhan|appointments|schedule|bookings"],
@@ -16,6 +18,8 @@ const topics = {
 } as const;
 type Topic = keyof typeof topics;
 const handoff: Record<Topic, [string, string]> = {
+  lab: ["Đối chiếu phiếu đã sẵn sàng với lịch nhận từ labo.", "Check ready cases against the lab delivery schedule."],
+  sterilization: ["Rà soát các chu trình không đạt và ghi nhận bước xử lý.", "Review failed cycles and document follow-up."],
   billing: ["Đối chiếu số dư với các phiếu thu và ghi lại hóa đơn còn cần xử lý.", "Reconcile receipts and list invoices that still need attention."],
   inventory: ["Kiểm kê vật tư dưới định mức và đề xuất số lượng cần nhập.", "Verify stock against minimum levels and propose replenishment quantities."],
   schedule: ["Kiểm tra giờ trống của bác sĩ và ghế trước khi xác nhận yêu cầu đặt lịch.", "Check provider and chair availability before confirming requests."],
@@ -68,15 +72,16 @@ export function inferTopic(question: string) {
 }
 
 export type AssistantInput = {
+  operations?: { view: "lab" | "sterilization"; count: number };
   dashboardWorkspace?: DashboardWorkspace | null;
   taskInboxWorkspace?: TaskInboxWorkspace | null;
   permittedViews: ReadonlySet<ViewKey>;
   vi: boolean;
 };
 
-type Signal = { count: number; money?: boolean; priority: TaskInboxPriority; source: "dashboard" | "inbox" | "capacity" };
+type Signal = { count: number; money?: boolean; priority: TaskInboxPriority; source: "operations" | "dashboard" | "inbox" | "capacity" };
 
-export function buildAiNativeBriefing({ dashboardWorkspace, taskInboxWorkspace, permittedViews, vi }: AssistantInput) {
+export function buildAiNativeBriefing({ operations, dashboardWorkspace, taskInboxWorkspace, permittedViews, vi }: AssistantInput) {
   const dashboard = permittedViews.has("dashboard") && !dashboardWorkspace?.message ? dashboardWorkspace : null;
   const inbox = taskInboxWorkspace?.message ? null : taskInboxWorkspace;
   const signals = new Map<Topic, Signal>();
@@ -108,12 +113,16 @@ export function buildAiNativeBriefing({ dashboardWorkspace, taskInboxWorkspace, 
     const count = dashboard.providerLoads.filter(provider => provider.activeCount > 0).length;
     signals.set("capacity", { count, priority: "low", source: "capacity" });
   }
+  if (operations && allowed(operations.view)) {
+    signals.set(operations.view, { count: operations.count, priority: operations.view === "lab" ? "medium" : "high", source: "operations" });
+  }
   const answers = topicKeys.filter(allowed).map(key => {
     const signal = signals.get(key);
-    const source = signal?.source ?? (inbox && key !== "patients" && key !== "capacity" ? "inbox" : null);
+    const source = signal?.source ?? (inbox && !["patients", "capacity", "lab", "sterilization"].includes(key) ? "inbox" : null);
     const count = signal?.count ?? (source ? 0 : null);
     const detail = signal?.money ? new Intl.NumberFormat(vi ? "vi-VN" : "en-US", { style: "currency", currency: "VND" }).format(signal.count)
       : source === "capacity" ? (vi ? `${count} nhân sự có lịch đang xử lý` : `${count} staff with active visits`)
+      : source === "operations" ? (vi ? `${count} mục trên trang này` : `${count} items on this page`)
       : source === "dashboard" ? (vi ? `${count} mục trên bảng tổng quan` : `${count} dashboard items`)
       : source === "inbox" ? (vi ? `${count} mục trong hộp việc hiện có` : `${count} items in the current inbox`)
       : vi ? "Chưa có dữ liệu trên trang này" : "Data unavailable on this page";

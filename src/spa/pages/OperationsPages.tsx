@@ -13,10 +13,15 @@ import sterilizationStyles from "@/app/(app)/sterilization/sterilization.module.
 import { canPerformAction } from "@/lib/actions/permissions";
 import { allowedClinicIds } from "@/lib/patient-access";
 import { accessibleViews, effectiveRoles, roleLabels } from "@/lib/permissions";
+import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
 import type { AppSession } from "@/lib/session";
 import { fetchRustJson, SpaApiError } from "../api";
 import { clearCachedSession, getCachedSession, setCachedSession } from "../session-cache";
 import { navigateTo, useRefreshVersion } from "../shims/next-navigation";
+
+function loadInbox() {
+  return fetchRustJson<TaskInboxWorkspace>("/workspaces/task-inbox").catch(() => null);
+}
 
 type LabCaseItem = {
   id: string;
@@ -58,16 +63,19 @@ let cachedSterilizationData: {
 
 export function SpaLabPage() {
   const refreshVersion = useRefreshVersion();
+  const [inbox, setInbox] = useState<TaskInboxWorkspace | null>();
   const [session, setSession] = useState<AppSession | null>(() => getCachedSession());
+  const [casesLoaded, setCasesLoaded] = useState(false);
   const [cases, setCases] = useState<LabCaseItem[]>(() => cachedLabCases ?? []);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const [me, res] = await Promise.all([
+        const [me, res, inboxData] = await Promise.all([
           fetchRustJson<{ session: AppSession }>("/auth/me"),
-          fetchRustJson<{ cases: LabCaseItem[] }>("/lab/cases").catch(() => ({ cases: [] })),
+          fetchRustJson<{ cases: LabCaseItem[] }>("/lab/cases").catch(() => ({ cases: null })),
+          loadInbox(),
         ]);
         if (cancelled) return;
         setCachedSession(me.session);
@@ -78,6 +86,8 @@ export function SpaLabPage() {
         const nextCases = res.cases ?? [];
         cachedLabCases = nextCases;
         setSession(me.session);
+        setCasesLoaded(res.cases !== null);
+        setInbox(inboxData);
         setCases(nextCases);
       } catch (err) {
         if (cancelled) return;
@@ -109,6 +119,11 @@ export function SpaLabPage() {
     <OperationsWorkspaceShell
       view="lab"
       permittedViews={accessibleViews(session)}
+      assistant={inbox !== undefined && session.role !== "PATIENT" ? {
+        scope: [session.organizationId, session.userId, session.activeClinicId].join(":"),
+        taskInboxWorkspace: inbox,
+        operations: casesLoaded ? { view: "lab", count: cases.filter(c => c.status === "READY").length } : undefined,
+      } : undefined}
       userName={session.fullName}
       organizationName={session.organizationName}
       roleLabel={roleLabels[effectiveRoles(session)[0] ?? session.role]}
@@ -175,6 +190,7 @@ export function SpaLabPage() {
 
 export function SpaSterilizationPage() {
   const refreshVersion = useRefreshVersion();
+  const [inbox, setInbox] = useState<TaskInboxWorkspace | null>();
   const [session, setSession] = useState<AppSession | null>(() => getCachedSession());
   const [cycles, setCycles] = useState<SterilizationCycleItem[]>(
     () => cachedSterilizationData?.cycles ?? [],
@@ -195,19 +211,21 @@ export function SpaSterilizationPage() {
           return;
         }
         const canCreate = canPerformAction(me.session, "sterilization.create");
-        const [cyclesRes, instrumentsRes] = await Promise.all([
+        const [cyclesRes, instrumentsRes, inboxData] = await Promise.all([
           fetchRustJson<{ cycles: SterilizationCycleItem[] }>("/sterilization/cycles"),
           canCreate
             ? fetchRustJson<{ instruments: SterilizationInstrumentItem[] }>(
                 "/sterilization/instruments",
               )
             : Promise.resolve({ instruments: [] }),
+          loadInbox(),
         ]);
         if (cancelled) return;
         const nextCycles = cyclesRes.cycles ?? [];
         const nextInstruments = instrumentsRes.instruments ?? [];
         cachedSterilizationData = { cycles: nextCycles, instruments: nextInstruments };
         setSession(me.session);
+        setInbox(inboxData);
         setCycles(nextCycles);
         setInstruments(nextInstruments);
       } catch (err) {
@@ -249,6 +267,11 @@ export function SpaSterilizationPage() {
     <OperationsWorkspaceShell
       view="sterilization"
       permittedViews={accessibleViews(session)}
+      assistant={inbox !== undefined && session.role !== "PATIENT" ? {
+        scope: [session.organizationId, session.userId, session.activeClinicId].join(":"),
+        taskInboxWorkspace: inbox,
+        operations: { view: "sterilization", count: cycles.filter(c => c.status === "FAILED").length },
+      } : undefined}
       userName={session.fullName}
       organizationName={session.organizationName}
       roleLabel={roleLabels[effectiveRoles(session)[0] ?? session.role]}
