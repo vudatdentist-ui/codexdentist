@@ -1003,7 +1003,7 @@ async fn generate_appointment_reminders(
     )
     INSERT INTO "Notification" (id,"organizationId","clinicId","patientId",channel,status,"templateKey",
         recipient,subject,body,"scheduledAt",metadata,"createdAt","updatedAt")
-    SELECT 'ntf_'||gen_random_uuid()::text,e."organizationId",e."clinicId",patient,'EMAIL','SCHEDULED','APPOINTMENT_REMINDER',
+    SELECT 'ntf_'||md5(random()::text || clock_timestamp()::text),e."organizationId",e."clinicId",patient,'EMAIL','SCHEDULED','APPOINTMENT_REMINDER',
         email,'Nhắc lịch hẹn',
         'Bạn có lịch hẹn lúc '||to_char(e."startsAt"+interval '7 hours','HH24 "ngày" DD/MM/YYYY')||
         ' (giờ Việt Nam). Vui lòng liên hệ phòng khám nếu cần đổi lịch hoặc ngừng nhận email nhắc lịch.',

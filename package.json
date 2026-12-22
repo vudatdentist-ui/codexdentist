@@ -142,7 +142,7 @@
     "sharp": "$sharp",
     "valibot": "1.4.2",
     "nanoid": "3.3.19",
-    "mysql2": "3.24.4",
+    "mysql2": "3.25.0",
     "deepmerge-ts": "8.0.2",
     "@xmldom/xmldom": "0.9.12",
     "brace-expansion": "5.0.12",

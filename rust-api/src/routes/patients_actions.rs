@@ -40,6 +40,9 @@ const VALID_CONSENT_STATUSES: &[&str] = &["GRANTED", "REVOKED", "EXPIRED"];
 const DEFAULT_CONSENT_PURPOSE: &str = "Health data processing for dental care";
 const DEFAULT_CONSENT_CHANNEL: &str = "staff";
 const DEFAULT_CONSENT_VERSION: &str = "vn-simple-v1";
+const REMINDER_CONSENT_PURPOSE: &str = "Appointment reminder email";
+const REMINDER_CONSENT_CHANNEL: &str = "email";
+const REMINDER_CONSENT_VERSION: &str = "email-reminder-v1";
 
 const MAX_ID_LEN: usize = 128;
 const MAX_NAME_LEN: usize = 200;
@@ -596,15 +599,21 @@ pub async fn update_patient_consent(
     let is_reminder = payload.reminder_email.is_some();
     if let Some(address) = payload.reminder_email {
         let grant = status == "GRANTED";
-        let count=tx.execute(r#"UPDATE "Patient" SET "reminderEmail"=CASE WHEN $1 THEN email END,"updatedAt"=$2
-            WHERE id=$3 AND "organizationId"=$4 AND "clinicId"=ANY($5)
-            AND (NOT $1 OR (email=$6 AND email ~ '^[^@,;[:space:]]+@[^@,;[:space:]]+[.][^@,;[:space:]]+$'))"#,
-            &[&grant,&now,&patient_id,org_id,accessible_clinics,&address]).await?;
+        let count = tx.execute(
+            r#"UPDATE "Patient" SET "reminderEmail" = CASE WHEN $1 THEN email END, "updatedAt" = $2
+               WHERE "id" = $3 AND "organizationId" = $4 AND "clinicId" = ANY($5)
+                 AND (NOT $1 OR (email = $6 AND email ~ '^[^@,;[:space:]]+@[^@,;[:space:]]+[.][^@,;[:space:]]+$'))"#,
+            &[&grant, &now, &patient_id, org_id, accessible_clinics, &address],
+        ).await?;
         if count != 1 {
-            return Err(ApiError::Conflict(
-                "Check the patient email before recording consent.",
-            ));
+            return Err(ApiError::Conflict("Check the patient email before recording consent."));
         }
+        tx.execute(
+            r#"INSERT INTO "PatientConsent" ("id", "patientId", "status", "purpose", "channel", "signedAt", "version", "createdAt")
+               VALUES ($1, $2, $3::text::"ConsentStatus", $4, $5, $6, $7, $8)"#,
+            &[&consent_id, &patient_id, &status, &REMINDER_CONSENT_PURPOSE,
+              &REMINDER_CONSENT_CHANNEL, &signed_at, &REMINDER_CONSENT_VERSION, &now],
+        ).await?;
     } else {
         tx.execute(
             r#"INSERT INTO "PatientConsent" (
