@@ -18,6 +18,15 @@ export async function updateAppointmentStatusAction(formData: FormData) {
   });
 }
 
+export async function rescheduleAppointmentAction(formData: FormData) {
+  await runFormAction("/actions/schedule/rescheduleAppointmentAction", formData, {
+    numberFields: ["duration"],
+    basePath: "/schedule",
+    successNotice: "appointment-rescheduled",
+    errorNotice: "schedule-database",
+  });
+}
+
 export async function cancelAppointmentAction(formData: FormData) {
   await runFormAction("/actions/schedule/cancelAppointmentAction", formData, {
     basePath: "/schedule",

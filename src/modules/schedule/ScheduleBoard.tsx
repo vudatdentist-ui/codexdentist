@@ -10,7 +10,7 @@ import { CalendarDays, Inbox, Search, Stethoscope, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cancelAppointmentAction, createAppointmentAction, updateAppointmentStatusAction, updateChairOperationalStatusAction, updateProviderOperationalStatusAction } from "@/app/(app)/schedule/actions";
+import { cancelAppointmentAction, createAppointmentAction, rescheduleAppointmentAction, updateAppointmentStatusAction, updateChairOperationalStatusAction, updateProviderOperationalStatusAction } from "@/app/(app)/schedule/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { EmptyState, MetricCard, PanelHeader, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
@@ -34,6 +34,9 @@ const scheduleText = {
     providerFilter: "Bác sĩ",
     reason: "Lý do khám",
     reasonPlaceholder: "Khám, lấy cao răng, tư vấn implant",
+          reschedule: "Dời lịch",
+          rescheduleTitle: "Dời lịch hẹn",
+          save: "Lưu lịch mới",
     scheduleView: "Chế độ xem lịch",
     start: "Bắt đầu",
     statusFilter: "Trạng thái",
@@ -55,6 +58,9 @@ const scheduleText = {
     providerFilter: "Provider",
     reason: "Reason",
     reasonPlaceholder: "Exam, cleaning, implant consult",
+          reschedule: "Reschedule",
+          rescheduleTitle: "Reschedule appointment",
+          save: "Save new time",
     scheduleView: "Schedule view",
     start: "Start",
     statusFilter: "Status",
@@ -89,6 +95,7 @@ function noticeText(notice: string | null, language: Language) {
   const notices: Record<string, Record<Language, string>> = {
     created: { vi: "Đã tạo lịch hẹn.", en: "Booking created." },
     updated: { vi: "Đã cập nhật lịch hẹn.", en: "Appointment updated." },
+    "appointment-rescheduled": { vi: "Đã dời lịch hẹn.", en: "Appointment rescheduled." },
     cancelled: { vi: "Đã hủy lịch hẹn.", en: "Appointment cancelled." },
     conflict: { vi: "Ghế hoặc bác sĩ đã có lịch trong khung giờ này.", en: "Chair or provider is already booked." },
     "database-unavailable": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },
@@ -968,8 +975,99 @@ function ScheduleAppointmentRow({
         {!canChangeAppointment && canMutate ? (
           <span className="appointment-action-note">{pastLockedLabel}</span>
         ) : null}
+        {canChangeAppointment && appointment.startsAt ? (
+          <RescheduleAppointmentButton
+            appointment={appointment}
+            label={labels.reschedule}
+            title={labels.rescheduleTitle}
+            saveLabel={labels.save}
+            language={language}
+            scheduleContext={scheduleContext}
+          />
+        ) : null}
       </div>
     </div>
+  );
+}
+
+function RescheduleAppointmentButton({
+  appointment,
+  label,
+  title,
+  saveLabel,
+  language,
+  scheduleContext,
+}: {
+  appointment: Appointment;
+  label: string;
+  title: string;
+  saveLabel: string;
+  language: Language;
+  scheduleContext: ScheduleFilterContext;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!appointment.startsAt) return null;
+  const date = vietnamDateInputFromIso(appointment.startsAt);
+  const time = vietnamTimeInputFromIso(appointment.startsAt);
+  return (
+    <>
+      <button className="text-button" type="button" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+      {open ? (
+        <OperationalDialog label={title} onClose={() => setOpen(false)}>
+          <form
+            action={rescheduleAppointmentAction}
+            className="progress-modal appointment-reschedule-modal"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={() => setOpen(false)}
+          >
+            <div className="progress-modal-header">
+              <div>
+                <span>{appointment.patient}</span>
+                <h3>{title}</h3>
+              </div>
+              <button
+                className="icon-button small"
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label={language === "vi" ? "Đóng" : "Close"}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <input name="appointmentId" type="hidden" value={appointment.id} />
+            {appointment.providerId ? (
+              <input name="providerId" type="hidden" value={appointment.providerId} />
+            ) : null}
+            {appointment.chairId ? (
+              <input name="chairId" type="hidden" value={appointment.chairId} />
+            ) : null}
+            <div className="booking-form modal-form-grid">
+              <label>
+                {language === "vi" ? "Ngày mới" : "New date"}
+                <input name="date" type="date" defaultValue={date} required />
+              </label>
+              <label>
+                {language === "vi" ? "Giờ mới" : "New time"}
+                <input name="startTime" type="time" defaultValue={time} required />
+              </label>
+              <label>
+                {language === "vi" ? "Thời lượng (phút)" : "Duration (minutes)"}
+                <input name="duration" type="number" min="15" max="240" step="15" defaultValue={appointment.duration} required />
+              </label>
+            </div>
+            <ScheduleFilterHiddenFields context={scheduleContext} />
+            <div className="progress-modal-actions">
+              <button className="secondary-button" type="button" onClick={() => setOpen(false)}>
+                {language === "vi" ? "Hủy" : "Cancel"}
+              </button>
+              <button className="primary-button" type="submit">{saveLabel}</button>
+            </div>
+          </form>
+        </OperationalDialog>
+      ) : null}
+    </>
   );
 }
 
@@ -1128,6 +1226,15 @@ function vietnamDateInputFromIso(value: string) {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
+  }).format(new Date(value));
+}
+
+function vietnamTimeInputFromIso(value: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
   }).format(new Date(value));
 }
 

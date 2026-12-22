@@ -142,6 +142,10 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::schedule_actions::update_appointment_status),
         )
         .route(
+            "/actions/schedule/rescheduleAppointmentAction",
+            post(routes::schedule_actions::reschedule_appointment),
+        )
+        .route(
             "/actions/schedule/cancelAppointmentAction",
             post(routes::schedule_actions::cancel_appointment),
         )
