@@ -1,4 +1,5 @@
 "use client";
+import { AiNativeAssistant } from "@/modules/dashboard/AiNativeAssistant";
 import { PanelRightOpen } from "lucide-react";
 import { LanguageContext } from "@/components/AppLanguage";
 import { AppSidebar, AppTopbar } from "@/components/AppShell";
@@ -70,6 +71,10 @@ export function DentalSuiteView(model: Pick<DentalSuiteModel, "language" | "t" |
               </>)}
           </div>)}
         </AppTopbar>
+        {session.role !== "PATIENT" && activeView !== "patient-app" &&
+          <AiNativeAssistant key={[session.organizationId, session.userId, session.activeClinicId, activeView, language].join(":")}
+            vi={language === "vi"} permittedViews={permittedViews} dashboardWorkspace={dashboardWorkspace}
+            taskInboxWorkspace={taskInboxWorkspace} />}
 
         {activeView === "dashboard" && (<Dashboard collection={collection} production={production} todayVisits={todayVisits} utilization={utilization} visibleClinics={visibleClinics} visibleAppointments={patientScopedAppointments} taskInboxWorkspace={taskInboxWorkspace} dashboardWorkspace={dashboardWorkspace}/>)}
         {activeView === "schedule" && (<ScheduleBoard scheduleWorkspace={scheduleWorkspace} visibleAppointments={scheduleScopedAppointments} visibleClinics={visibleClinics}/>)}

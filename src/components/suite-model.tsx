@@ -109,9 +109,14 @@ export function useDentalSuiteModel({ activeView, staffDirectory = [], accountin
         const nextParams = new URLSearchParams(routeSearchParamString);
         nextParams.delete("notice");
         const nextQuery = nextParams.toString();
-        router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, {
+        const clearNotice = () => router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, {
             scroll: false,
         });
+        if (notice === "task-created") {
+            const timeout = window.setTimeout(clearNotice, 5000);
+            return () => window.clearTimeout(timeout);
+        }
+        clearNotice();
     }, [pathname, routeSearchParams, routeSearchParamString, router]);
     useEffect(() => {
         const storedLanguage = readBrowserStorage("local", languageStorageKey) === "en" ? "en" : "vi";

@@ -1,14 +1,16 @@
+import { defaultViewForRole, viewRoutes } from "@/lib/permissions";
+import type { AppSession } from "@/lib/session";
 import { withPasskey } from "../passkeys";
 import { formDataToPayload, postRustAction } from "../api";
 import { navigateTo } from "../shims/next-navigation";
 
-function safeNextPath(): string {
-  if (typeof window === "undefined") return "/dashboard";
+function safeNextPath(fallback: string): string {
+  if (typeof window === "undefined") return fallback;
   const next = new URLSearchParams(window.location.search).get("next");
-  if (next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login")) {
+  if (next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !next.startsWith("/login")) {
     return next;
   }
-  return "/dashboard";
+  return fallback;
 }
 
 function mapLoginError(status: number, code: string): string {
@@ -23,13 +25,13 @@ function mapLoginError(status: number, code: string): string {
 
 export async function loginAction(formData: FormData) {
   const payload = formDataToPayload(formData);
-  const result = await withPasskey("/actions/login/loginAction", payload).catch(() => null);
+  const result = await withPasskey<{ session: AppSession }>("/actions/login/loginAction", payload).catch(() => null);
   if (!result) {
     navigateTo("/login?error=passkey", { replace: true });
     return;
   }
   if (result.ok) {
-    navigateTo(safeNextPath(), { replace: true, refresh: true });
+    navigateTo(safeNextPath(viewRoutes[defaultViewForRole(result.data.session)]), { replace: true, refresh: true });
     return;
   }
   navigateTo(`/login?error=${encodeURIComponent(mapLoginError(result.status, result.code))}`, {

@@ -12,7 +12,6 @@ import { formatVnd, type Appointment, type Clinic } from "@/lib/data";
 import type { DashboardWorkspace } from "@/lib/dashboard-types";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
 import { summarizeClinicDay } from "@/workspaces/clinic-day";
-import { AiNativeAssistant } from "@/modules/dashboard/AiNativeAssistant";
 
 const statusNames: Record<string, [string, string]> = {
   REQUESTED: ["Chờ xác nhận", "Requested"], CONFIRMED: ["Đã xác nhận", "Confirmed"], ARRIVED: ["Đã đến", "Arrived"],
@@ -59,7 +58,6 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
     <div className="day-opening"><div className="day-context">{updated && <small>{text("Cập nhật", "Updated")}: {updated}</small>}</div>
       <Link className="primary-button" href="/schedule"><CalendarDays size={17} aria-hidden="true" />{text("Mở lịch hẹn", "Open appointments")}<ArrowRight size={16} aria-hidden="true" /></Link>
     </div>
-    <AiNativeAssistant dashboardWorkspace={dashboardWorkspace} taskInboxWorkspace={taskInboxWorkspace} />
     <dl className="day-pulse" aria-label={text("Tình hình lịch hẹn", "Appointment overview")}>
       <div><dt>{text("Lịch hẹn hôm nay", "Appointments today")}</dt><dd data-day-total>{total}</dd></div>
       <div><dt>{text("Đang trên ghế", "In chair")}</dt><dd>{hasSummary ? day.inChair : "—"}</dd></div>
