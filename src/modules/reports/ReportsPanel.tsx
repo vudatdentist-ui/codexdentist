@@ -32,6 +32,9 @@ const reportsText = {
     collected: "đã thu",
     collection: "Thu tiền",
     collectionRatio: "Thu / doanh thu kỳ",
+    operatingExpenses: "Chi phí thực tế",
+    operatingProfit: "Lợi nhuận thực tế",
+    profitPercent: "Biên lợi nhuận",
     consentRenewals: "Đồng thuận cần gia hạn",
     count: "Số lượng",
     daily: "Hằng ngày",
@@ -87,6 +90,9 @@ const reportsText = {
     collected: "collected",
     collection: "Collection",
     collectionRatio: "Collection ratio",
+    operatingExpenses: "Actual expenses",
+    operatingProfit: "Operating profit",
+    profitPercent: "Profit margin",
     consentRenewals: "Consent renewals",
     count: "Count",
     daily: "Daily",
@@ -219,6 +225,9 @@ export function ReportsPanel({
     production: clinic.production,
     collection: clinic.collection,
     openBalance: clinic.production - clinic.collection,
+    operatingExpenses: 0,
+    operatingProfit: clinic.collection,
+    profitPercent: clinic.collection > 0 ? 100 : 0,
     overdueInvoices: Math.max(Math.round(clinic.pendingClaims / 3), 1),
     consentRenewals: clinic.pendingClaims,
     patientCount: clinic.todayVisits * 18,
@@ -243,6 +252,9 @@ export function ReportsPanel({
       0,
     ),
     overdueInvoices: sumBy(visibleReports, "overdueInvoices"),
+    operatingExpenses: reportsWorkspace?.summary.operatingExpenses ?? sumBy(visibleReports, "operatingExpenses"),
+    operatingProfit: reportsWorkspace?.summary.operatingProfit ?? sumBy(visibleReports, "operatingProfit"),
+    profitPercent: reportsWorkspace?.summary.profitPercent ?? 0,
   };
   const topProduction = Math.max(
     ...visibleReports.map((clinic) => clinic.production),
@@ -279,6 +291,8 @@ export function ReportsPanel({
     { label: text.collection, value: formatVnd(reportSummary.collection), tone: "green" as const },
     { label: text.openBalance, value: formatVnd(reportSummary.openBalance), tone: "amber" as const },
     { label: text.collectionRatio, value: `${reportSummary.collectionRatio}%`, tone: "teal" as const },
+    { label: text.operatingProfit, value: formatVnd(reportSummary.operatingProfit), tone: reportSummary.operatingProfit >= 0 ? "green" as const : "rose" as const },
+    { label: text.profitPercent, value: `${reportSummary.profitPercent}%`, tone: reportSummary.profitPercent >= 0 ? "teal" as const : "rose" as const },
     { label: text.visits, value: String(reportSummary.visits), tone: "blue" as const },
     { label: text.newPatients, value: String(reportSummary.newPatients), tone: "green" as const },
   ];
@@ -618,27 +632,15 @@ export function ReportsPanel({
 
       <section className="content-grid two">
         <section className="panel">
-          <PanelHeader icon={BarChart3} title={text.productionByClinic} action={text.chainScope} />
+          <PanelHeader icon={BarChart3} title={text.chainScope} action={text.operatingProfit} />
           <div className="record-grid">
-            {Array.from(
-              visibleReports.reduce((chains, clinic) => {
-                const chainName = clinic.chainName ?? text.unassignedChain;
-                const current = chains.get(chainName) ?? {
-                  production: 0,
-                  collection: 0,
-                  clinics: 0,
-                };
-                current.production += clinic.production;
-                current.collection += clinic.collection;
-                current.clinics += 1;
-                chains.set(chainName, current);
-                return chains;
-              }, new Map<string, { production: number; collection: number; clinics: number }>()),
-            ).map(([chainName, chain]) => (
+            {(reportsWorkspace?.chainSummaries ?? []).filter((chain) =>
+              visibleReports.some((clinic) => (clinic.chainId ?? "unassigned") === (chain.chainId ?? "unassigned")),
+            ).map((chain) => (
               <RecordTile
-                key={chainName}
-                title={`${chainName} · ${chain.clinics}`}
-                value={`${formatVnd(chain.production)} / ${formatVnd(chain.collection)}`}
+                key={chain.chainId ?? "unassigned"}
+                title={`${chain.chainName} · ${chain.clinicCount}`}
+                value={`${formatVnd(chain.operatingProfit)} · ${chain.profitPercent}%`}
               />
             ))}
           </div>

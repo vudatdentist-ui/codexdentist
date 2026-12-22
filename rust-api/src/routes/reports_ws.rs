@@ -43,6 +43,23 @@ pub struct ClinicReport {
     pub patient_count: usize,
     pub new_patients: usize,
     pub collection_ratio: i64,
+    pub operating_expenses: f64,
+    pub operating_profit: f64,
+    pub profit_percent: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportChainSummary {
+    pub chain_id: Option<String>,
+    pub chain_name: String,
+    pub clinic_count: usize,
+    pub visits: usize,
+    pub production: f64,
+    pub collection: f64,
+    pub operating_expenses: f64,
+    pub operating_profit: f64,
+    pub profit_percent: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -63,6 +80,9 @@ pub struct ReportSummary {
     pub visits: usize,
     pub new_patients: usize,
     pub overdue_invoices: usize,
+    pub operating_expenses: f64,
+    pub operating_profit: f64,
+    pub profit_percent: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -125,6 +145,7 @@ pub struct ReportsWorkspace {
     pub filters: ReportsFilters,
     pub summary: ReportSummary,
     pub clinic_reports: Vec<ClinicReport>,
+    pub chain_summaries: Vec<ReportChainSummary>,
     pub signals: Vec<ReportSignal>,
     pub trend: Vec<ReportTrendPoint>,
     pub aging: Vec<ReportAgingBucket>,
@@ -203,6 +224,12 @@ struct ReportSourcePolicyRow {
 struct ReportSourceAccrualRow {
     source: String,
     commission_amount: f64,
+}
+
+struct ReportExpenseRow {
+    clinic_id: Option<String>,
+    kind: &'static str,
+    amount: f64,
 }
 
 pub async fn reports_workspace(
@@ -536,6 +563,79 @@ pub async fn reports_workspace(
         })
         .collect();
 
+    let accounting_rows = db
+        .query(
+            r#"SELECT "clinicId", "kind", "amount"::double precision
+               FROM "AccountingEntry"
+               WHERE "organizationId" = $1
+                 AND "kind" IN ('INCOME', 'EXPENSE')
+                 AND "occurredAt" >= $2
+                 AND "occurredAt" <= $3
+                 AND ("clinicId" IS NULL OR "clinicId" = ANY($4))"#,
+            &[org_id, &period_start_p, &period_end_p, &clinic_ids],
+        )
+        .await?;
+
+    let mut expense_rows: Vec<ReportExpenseRow> = accounting_rows
+        .into_iter()
+        .map(|row| {
+            let kind: String = row.get(1);
+            ReportExpenseRow {
+                clinic_id: row.get(0),
+                kind: if kind == "INCOME" {
+                    "INCOME"
+                } else {
+                    "EXPENSE"
+                },
+                amount: row.get(2),
+            }
+        })
+        .collect();
+
+    let payroll_rows = db
+        .query(
+            r#"SELECT "clinicId", "netAmount"::double precision
+               FROM "PayrollRun"
+               WHERE "organizationId" = $1
+                 AND "status"::text = 'PAID'
+                 AND "paidAt" >= $2
+                 AND "paidAt" <= $3
+                 AND ("clinicId" IS NULL OR "clinicId" = ANY($4))"#,
+            &[org_id, &period_start_p, &period_end_p, &clinic_ids],
+        )
+        .await?;
+
+    expense_rows.extend(payroll_rows.into_iter().map(|row| ReportExpenseRow {
+        clinic_id: row.get(0),
+        kind: "EXPENSE",
+        amount: row.get(1),
+    }));
+
+    let purchase_rows = db
+        .query(
+            r#"SELECT po."clinicId",
+                      COALESCE(SUM(pol."receivedQuantity" * pol."unitCost"), 0)::double precision
+               FROM "PurchaseOrder" po
+               JOIN "PurchaseOrderLine" pol ON pol."purchaseOrderId" = po."id"
+               WHERE po."organizationId" = $1
+                 AND po."status" IN ('RECEIVED', 'PARTIAL')
+                 AND (
+                   (po."receivedAt" >= $2 AND po."receivedAt" <= $3)
+                   OR (po."status" = 'PARTIAL' AND po."receivedAt" IS NULL
+                       AND po."updatedAt" >= $2 AND po."updatedAt" <= $3)
+                 )
+                 AND (po."clinicId" IS NULL OR po."clinicId" = ANY($4))
+               GROUP BY po."id", po."clinicId""#,
+            &[org_id, &period_start_p, &period_end_p, &clinic_ids],
+        )
+        .await?;
+
+    expense_rows.extend(purchase_rows.into_iter().map(|row| ReportExpenseRow {
+        clinic_id: row.get(0),
+        kind: "EXPENSE",
+        amount: row.get(1),
+    }));
+
     let active_period_invoices: Vec<&ReportInvoiceRow> = invoices
         .iter()
         .filter(|inv| inv.status != "VOID" && is_within(inv.created_at, period.start, period.end))
@@ -572,6 +672,21 @@ pub async fn reports_workspace(
                 .filter(|r| r.clinic_id == clinic.id)
                 .map(|r| r.amount)
                 .sum();
+            let operating_expenses: f64 = expense_rows
+                .iter()
+                .filter(|row| {
+                    row.kind == "EXPENSE" && row.clinic_id.as_deref() == Some(clinic.id.as_str())
+                })
+                .map(|row| row.amount)
+                .sum();
+            let manual_income: f64 = expense_rows
+                .iter()
+                .filter(|row| {
+                    row.kind == "INCOME" && row.clinic_id.as_deref() == Some(clinic.id.as_str())
+                })
+                .map(|row| row.amount)
+                .sum();
+            let operating_profit = collection + manual_income - operating_expenses;
             let mut open_balance: f64 = 0.0;
             let mut overdue_invoices: usize = 0;
             for inv in invoices.iter().filter(|i| i.clinic_id == clinic.id) {
@@ -619,15 +734,34 @@ pub async fn reports_workspace(
                 patient_count,
                 new_patients,
                 collection_ratio,
+                operating_expenses,
+                operating_profit,
+                profit_percent: compute_ratio_percent(operating_profit, collection),
             }
         })
         .collect();
+
+    let organization_expenses: f64 = expense_rows
+        .iter()
+        .filter(|row| row.kind == "EXPENSE" && row.clinic_id.is_none())
+        .map(|row| row.amount)
+        .sum();
+    let organization_manual_income: f64 = expense_rows
+        .iter()
+        .filter(|row| row.kind == "INCOME" && row.clinic_id.is_none())
+        .map(|row| row.amount)
+        .sum();
+    let total_collections: f64 = actual_receipts.iter().map(|receipt| receipt.amount).sum();
 
     let summary = build_summary(
         &clinic_reports,
         period_appointments.len(),
         period_patients.len(),
+        organization_expenses,
+        organization_manual_income,
+        total_collections,
     );
+    let chain_summaries = build_chain_summaries(&clinic_reports);
     let aging = build_aging(&invoices, now);
     let trend = build_trend(
         trend_start_date,
@@ -704,6 +838,7 @@ pub async fn reports_workspace(
         },
         summary,
         clinic_reports,
+        chain_summaries,
         signals,
         trend,
         aging,
@@ -769,11 +904,26 @@ fn build_summary(
     clinic_reports: &[ClinicReport],
     period_appointment_count: usize,
     period_patient_count: usize,
+    organization_expenses: f64,
+    organization_manual_income: f64,
+    total_collections: f64,
 ) -> ReportSummary {
     let production: f64 = clinic_reports.iter().map(|c| c.production).sum();
     let collection: f64 = clinic_reports.iter().map(|c| c.collection).sum();
     let open_balance: f64 = clinic_reports.iter().map(|c| c.open_balance).sum();
     let overdue_invoices: usize = clinic_reports.iter().map(|c| c.overdue_invoices).sum();
+    let operating_expenses: f64 = clinic_reports
+        .iter()
+        .map(|c| c.operating_expenses)
+        .sum::<f64>()
+        + organization_expenses;
+    let operating_profit: f64 = clinic_reports
+        .iter()
+        .map(|c| c.operating_profit - c.collection + c.operating_expenses)
+        .sum::<f64>()
+        + total_collections
+        + organization_manual_income
+        - operating_expenses;
     let visits = if period_appointment_count > 0 {
         period_appointment_count
     } else {
@@ -793,7 +943,52 @@ fn build_summary(
         visits,
         new_patients,
         overdue_invoices,
+        operating_expenses,
+        operating_profit,
+        profit_percent: compute_ratio_percent(operating_profit, total_collections),
     }
+}
+
+fn build_chain_summaries(clinic_reports: &[ClinicReport]) -> Vec<ReportChainSummary> {
+    let mut chains: HashMap<String, ReportChainSummary> = HashMap::new();
+
+    for clinic in clinic_reports {
+        let key = clinic
+            .chain_id
+            .clone()
+            .unwrap_or_else(|| "unassigned".to_owned());
+        let entry = chains.entry(key).or_insert_with(|| ReportChainSummary {
+            chain_id: clinic.chain_id.clone(),
+            chain_name: clinic
+                .chain_name
+                .clone()
+                .unwrap_or_else(|| "Chưa gán chuỗi".to_owned()),
+            clinic_count: 0,
+            visits: 0,
+            production: 0.0,
+            collection: 0.0,
+            operating_expenses: 0.0,
+            operating_profit: 0.0,
+            profit_percent: 0,
+        });
+
+        entry.clinic_count += 1;
+        entry.visits += clinic.today_visits;
+        entry.production += clinic.production;
+        entry.collection += clinic.collection;
+        entry.operating_expenses += clinic.operating_expenses;
+        entry.operating_profit += clinic.operating_profit;
+        entry.profit_percent = compute_ratio_percent(entry.operating_profit, entry.collection);
+    }
+
+    let mut result: Vec<_> = chains.into_values().collect();
+    result.sort_by(|left, right| {
+        right
+            .operating_profit
+            .partial_cmp(&left.operating_profit)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    result
 }
 
 fn build_trend(
@@ -1179,5 +1374,61 @@ mod tests {
         assert_eq!(buckets[1].amount, 150.0);
         assert_eq!(buckets[1].count, 1);
         assert_eq!(buckets[4].count, 0);
+    }
+
+    #[test]
+    fn builds_actual_profit_and_chain_rollups() {
+        let clinics = vec![
+            ClinicReport {
+                clinic_id: "c1".to_owned(),
+                chain_id: Some("chain-a".to_owned()),
+                chain_name: Some("Chuỗi A".to_owned()),
+                name: "Cơ sở 1".to_owned(),
+                city: "Hà Nội".to_owned(),
+                today_visits: 4,
+                production: 500.0,
+                collection: 400.0,
+                open_balance: 100.0,
+                overdue_invoices: 1,
+                consent_renewals: 0,
+                patient_count: 5,
+                new_patients: 2,
+                collection_ratio: 80,
+                operating_expenses: 120.0,
+                operating_profit: 280.0,
+                profit_percent: 70,
+            },
+            ClinicReport {
+                clinic_id: "c2".to_owned(),
+                chain_id: Some("chain-a".to_owned()),
+                chain_name: Some("Chuỗi A".to_owned()),
+                name: "Cơ sở 2".to_owned(),
+                city: "Hồ Chí Minh".to_owned(),
+                today_visits: 3,
+                production: 300.0,
+                collection: 200.0,
+                open_balance: 100.0,
+                overdue_invoices: 0,
+                consent_renewals: 1,
+                patient_count: 4,
+                new_patients: 1,
+                collection_ratio: 67,
+                operating_expenses: 50.0,
+                operating_profit: 150.0,
+                profit_percent: 75,
+            },
+        ];
+
+        let summary = build_summary(&clinics, 7, 3, 30.0, 10.0, 600.0);
+        assert_eq!(summary.operating_expenses, 200.0);
+        assert_eq!(summary.operating_profit, 410.0);
+        assert_eq!(summary.profit_percent, 68);
+
+        let chains = build_chain_summaries(&clinics);
+        assert_eq!(chains.len(), 1);
+        assert_eq!(chains[0].chain_name, "Chuỗi A");
+        assert_eq!(chains[0].clinic_count, 2);
+        assert_eq!(chains[0].operating_profit, 430.0);
+        assert_eq!(chains[0].profit_percent, 72);
     }
 }

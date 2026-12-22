@@ -286,6 +286,7 @@ independent of the selected write backend.
 | Owned mail | Opt-in self-hosted TLS SMTP transport (`owned-mail`), alongside Resend and webhook modes. | Preserve atomic `PROCESSING` claims, credential redaction and authenticated reconciliation. |
 | Durable patient files | Staged/committed/GC lifecycle on durable private local mount or S3/R2. | Preserve protected downloads, tenant/clinic scope and purge manifests. |
 | Dashboard financial follow-up (#117 / PR #119) | Dashboard and Reports share UTC+7 MTD invoice production; Dashboard cash totals exclude internal credit applications. | Preserve patient-selection, chain, financial and authentication regression coverage. |
+| Executive operations (P3) | Reports expose cash-based operating profit, actual expenses and margin by clinic and chain. Expenses include posted expense entries, paid payroll and received purchase-order lines within the selected period. | Preserve organization and clinic scope. Organization-level costs remain in the total and are not silently allocated to a chain. |
 
 Credential decision: a dedicated `IntegrationCredential` stores authenticated
 encryption envelopes, never raw keys in connection metadata, audit or client
