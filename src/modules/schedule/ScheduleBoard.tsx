@@ -34,9 +34,9 @@ const scheduleText = {
     providerFilter: "Bác sĩ",
     reason: "Lý do khám",
     reasonPlaceholder: "Khám, lấy cao răng, tư vấn implant",
-          reschedule: "Dời lịch",
-          rescheduleTitle: "Dời lịch hẹn",
-          save: "Lưu lịch mới",
+    reschedule: "Dời lịch",
+    rescheduleTitle: "Dời lịch hẹn",
+    save: "Lưu lịch mới",
     scheduleView: "Chế độ xem lịch",
     start: "Bắt đầu",
     statusFilter: "Trạng thái",
@@ -58,9 +58,9 @@ const scheduleText = {
     providerFilter: "Provider",
     reason: "Reason",
     reasonPlaceholder: "Exam, cleaning, implant consult",
-          reschedule: "Reschedule",
-          rescheduleTitle: "Reschedule appointment",
-          save: "Save new time",
+    reschedule: "Reschedule",
+    rescheduleTitle: "Reschedule appointment",
+    save: "Save new time",
     scheduleView: "Schedule view",
     start: "Start",
     statusFilter: "Status",
@@ -93,8 +93,11 @@ function StatusPill({ status }: { status: string }) {
 
 function noticeText(notice: string | null, language: Language) {
   const notices: Record<string, Record<Language, string>> = {
+    "appointment-created": { vi: "Đã tạo lịch hẹn.", en: "Booking created." },
     created: { vi: "Đã tạo lịch hẹn.", en: "Booking created." },
     updated: { vi: "Đã cập nhật lịch hẹn.", en: "Appointment updated." },
+    "reschedule-conflict": { vi: "Lịch đã thay đổi, đã qua giờ hoặc trùng lịch bệnh nhân, bác sĩ hay ghế. Kiểm tra lại lịch trước khi dời.", en: "Appointment changed, in the past, or overlapping another booking. Check availability and try again." },
+    "bad-time": { vi: "Kiểm tra ngày, giờ và thời lượng hẹn.", en: "Check the appointment time and duration." },
     "appointment-rescheduled": { vi: "Đã dời lịch hẹn.", en: "Appointment rescheduled." },
     cancelled: { vi: "Đã hủy lịch hẹn.", en: "Appointment cancelled." },
     conflict: { vi: "Ghế hoặc bác sĩ đã có lịch trong khung giờ này.", en: "Chair or provider is already booked." },
@@ -341,7 +344,7 @@ export function ScheduleBoard({
   const initialCreateClinicId =
     requestedClinicFilter !== "all"
       ? requestedClinicFilter
-      : activeVisibleClinics[0]?.id ?? "";
+      : formPatients.find((patient) => patient.id === requestedPatientId)?.clinicId ?? activeVisibleClinics[0]?.id ?? "";
   const [selectedStartDate, setSelectedStartDate] = useState(requestedStartDate);
   const [selectedEndDate, setSelectedEndDate] = useState(requestedEndDate);
   const [scheduleRangePreset, setScheduleRangePreset] = useState<
@@ -360,7 +363,7 @@ export function ScheduleBoard({
   const createFormProviders =
     formProviders?.filter((provider) => provider.clinicIds.includes(createClinicId)) ?? [];
   const createSelectedPatient =
-    formPatients.find((patient) => patient.id === createPatientId) ?? null;
+    formPatients.find((patient) => patient.id === createPatientId && patient.clinicId === createClinicId) ?? null;
   const formReady = Boolean(
     canMutate &&
       formClinics?.length &&
@@ -369,7 +372,7 @@ export function ScheduleBoard({
       createFormProviders.length,
   );
   const createPatientSearchMatches = formPatients.filter((patient) =>
-    patientMatchesExactSelectorSearch(patient, schedulePatientSearchQuery),
+    patient.clinicId === createClinicId && patientMatchesExactSelectorSearch(patient, schedulePatientSearchQuery),
   );
   const filteredChairs =
     formChairs?.filter((chair) => clinicFilter === "all" || chair.clinicId === clinicFilter) ?? [];
@@ -975,12 +978,12 @@ function ScheduleAppointmentRow({
         {!canChangeAppointment && canMutate ? (
           <span className="appointment-action-note">{pastLockedLabel}</span>
         ) : null}
-        {canChangeAppointment && appointment.startsAt ? (
+        {canChangeAppointment && appointment.startsAt && appointment.endsAt && ["Requested", "Confirmed"].includes(appointment.status) ? (
           <RescheduleAppointmentButton
             appointment={appointment}
-            label={labels.reschedule}
-            title={labels.rescheduleTitle}
-            saveLabel={labels.save}
+            label={text.reschedule}
+            title={text.rescheduleTitle}
+            saveLabel={text.save}
             language={language}
             scheduleContext={scheduleContext}
           />
@@ -1011,7 +1014,7 @@ function RescheduleAppointmentButton({
   const time = vietnamTimeInputFromIso(appointment.startsAt);
   return (
     <>
-      <button className="text-button" type="button" onClick={() => setOpen(true)}>
+      <button className="secondary-button" type="button" onClick={() => setOpen(true)}>
         {label}
       </button>
       {open ? (
@@ -1037,16 +1040,13 @@ function RescheduleAppointmentButton({
               </button>
             </div>
             <input name="appointmentId" type="hidden" value={appointment.id} />
-            {appointment.providerId ? (
-              <input name="providerId" type="hidden" value={appointment.providerId} />
-            ) : null}
-            {appointment.chairId ? (
-              <input name="chairId" type="hidden" value={appointment.chairId} />
-            ) : null}
+            <input type="hidden" name="patientId" value={appointment.patientId} />
+            <input type="hidden" name="expectedStartsAt" value={appointment.startsAt} />
+            <input type="hidden" name="expectedEndsAt" value={appointment.endsAt} />
             <div className="booking-form modal-form-grid">
               <label>
                 {language === "vi" ? "Ngày mới" : "New date"}
-                <input name="date" type="date" defaultValue={date} required />
+                <input name="date" type="date" min={currentVietnamDateInput()} defaultValue={date} required />
               </label>
               <label>
                 {language === "vi" ? "Giờ mới" : "New time"}
@@ -1054,10 +1054,11 @@ function RescheduleAppointmentButton({
               </label>
               <label>
                 {language === "vi" ? "Thời lượng (phút)" : "Duration (minutes)"}
-                <input name="duration" type="number" min="15" max="240" step="15" defaultValue={appointment.duration} required />
+                <input name="duration" type="number" min="15" max="240" step="1" defaultValue={appointment.duration} required />
               </label>
             </div>
-            <ScheduleFilterHiddenFields context={scheduleContext} />
+            <input type="hidden" name="clinicId" value={appointment.clinicId} />
+            <input type="hidden" name="providerFilter" value={scheduleContext.providerFilter} />
             <div className="progress-modal-actions">
               <button className="secondary-button" type="button" onClick={() => setOpen(false)}>
                 {language === "vi" ? "Hủy" : "Cancel"}

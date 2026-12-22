@@ -522,7 +522,8 @@ pub async fn clinical_workspace(
             let dob = row
                 .get::<_, Option<PrimitiveDateTime>>(2)
                 .map(PrimitiveDateTime::assume_utc);
-            let medical_alerts: Vec<String> = row.get(10);
+            let medical_alerts: Vec<String> =
+                row.get::<_, Option<Vec<String>>>(10).unwrap_or_default();
             let consent_status: Option<String> = row.get(11);
             let consent_version: Option<String> = row.get(12);
             let consent_signed_at = row

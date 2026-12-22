@@ -4,7 +4,7 @@ export async function updateJourneyStateAction(formData: FormData) {
   const patientId = String(formData.get("patientId") ?? "");
   await runFormAction("/actions/journey/updateJourneyStateAction", formData, {
     splitFields: ["odontogramTeeth"],
-    successRedirect: () => withNotice("/journey", "journey-state-updated", { patientId }),
+    successRedirect: () => withNotice("/journey", "journey-state-saved", { patientId }),
     errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
   });
 }
@@ -21,7 +21,10 @@ export async function createJourneyCommentAction(formData: FormData) {
 export async function createJourneyTreatmentServicesAction(formData: FormData) {
   const patientId = String(formData.get("patientId") ?? "");
   await runFormAction("/actions/journey/createJourneyTreatmentServicesAction", formData, {
-    splitFields: ["targets"],
+    buildPayload: (form) => ({
+      ...Object.fromEntries(form),
+      targets: form.getAll("targets").flatMap(value => String(value).split(/\r?\n/)).map(t => t.trim()).filter(Boolean),
+    }),
     successRedirect: () => withNotice("/journey", "journey-service-created", { patientId }),
     errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
   });
@@ -31,7 +34,7 @@ export async function updateJourneyTreatmentServiceDiscountAction(formData: Form
   const patientId = String(formData.get("patientId") ?? "");
   await runFormAction("/actions/journey/updateJourneyTreatmentServiceDiscountAction", formData, {
     numberFields: ["discount"],
-    successRedirect: () => withNotice("/journey", "journey-service-discount-updated", { patientId }),
+    successRedirect: () => withNotice("/journey", "journey-discount-updated", { patientId }),
     errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
   });
 }
@@ -48,7 +51,7 @@ export async function recordJourneyServiceProgressAction(formData: FormData) {
   const patientId = String(formData.get("patientId") ?? "");
   await runFormAction("/actions/journey/recordJourneyServiceProgressAction", formData, {
     numberFields: ["toProgressPercent"],
-    successRedirect: () => withNotice("/journey", "journey-service-progress-updated", { patientId }),
+    successRedirect: () => withNotice("/journey", "journey-progress-recorded", { patientId }),
     errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
   });
 }

@@ -1,5 +1,7 @@
 # Codexdentist QA Playbook
 
+P1 core acceptance uses DATABASE_URL on an owned disposable database and the Rust test binary via TEST_RUST_BINARY. Run npm run test:p1-core to verify rescheduling with stale and overlap rejection, clinical notes, all odontogram stages, grouped tooth services, progress, receipt and invoice collection, refund idempotency, and the patient due amount after refund. Set QA_OUTPUT to a private directory for responsive schedule screenshots.
+
 Last updated: 2026-12-17
 Status: ACTIVE
 

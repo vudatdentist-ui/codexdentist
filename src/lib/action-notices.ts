@@ -1,7 +1,7 @@
 const actionNoticeErrorPattern =
   /denied|missing|bad|invalid|not-found|unavailable|unsupported|unreconciled|database|conflict|exists|empty|locked|failed|error|expired|negative/i;
 const actionNoticeSuccessPattern =
-  /accepted|adjusted|allocated|cancelled|completed|confirmed|created|deleted|generated|invoiced|issued|paid|received|recorded|renewed|retried|saved|sent|signed|started|stopped|updated|uploaded|voided/i;
+  /accepted|adjusted|allocated|cancelled|completed|confirmed|created|deleted|generated|invoiced|issued|paid|received|recorded|rescheduled|renewed|retried|saved|sent|signed|started|stopped|updated|uploaded|voided/i;
 
 export function shouldKeepActionNotice(notice: string) {
   return actionNoticeErrorPattern.test(notice);

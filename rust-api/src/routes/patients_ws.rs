@@ -376,7 +376,7 @@ pub async fn patients_workspace(
             guardian_name: row.get(10),
             address: row.get(11),
             national_id: row.get(12),
-            medical_alerts: row.get(13),
+            medical_alerts: row.get::<_, Option<Vec<String>>>(13).unwrap_or_default(),
             reminder_enabled: row.get(14),
         })
         .collect();
@@ -525,13 +525,15 @@ pub async fn patients_workspace(
                         ts."finalPrice"::double precision,
                         ts."status"::text,
                         ts."currentProgressPercent"::double precision,
-                        COALESCE(
-                            SUM(
-                                CASE
-                                    WHEN r."method" <> 'credit_balance' THEN ra."amount"
-                                    ELSE 0
-                                END
-                            ),
+                        GREATEST(
+                            COALESCE(SUM(CASE WHEN r."method" <> 'credit_balance' THEN ra."amount" ELSE 0 END), 0)
+                            - COALESCE((
+                                SELECT SUM((-p."amount") * ii."amount" / NULLIF(i."amount", 0))
+                                FROM "InvoiceItem" ii
+                                JOIN "Invoice" i ON i."id" = ii."invoiceId"
+                                JOIN "Payment" p ON p."invoiceId" = i."id" AND p."amount" < 0
+                                WHERE ii."treatmentServiceId" = ts."id"
+                            ), 0),
                             0
                         )::double precision,
                         COALESCE(
