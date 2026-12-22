@@ -10,7 +10,7 @@ assertEqual(packageJson.overrides["fast-uri"], "4.2.3", "fast-uri security patch
 assertEqual(packageJson.overrides.hono, "4.13.16", "Hono security patch");
 assertEqual(packageJson.overrides.postcss, "8.5.28", "PostCSS security patch");
 assertEqual(packageJson.overrides.nanoid, "3.3.19", "nanoid security patch");
-assertEqual(packageJson.overrides.mysql2, "3.24.4", "mysql2 security patch");
+assertEqual(packageJson.overrides.mysql2, "3.25.0", "mysql2 security patch");
 assertEqual(packageJson.overrides["deepmerge-ts"], "8.0.2", "deepmerge-ts security patch");
 assertEqual(packageJson.scripts.prebuild, "npm run typecheck", "Release typecheck gate");
 
