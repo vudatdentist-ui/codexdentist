@@ -221,6 +221,8 @@ pub struct DemoCleanupResponse {
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationsJobRequest {
+    #[serde(default)]
+    pub reminders_only: bool,
     pub limit: Option<i64>,
 }
 
@@ -240,6 +242,7 @@ pub struct NotificationDeliveryResult {
 pub struct NotificationsJobResponse {
     pub mode: String,
     pub processed: usize,
+    pub generated: usize,
     pub sent: usize,
     pub failed: usize,
     pub skipped: usize,
@@ -673,6 +676,12 @@ pub async fn run_notifications_job(
     let mode = notification_delivery_mode(state.config.is_production)?;
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
 
+    let generated = if req.reminders_only && mode == "owned-mail" {
+        generate_appointment_reminders(&state, now_p, limit).await?
+    } else {
+        0
+    };
+
     let db = state.pool.get().await?;
     let due_rows = db
         .query(
@@ -693,21 +702,15 @@ pub async fn run_notifications_job(
                    'DRAFT'::"NotificationStatus",
                    'SCHEDULED'::"NotificationStatus"
                  )
-                 AND (
-                   n."templateKey" IS NULL
-                   OR n."templateKey" <> 'APPOINTMENT_REMINDER'
-                   OR EXISTS (
-                     SELECT 1
-                     FROM "PatientConsent" pc
-                     WHERE pc."patientId" = n."patientId"
-                       AND pc."status" = 'GRANTED'::"ConsentStatus"
-                       AND lower(pc."channel") = 'email'
-                   )
-                 )
+                 AND CASE WHEN $3 THEN
+                     n."templateKey"='APPOINTMENT_REMINDER' AND n.channel='EMAIL'
+                     AND n.status='SCHEDULED' AND n.metadata->>'source'='confirmed-24h-v1'
+                     AND n."scheduledAt" > $1::timestamp - interval '1 hour'
+                   ELSE n."templateKey" IS DISTINCT FROM 'APPOINTMENT_REMINDER' END
                  AND (n."scheduledAt" IS NULL OR n."scheduledAt" <= $1)
                ORDER BY n."scheduledAt" ASC NULLS FIRST, n."createdAt" ASC
                LIMIT $2"#,
-            &[&now_p, &limit],
+            &[&now_p, &limit, &req.reminders_only],
         )
         .await?;
 
@@ -736,6 +739,7 @@ pub async fn run_notifications_job(
         return Ok(Json(NotificationsJobResponse {
             mode,
             processed: 0,
+            generated,
             sent: 0,
             failed: 0,
             skipped: results.len(),
@@ -767,7 +771,7 @@ pub async fn run_notifications_job(
         let claim_now = to_utc_primitive(OffsetDateTime::now_utc());
         let claimed = db
             .execute(
-                r#"UPDATE "Notification"
+                r#"UPDATE "Notification" n
                    SET "status" = 'PROCESSING'::"NotificationStatus",
                        "updatedAt" = $1
                    WHERE "id" = $2
@@ -775,8 +779,23 @@ pub async fn run_notifications_job(
                        'DRAFT'::"NotificationStatus",
                        'SCHEDULED'::"NotificationStatus"
                      )
-                     AND ("scheduledAt" IS NULL OR "scheduledAt" <= $1)"#,
-                &[&claim_now, &id],
+                     AND ("scheduledAt" IS NULL OR "scheduledAt" <= $1)
+                     AND (NOT $3 OR EXISTS (
+                        SELECT 1 FROM "Appointment" a
+                        JOIN "Patient" p ON p.id=a."patientId"
+                        JOIN "Clinic" c ON c.id=a."clinicId" AND c."organizationId"=p."organizationId"
+                        JOIN "Organization" o ON o.id=p."organizationId"
+                        WHERE a.id=n.metadata->>'appointmentId' AND a.status='CONFIRMED'
+                          AND a."clinicId"=n."clinicId" AND p."clinicId"=c.id AND c.active
+                          AND p.id=n."patientId" AND p."organizationId"=n."organizationId"
+                          AND p.email=n.recipient AND p."reminderEmail"=p.email AND NOT o."isDemo"
+                          AND (o."trialEndsAt" IS NULL OR o."trialEndsAt">$1)
+                          AND to_char(a."startsAt",'YYYYMMDDHH24MISSMS')=n.metadata->>'occurrence'
+                          AND a."startsAt">$1 AND n.channel='EMAIL' AND n.status='SCHEDULED'
+                          AND n."templateKey"='APPOINTMENT_REMINDER' AND n.metadata->>'source'='confirmed-24h-v1'
+                          AND n.recipient=$4 AND n.body=$5 AND n.subject=$6
+                     ))"#,
+                &[&claim_now, &id,&req.reminders_only,&recipient,&body_text,&subject],
             )
             .await?;
 
@@ -835,7 +854,8 @@ pub async fn run_notifications_job(
                 reason: None,
             });
         } else if mode == "owned-mail" && channel == "EMAIL" {
-            let expires_at = scheduled_at.unwrap_or(created_at) + Duration::hours(24);
+            let expires_at = scheduled_at.unwrap_or(created_at)
+                + Duration::hours(if req.reminders_only { 1 } else { 24 });
             match deliver_owned_mail(
                 &id,
                 &org_id,
@@ -954,11 +974,46 @@ pub async fn run_notifications_job(
     Ok(Json(NotificationsJobResponse {
         mode,
         processed,
+        generated,
         sent,
         failed,
         skipped,
         results,
     }))
+}
+
+async fn generate_appointment_reminders(
+    state: &AppState,
+    now: PrimitiveDateTime,
+    limit: i64,
+) -> ApiResult<usize> {
+    let db = state.pool.get().await?;
+    let count=db.execute(r#"WITH eligible AS (
+        SELECT a.id, a."startsAt", a."clinicId", p."organizationId", p.id AS patient, p.email,
+               to_char(a."startsAt",'YYYYMMDDHH24MISSMS') AS occurrence
+        FROM "Appointment" a
+        JOIN "Patient" p ON p.id=a."patientId" AND p."clinicId"=a."clinicId"
+        JOIN "Clinic" c ON c.id=a."clinicId" AND c."organizationId"=p."organizationId"
+        JOIN "Organization" o ON o.id=p."organizationId"
+        WHERE a.status='CONFIRMED' AND c.active AND NOT o."isDemo"
+          AND (o."trialEndsAt" IS NULL OR o."trialEndsAt">$1::timestamp)
+          AND a."startsAt" > $1::timestamp + interval '23 hours'
+          AND a."startsAt" <= $1::timestamp + interval '24 hours'
+          AND p."reminderEmail"=p.email AND p.email<>''
+    )
+    INSERT INTO "Notification" (id,"organizationId","clinicId","patientId",channel,status,"templateKey",
+        recipient,subject,body,"scheduledAt",metadata,"createdAt","updatedAt")
+    SELECT 'ntf_'||md5(random()::text || clock_timestamp()::text),e."organizationId",e."clinicId",patient,'EMAIL','SCHEDULED','APPOINTMENT_REMINDER',
+        email,'Nhắc lịch hẹn',
+        'Bạn có lịch hẹn lúc '||to_char(e."startsAt"+interval '7 hours','HH24 "ngày" DD/MM/YYYY')||
+        ' (giờ Việt Nam). Vui lòng liên hệ phòng khám nếu cần đổi lịch hoặc ngừng nhận email nhắc lịch.',
+        $1,jsonb_build_object('source','confirmed-24h-v1','appointmentId',e.id,'occurrence',e.occurrence),$1,$1
+    FROM eligible e WHERE NOT EXISTS (
+        SELECT 1 FROM "Notification" n WHERE n."organizationId"=e."organizationId"
+          AND n."templateKey"='APPOINTMENT_REMINDER' AND n.metadata->>'source'='confirmed-24h-v1'
+          AND n.metadata->>'appointmentId'=e.id AND n.metadata->>'occurrence'=e.occurrence
+    ) ORDER BY e."startsAt",e.id LIMIT $2 ON CONFLICT DO NOTHING"#,&[&now,&limit]).await?;
+    Ok(count as usize)
 }
 
 #[derive(Debug, Deserialize)]

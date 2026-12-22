@@ -1,3 +1,4 @@
+import { withPasskey } from "../passkeys";
 import { formDataToPayload, postRustAction } from "../api";
 import { navigateTo } from "../shims/next-navigation";
 
@@ -22,7 +23,11 @@ function mapLoginError(status: number, code: string): string {
 
 export async function loginAction(formData: FormData) {
   const payload = formDataToPayload(formData);
-  const result = await postRustAction("/actions/login/loginAction", payload);
+  const result = await withPasskey("/actions/login/loginAction", payload).catch(() => null);
+  if (!result) {
+    navigateTo("/login?error=passkey", { replace: true });
+    return;
+  }
   if (result.ok) {
     navigateTo(safeNextPath(), { replace: true, refresh: true });
     return;

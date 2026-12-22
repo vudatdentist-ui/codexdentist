@@ -9,6 +9,7 @@ pub mod forms_files_ws;
 pub mod health;
 pub mod inventory_pharmacy;
 pub mod jobs_exports;
+pub mod passkeys;
 pub mod patients_actions;
 pub mod patients_ws;
 pub mod portal_community_public;

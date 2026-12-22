@@ -32,6 +32,7 @@ const DUMMY_PASSWORD_HASH: &str = "pbkdf2_sha256$310000$000000000000000000000000
 pub struct LoginRequest {
     pub email: String,
     pub password: String,
+    pub assertion: Option<webauthn_rs::prelude::PublicKeyCredential>,
 }
 
 #[derive(Debug, Serialize)]
@@ -234,9 +235,31 @@ pub async fn login(
         return Err(ApiError::PasswordChangeRequired);
     }
 
+    let tx = db.transaction().await?;
+    let keys =
+        super::passkeys::lock_account(&tx, &user_id, &organization_id, user_row.get(3)).await?;
+    if let Some(assertion) = payload.assertion {
+        super::passkeys::verify(
+            &tx,
+            &state,
+            &headers,
+            (&user_id, &organization_id),
+            &assertion,
+            &keys,
+            "login",
+        )
+        .await?;
+    } else if !keys.is_empty() {
+        let response =
+            super::passkeys::start_login(&tx, &state, &headers, &user_id, &organization_id, &keys)
+                .await?;
+        tx.commit().await?;
+        return Ok(response);
+    }
+
     let legacy_role = AppRole::from_db_str(&legacy_role_raw).ok_or(ApiError::Unauthorized)?;
 
-    let assignment_rows = db
+    let assignment_rows = tx
         .query(
             r#"SELECT "role"::text, "organizationId", "clinicId"
                FROM "UserRoleAssignment"
@@ -273,7 +296,7 @@ pub async fn login(
     });
 
     let clinic_rows = if all_clinics_allowed {
-        db.query(
+        tx.query(
             r#"SELECT "id", "name", "city"
                FROM "Clinic"
                WHERE "organizationId" = $1 AND "active" = true
@@ -282,7 +305,7 @@ pub async fn login(
         )
         .await?
     } else {
-        db.query(
+        tx.query(
             r#"SELECT c."id", c."name", c."city"
                FROM "UserClinic" uc
                JOIN "Clinic" c ON c."id" = uc."clinicId"
@@ -353,7 +376,6 @@ pub async fn login(
     let now_primitive = to_utc_primitive(now);
     let expires_primitive = to_utc_primitive(expires_dt);
 
-    let tx = db.transaction().await?;
     tx.execute(
         r#"INSERT INTO "Session"
             ("id", "userId", "tokenHash", "activeClinicId", "expiresAt", "createdAt", "lastSeenAt")
@@ -386,6 +408,7 @@ pub async fn login(
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
                 "actorRole": primary_role.as_str(),
+                "passkey": !keys.is_empty(),
                 "hostname": hostname,
                 "userAgent": user_agent,
             })),

@@ -49,6 +49,16 @@ pub fn build_router(state: AppState) -> Router {
         .route("/auth/login", post(routes::auth::login))
         .route("/auth/logout", post(routes::auth::logout))
         .route("/auth/me", get(routes::auth::me))
+        .route(
+            "/auth/passkeys/register/start",
+            post(routes::passkeys::register_start),
+        )
+        .route(
+            "/auth/passkeys/register/finish",
+            post(routes::passkeys::register_finish),
+        )
+        .route("/auth/passkeys", get(routes::passkeys::list))
+        .route("/auth/passkeys/remove", post(routes::passkeys::remove))
         .route("/auth/switch-clinic", post(routes::auth::switch_clinic))
         .route("/actions/login/loginAction", post(routes::auth::login))
         .route(
