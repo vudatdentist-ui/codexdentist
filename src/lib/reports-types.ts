@@ -13,6 +13,21 @@ export type ClinicReport = {
   patientCount?: number;
   newPatients?: number;
   collectionRatio?: number;
+  operatingExpenses: number;
+  operatingProfit: number;
+  profitPercent: number;
+};
+
+export type ReportChainSummary = {
+  chainId: string | null;
+  chainName: string;
+  clinicCount: number;
+  visits: number;
+  production: number;
+  collection: number;
+  operatingExpenses: number;
+  operatingProfit: number;
+  profitPercent: number;
 };
 
 export type ReportSignal = {
@@ -29,6 +44,9 @@ export type ReportSummary = {
   visits: number;
   newPatients: number;
   overdueInvoices: number;
+  operatingExpenses: number;
+  operatingProfit: number;
+  profitPercent: number;
 };
 
 export type ReportTrendPoint = {
@@ -83,6 +101,7 @@ export type ReportsWorkspace = {
   };
   summary: ReportSummary;
   clinicReports: ClinicReport[];
+  chainSummaries: ReportChainSummary[];
   signals: ReportSignal[];
   trend: ReportTrendPoint[];
   aging: ReportAgingBucket[];

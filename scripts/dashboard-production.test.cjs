@@ -46,17 +46,37 @@ function fixture() {
     receipt('hidden', 9000000), receipt('foreign', 8000000, 'cash', undefined, 'other-org')];
   const payments = [{ invoiceId: invoices[0].id, amount: 100000, method: 'cash' },
     { invoiceId: invoices[0].id, amount: -30000, method: 'refund:cash' }];
+  const accountingEntries = [
+    { organizationId: 'org', clinicId: 'a1', kind: 'EXPENSE', amount: 10000, occurredAt: new Date('2026-11-13T12:00:00+07:00') },
+    { organizationId: 'org', clinicId: null, kind: 'INCOME', amount: 5000, occurredAt: new Date('2026-11-13T12:00:00+07:00') },
+  ];
+  const payrollRuns = [
+    { organizationId: 'org', clinicId: 'a2', status: 'PAID', netAmount: 20000, paidAt: new Date('2026-11-13T12:00:00+07:00') },
+  ];
+  const purchaseOrders = [
+    { organizationId: 'org', clinicId: 'b', status: 'RECEIVED', receivedAt: new Date('2026-11-13T12:00:00+07:00'), updatedAt: new Date('2026-11-13T12:00:00+07:00'), lines: [{ receivedQuantity: 1, unitCost: 30000 }] },
+  ];
   const queries = [];
   function matches(row, where = {}) {
-    return (!where.organizationId || row.organizationId === where.organizationId) &&
+    const scalar = (!where.organizationId || row.organizationId === where.organizationId) &&
       (!where.id?.in || where.id.in.includes(row.id)) &&
       (!where.clinicId?.in || where.clinicId.in.includes(row.clinicId)) &&
+      (where.kind == null || row.kind === where.kind || where.kind.in?.includes(row.kind)) &&
+      (where.status == null || row.status === where.status || where.status.in?.includes(row.status)) &&
       (!where.patient?.organizationId || row.patient.organizationId === where.patient.organizationId) &&
       (!where.method?.not || row.method !== where.method.not) &&
-      (!where.receivedAt || (row.receivedAt >= where.receivedAt.gte && row.receivedAt <= where.receivedAt.lte));
+      (!where.receivedAt || (row.receivedAt >= where.receivedAt.gte && row.receivedAt <= where.receivedAt.lte)) &&
+      (!where.occurredAt || (row.occurredAt >= where.occurredAt.gte && row.occurredAt <= where.occurredAt.lte)) &&
+      (!where.paidAt || (row.paidAt >= where.paidAt.gte && row.paidAt <= where.paidAt.lte)) &&
+      (!where.updatedAt || (row.updatedAt >= where.updatedAt.gte && row.updatedAt <= where.updatedAt.lte));
+    if (!scalar) return false;
+    if (where.OR && !where.OR.some(condition => matches(row, condition))) return false;
+    if (where.AND && !where.AND.every(condition => matches(row, condition))) return false;
+    return true;
   }
   function project(row, select) {
     if (row == null || !select) return row;
+    if (Array.isArray(row)) return row.map(item => project(item, select));
     return Object.fromEntries(Object.entries(select).map(([key, value]) =>
       [key, value === true ? row[key] : project(row[key], value.select)]));
   }
@@ -70,8 +90,12 @@ function fixture() {
   // Only read APIs exist. Real Prisma, configuration and ledger mutations are never loaded.
   const prisma = Object.fromEntries(['chair', 'appointment', 'patient', 'inventoryItem', 'notification', 'workItem',
     'crmActivity', 'attendanceLog', 'user', 'invoiceItem', 'crmLead', 'patientFile', 'communityPost',
-    'sourceCommissionPolicy', 'sourceCommissionAccrual'].map(name => [name, model(name)]));
+    'sourceCommissionPolicy', 'sourceCommissionAccrual']
+    .map(name => [name, model(name)]));
   Object.assign(prisma, { clinic: model('clinic', clinics), invoice: model('invoice', invoices), receipt: model('receipt', receipts) });
+  prisma.accountingEntry = model('accountingEntry', accountingEntries);
+  prisma.payrollRun = model('payrollRun', payrollRuns);
+  prisma.purchaseOrder = model('purchaseOrder', purchaseOrders);
   const mocks = { '@/lib/prisma': { prisma }, '@/lib/runtime-guards': { assertDemoFallbackAllowed(error) { throw error; } } };
   return { clinics, invoice, receipt, invoices, receipts, payments, queries,
     dashboard: load('src/lib/dashboard.ts', mocks, { Date: Clock }).getDashboardWorkspace,
@@ -102,6 +126,11 @@ test('database Dashboard exposes nonzero UTC+7 MTD production equal to Reports a
   for (const clinic of report.clinicReports) assert.equal(summary(dash, clinic.clinicId).production, clinic.production);
   assert.equal(dash.metrics.find(metric => metric.label === 'Công nợ mở').value, data.formatVnd(510000));
   assert.equal(report.summary.openBalance, 510000, 'prior-month and future invoices remain in the receivables read');
+  assert.equal(report.summary.operatingExpenses, 60000);
+  assert.equal(report.summary.operatingProfit, 320000);
+  assert.equal(report.summary.profitPercent, 85);
+  assert.equal(report.chainSummaries.find(chain => chain.chainId === 'one').operatingProfit, 295000);
+  assert.equal(report.chainSummaries.find(chain => chain.chainId === 'two').operatingProfit, 20000);
   const query = f.queries.find(query => query.model === 'invoice');
   assert.equal(query.select.clinicId, true); assert.equal(query.select.createdAt, true);
   assert.equal(query.where.createdAt, undefined); assert.equal(query.where.status, undefined);

@@ -441,6 +441,11 @@ workspaces. Preserve assignment-aware Dashboard role access. Before release,
 independently verify these reads against disposable PostgreSQL and exercise both
 chain totals plus the explicit MTD label at 1440/390/320px in the running app.
 Source/markup checks do not replace database or rendered-browser evidence.
+The P3 executive reporting gate also checks actual operating profit against
+disposable receipts, organization and clinic-scoped expense entries, paid
+payroll, and received purchase-order lines. Verify the overall margin and each
+chain rollup use the same UTC+7 period and that organization-level costs remain
+visible in the total without being assigned to a chain.
 The legacy billing concurrency smoke uses the app's bounded serializable retry
 helper, including backoff and structured adapter conflicts. Await both writers
 before fixture cleanup, including failures; a separate immediate retry loop can

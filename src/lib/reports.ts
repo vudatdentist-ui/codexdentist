@@ -52,6 +52,9 @@ export async function getReportsWorkspace(
       communityCount,
       sourcePolicies,
       sourceAccruals,
+      accountingEntries,
+      payrollRuns,
+      purchaseOrders,
     ] = await Promise.all([
       prisma.clinic.findMany({
         where: {
@@ -312,6 +315,76 @@ export async function getReportsWorkspace(
           commissionAmount: true,
         },
       }),
+      prisma.accountingEntry.findMany({
+        where: {
+          organizationId: session.organizationId,
+          kind: { in: ["INCOME", "EXPENSE"] },
+          occurredAt: {
+            gte: periodStart,
+            lte: periodEnd,
+          },
+          OR: [
+            { clinicId: null },
+            { clinicId: { in: clinicIds } },
+          ],
+        },
+        select: {
+          clinicId: true,
+          kind: true,
+          amount: true,
+        },
+      }),
+      prisma.payrollRun.findMany({
+        where: {
+          organizationId: session.organizationId,
+          status: "PAID",
+          paidAt: {
+            gte: periodStart,
+            lte: periodEnd,
+          },
+          OR: [
+            { clinicId: null },
+            { clinicId: { in: clinicIds } },
+          ],
+        },
+        select: {
+          clinicId: true,
+          netAmount: true,
+        },
+      }),
+      prisma.purchaseOrder.findMany({
+        where: {
+          organizationId: session.organizationId,
+          status: { in: ["RECEIVED", "PARTIAL"] },
+          AND: [
+            {
+              OR: [
+                { receivedAt: { gte: periodStart, lte: periodEnd } },
+                {
+                  status: "PARTIAL",
+                  receivedAt: null,
+                  updatedAt: { gte: periodStart, lte: periodEnd },
+                },
+              ],
+            },
+            {
+              OR: [
+                { clinicId: null },
+                { clinicId: { in: clinicIds } },
+              ],
+            },
+          ],
+        },
+        select: {
+          clinicId: true,
+          lines: {
+            select: {
+              receivedQuantity: true,
+              unitCost: true,
+            },
+          },
+        },
+      }),
     ]);
 
     const periodInvoices = invoices.filter((invoice) =>
@@ -328,12 +401,41 @@ export async function getReportsWorkspace(
     );
     const actualReceipts = receipts.filter((receipt) => receipt.method !== "credit_balance");
     const productionByClinic = invoiceProductionByClinic(invoices, period);
+    const expenseRecords = [
+      ...accountingEntries.map((entry) => ({
+        clinicId: entry.clinicId,
+        kind: entry.kind,
+        amount: Number(entry.amount),
+      })),
+      ...payrollRuns.map((run) => ({
+        clinicId: run.clinicId,
+        kind: "EXPENSE" as const,
+        amount: Number(run.netAmount),
+      })),
+      ...purchaseOrders.map((order) => ({
+        clinicId: order.clinicId,
+        kind: "EXPENSE" as const,
+        amount: order.lines.reduce(
+          (total, line) => total + Number(line.receivedQuantity) * Number(line.unitCost),
+          0,
+        ),
+      })),
+    ].filter((entry) => entry.amount > 0);
+    const organizationExpenses = expenseRecords
+      .filter((entry) => entry.clinicId === null && entry.kind === "EXPENSE")
+      .reduce((total, entry) => total + entry.amount, 0);
 
     const clinicReports: ClinicReport[] = dbClinics.map((clinic) => {
       const clinicAllInvoices = invoices.filter((invoice) => invoice.clinicId === clinic.id);
       const clinicReceipts = actualReceipts.filter((receipt) => receipt.clinicId === clinic.id);
       const production = productionByClinic.get(clinic.id) ?? 0;
       const collection = sumNumbers(clinicReceipts.map((receipt) => Number(receipt.amount)));
+      const operatingExpenses = expenseRecords
+        .filter((entry) => entry.clinicId === clinic.id && entry.kind === "EXPENSE")
+        .reduce((total, entry) => total + entry.amount, 0);
+      const manualIncome = expenseRecords
+        .filter((entry) => entry.clinicId === clinic.id && entry.kind === "INCOME")
+        .reduce((total, entry) => total + entry.amount, 0);
       const openBalance = clinicAllInvoices
         .filter((invoice) => invoice.status !== "PAID" && invoice.status !== "VOID")
         .reduce(
@@ -381,6 +483,9 @@ export async function getReportsWorkspace(
         patientCount,
         newPatients,
         collectionRatio: production > 0 ? Math.round((collection / production) * 100) : 0,
+        operatingExpenses,
+        operatingProfit: collection + manualIncome - operatingExpenses,
+        profitPercent: percentOf(collection + manualIncome - operatingExpenses, collection),
       };
     });
 
@@ -388,7 +493,13 @@ export async function getReportsWorkspace(
       clinicReports,
       periodAppointments,
       periodPatients,
+      organizationExpenses,
+      organizationManualIncome: expenseRecords
+        .filter((entry) => entry.clinicId === null && entry.kind === "INCOME")
+        .reduce((total, entry) => total + entry.amount, 0),
+      totalCollections: sumNumbers(actualReceipts.map((receipt) => Number(receipt.amount))),
     });
+    const chainSummaries = buildChainSummaries(clinicReports);
     const aging = buildAging(invoices, now);
     const trend = buildTrend({
       start: trendStart,
@@ -431,6 +542,7 @@ export async function getReportsWorkspace(
       },
       summary,
       clinicReports,
+      chainSummaries,
       signals: [
         {
           title: "Open balance",
@@ -497,6 +609,9 @@ function demoReportsWorkspace(session: AppSession): ReportsWorkspace {
         patientCount: clinic.todayVisits * 18,
         newPatients: Math.max(Math.round(clinic.todayVisits / 4), 1),
         collectionRatio: clinic.production > 0 ? Math.round((clinic.collection / clinic.production) * 100) : 0,
+        operatingExpenses: 0,
+        operatingProfit: clinic.collection,
+        profitPercent: clinic.collection > 0 ? 100 : 0,
       };
     });
   const summary = buildSummary({
@@ -527,6 +642,7 @@ function demoReportsWorkspace(session: AppSession): ReportsWorkspace {
     },
     summary,
     clinicReports,
+    chainSummaries: buildChainSummaries(clinicReports),
     signals: [
       { title: "Open balance", value: formatVnd(summary.openBalance), detail: `${summary.overdueInvoices} overdue` },
       { title: "CRM follow-ups", value: "8", detail: "24 leads" },
@@ -565,13 +681,29 @@ function buildSummary({
   clinicReports,
   periodAppointments,
   periodPatients,
+  organizationExpenses,
+  organizationManualIncome,
+  totalCollections,
 }: {
   clinicReports: ClinicReport[];
   periodAppointments: Array<{ status: string }>;
   periodPatients: unknown[];
+  organizationExpenses?: number;
+  organizationManualIncome?: number;
+  totalCollections?: number;
 }): ReportSummary {
   const production = sumNumbers(clinicReports.map((clinic) => clinic.production));
   const collection = sumNumbers(clinicReports.map((clinic) => clinic.collection));
+  const operatingExpenses =
+    sumNumbers(clinicReports.map((clinic) => clinic.operatingExpenses)) +
+    (organizationExpenses ?? 0);
+  const operatingProfit =
+    (totalCollections ?? collection) + (organizationManualIncome ?? 0) - operatingExpenses +
+    sumNumbers(
+      clinicReports.map((clinic) =>
+        clinic.operatingProfit - clinic.collection + clinic.operatingExpenses,
+      ),
+    );
 
   return {
     production,
@@ -583,7 +715,40 @@ function buildSummary({
       periodPatients.length ||
       sumNumbers(clinicReports.map((clinic) => clinic.newPatients ?? 0)),
     overdueInvoices: sumNumbers(clinicReports.map((clinic) => clinic.overdueInvoices)),
+    operatingExpenses,
+    operatingProfit,
+    profitPercent: percentOf(operatingProfit, totalCollections ?? collection),
   };
+}
+
+function buildChainSummaries(clinicReports: ClinicReport[]): ReportsWorkspace["chainSummaries"] {
+  const chains = new Map<string, ReportsWorkspace["chainSummaries"][number]>();
+
+  for (const clinic of clinicReports) {
+    const key = clinic.chainId ?? "unassigned";
+    const current = chains.get(key) ?? {
+      chainId: clinic.chainId,
+      chainName: clinic.chainName ?? "Chưa gán chuỗi",
+      clinicCount: 0,
+      visits: 0,
+      production: 0,
+      collection: 0,
+      operatingExpenses: 0,
+      operatingProfit: 0,
+      profitPercent: 0,
+    };
+
+    current.clinicCount += 1;
+    current.visits += clinic.todayVisits;
+    current.production += clinic.production;
+    current.collection += clinic.collection;
+    current.operatingExpenses += clinic.operatingExpenses;
+    current.operatingProfit += clinic.operatingProfit;
+    current.profitPercent = percentOf(current.operatingProfit, current.collection);
+    chains.set(key, current);
+  }
+
+  return [...chains.values()].sort((left, right) => right.operatingProfit - left.operatingProfit);
 }
 
 function buildTrend({
@@ -899,6 +1064,10 @@ function startOfVietnamDay(date: Date) {
 
 function sumNumbers(values: number[]) {
   return values.reduce((total, value) => total + value, 0);
+}
+
+function percentOf(numerator: number, denominator: number) {
+  return denominator > 0 ? Math.round((numerator / denominator) * 100) : 0;
 }
 
 function vietnamDateKey(date: Date) {
