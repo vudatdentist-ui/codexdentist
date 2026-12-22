@@ -122,6 +122,18 @@
 .day-opening { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .day-context { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
 .day-context small { font-size: 11px; }
+.ai-native-assistant { border: 1px solid var(--line-strong); background: var(--surface); padding: 20px; }
+.ai-native-assistant-heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
+.ai-native-assistant-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; }
+.ai-native-assistant-note { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 5px 0 0; max-width: 72ch; }
+.ai-native-suggestion-list { display: grid; gap: 0; }
+.ai-native-suggestion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.ai-native-suggestion strong { display: block; font-size: 13px; font-weight: 600; }
+.ai-native-suggestion small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.ai-native-priority { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.ai-native-suggestion.high .ai-native-priority { background: #a65353; }
+.ai-native-suggestion.medium .ai-native-priority { background: #b6803c; }
+.ai-native-suggestion.low .ai-native-priority { background: var(--teal-strong); }
 .day-pulse { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 4px 0 26px; border-bottom: 1px solid var(--line-strong); }
 .day-pulse > div { padding: 0 24px; border-left: 1px solid var(--line); }
 .day-pulse > div:first-child { border: 0; padding-left: 0; }
@@ -207,6 +219,8 @@
 }
 @media (max-width: 760px) {
   .day-work-grid, .day-review-grid, .app-shell .patient-layout { grid-template-columns: 1fr; }
+  .ai-native-suggestion { grid-template-columns: auto minmax(0, 1fr); }
+  .ai-native-suggestion > svg { grid-column: 2; }
   .app-shell .panel { padding: 20px; }
   .day-work-grid { gap: 24px; }
   .app-shell .workspace-page-heading h1 { font-size: 31px; }

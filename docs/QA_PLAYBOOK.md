@@ -446,6 +446,11 @@ disposable receipts, organization and clinic-scoped expense entries, paid
 payroll, and received purchase-order lines. Verify the overall margin and each
 chain rollup use the same UTC+7 period and that organization-level costs remain
 visible in the total without being assigned to a chain.
+The P4 AI-native gate runs `npm run test:ai-native` and the browser workspace
+suite. Verify suggestions use only the current scoped dashboard and task data,
+high-priority ordering is stable, links stay within existing routes, empty data
+shows a healthy-state message, and the assistant makes no mutation or external
+network call.
 The legacy billing concurrency smoke uses the app's bounded serializable retry
 helper, including backoff and structured adapter conflicts. Await both writers
 before fixture cleanup, including failures; a separate immediate retry loop can
