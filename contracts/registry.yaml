@@ -2,7 +2,7 @@
 version: 1
 summary:
   workspaces: 22
-  actions: 128
+  actions: 129
   api_routes: 15
   binary_routes: 9
   total_routes: 24
@@ -862,6 +862,14 @@ actions:
     name: createAppointmentAction
     method: POST
     path: /api/v1/actions/schedule/createAppointmentAction
+    source: "src/app/(app)/schedule/actions.ts"
+    wave: B
+    permissions:
+      - requireViewSession:schedule
+  - module: schedule
+    name: rescheduleAppointmentAction
+    method: POST
+    path: /api/v1/actions/schedule/rescheduleAppointmentAction
     source: "src/app/(app)/schedule/actions.ts"
     wave: B
     permissions:

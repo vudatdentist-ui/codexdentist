@@ -3163,6 +3163,34 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
+  /api/v1/actions/schedule/rescheduleAppointmentAction:
+    post:
+      operationId: action_schedule_rescheduleAppointmentAction
+      tags: [actions:schedule]
+      x-wave: B
+      x-source: "src/app/(app)/schedule/actions.ts"
+      security:
+        - sessionCookie: []
+      summary: "Server action schedule.rescheduleAppointmentAction"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionPayload"
+      responses:
+        "200":
+          description: "Action succeeded"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionResult"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
   /api/v1/actions/schedule/updateAppointmentStatusAction:
     post:
       operationId: action_schedule_updateAppointmentStatusAction
