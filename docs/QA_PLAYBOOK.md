@@ -446,11 +446,12 @@ disposable receipts, organization and clinic-scoped expense entries, paid
 payroll, and received purchase-order lines. Verify the overall margin and each
 chain rollup use the same UTC+7 period and that organization-level costs remain
 visible in the total without being assigned to a chain.
-The P4 AI-native gate runs `npm run test:ai-native` and the browser workspace
-suite. Verify suggestions use only the current scoped dashboard and task data,
-high-priority ordering is stable, links stay within existing routes, empty data
-shows a healthy-state message, and the assistant makes no mutation or external
-network call.
+P4 requires `npm run test:ai-native`, workspace QA and `node scripts/p4-assistant-e2e.mjs`
+after building the SPA and Rust binary. Use NODE_ENV=test and a migrated,
+disposable loopback PostgreSQL database named p4_test. The test creates a
+synthetic organization. Verify bilingual intents, unknown queries, scoped
+links, dashboard versus inbox counts, mobile layout, no external request,
+no write on discard and one authorized task after confirmation.
 The legacy billing concurrency smoke uses the app's bounded serializable retry
 helper, including backoff and structured adapter conflicts. Await both writers
 before fixture cleanup, including failures; a separate immediate retry loop can

@@ -3,7 +3,7 @@ import { runFormAction } from "../api";
 export async function createWorkItemAction(formData: FormData) {
   await runFormAction("/actions/dashboard/createWorkItemAction", formData, {
     basePath: "/dashboard",
-    successNotice: "dashboard-work-item-created",
+    successNotice: "task-created",
     errorNotice: "dashboard-database",
   });
 }

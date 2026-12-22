@@ -122,12 +122,22 @@
 .day-opening { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .day-context { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
 .day-context small { font-size: 11px; }
-.ai-native-assistant { border: 1px solid var(--line-strong); background: var(--surface); padding: 20px; }
-.ai-native-assistant-heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
-.ai-native-assistant-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; }
-.ai-native-assistant-note { color: var(--muted); font-size: 11px; line-height: 1.6; margin: 5px 0 0; max-width: 72ch; }
-.ai-native-suggestion-list { display: grid; gap: 0; }
-.ai-native-suggestion { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.ai-native-assistant { margin: 0 0 20px; padding: 0 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.ai-native-assistant summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-size: 13px; cursor: pointer; color: var(--teal-strong); }
+.ai-native-assistant summary span { font-size: 11px; color: #913d38; }
+.ai-native-assistant summary::after { content: "+"; margin-left: auto; font-size: 19px; }
+.ai-native-assistant[open] summary::after { content: "−"; }
+.ai-native-assistant-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0 0 12px; }
+.ai-native-assistant input[type=search] { width: 100%; min-width: 0; border: 1px solid var(--line-strong); padding: 10px; font: inherit; font-size: 14px; border-radius: 4px; }
+.ai-native-topics, .ai-native-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.ai-native-topics { padding-block: 8px; }
+.ai-native-topics button { background: none; color: var(--teal-strong); border: 0; font-size: 12px; padding: 8px 0; cursor: pointer; text-align: left; }
+.ai-native-row { border-top: 1px solid var(--line); padding: 10px 0; }
+.ai-native-suggestion { flex: 1 1 230px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; color: var(--ink); text-decoration: none; }
+.ai-native-suggestion:hover strong, .ai-native-topics button:hover { text-decoration: underline; }
+.ai-native-assistant .staff-form { padding-block: 14px; border-top: 1px solid var(--line); }
+.ai-native-assistant .staff-form > * { min-width: 0; }
+.ai-native-assistant .staff-form button { justify-content: center; }
 .ai-native-suggestion strong { display: block; font-size: 13px; font-weight: 600; }
 .ai-native-suggestion small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .ai-native-priority { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
@@ -219,8 +229,6 @@
 }
 @media (max-width: 760px) {
   .day-work-grid, .day-review-grid, .app-shell .patient-layout { grid-template-columns: 1fr; }
-  .ai-native-suggestion { grid-template-columns: auto minmax(0, 1fr); }
-  .ai-native-suggestion > svg { grid-column: 2; }
   .app-shell .panel { padding: 20px; }
   .day-work-grid { gap: 24px; }
   .app-shell .workspace-page-heading h1 { font-size: 31px; }

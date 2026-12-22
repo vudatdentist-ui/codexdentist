@@ -287,7 +287,7 @@ independent of the selected write backend.
 | Durable patient files | Staged/committed/GC lifecycle on durable private local mount or S3/R2. | Preserve protected downloads, tenant/clinic scope and purge manifests. |
 | Dashboard financial follow-up (#117 / PR #119) | Dashboard and Reports share UTC+7 MTD invoice production; Dashboard cash totals exclude internal credit applications. | Preserve patient-selection, chain, financial and authentication regression coverage. |
 | Executive operations (P3) | Reports expose cash-based operating profit, actual expenses and margin by clinic and chain. Expenses include posted expense entries, paid payroll and received purchase-order lines within the selected period. | Preserve organization and clinic scope. Organization-level costs remain in the total and are not silently allocated to a chain. |
-| AI-native operations assistant (P4) | Dashboard generates prioritized, read-only next-step suggestions from scoped risks, open tasks and provider capacity. | The local deterministic assistant makes no external model call, exports no patient data and never mutates records. Suggestions link to existing modules and inherit the current session scope. |
+| Operations assistant (P4) | Staff can ask about ten operational topics in Vietnamese or English. A local TF-IDF nearest-neighbour classifier selects authorized summaries from the loaded inbox and Dashboard. | No remote model or patient text in suggestions. Inbox counts are previews. Drafts require Dashboard access, task permissions, clinic, assignee, due date and confirmation through the existing task action. |
 
 Credential decision: a dedicated `IntegrationCredential` stores authenticated
 encryption envelopes, never raw keys in connection metadata, audit or client
