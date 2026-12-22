@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { serviceAppliedAmount as calculateServiceAppliedAmount } from "@/lib/billing-calculations";
+import { patientBillingTotals, serviceAppliedAmount as calculateServiceAppliedAmount } from "@/lib/billing-calculations";
 import { type Appointment, type Clinic, type Invoice, type Patient, type TreatmentPlan } from "@/lib/data";
 import { hasAnyRole } from "@/lib/permissions";
 import type { BillingWorkspace } from "@/lib/billing-types";
@@ -23,7 +23,7 @@ import type { AppSession } from "@/lib/session";
 import type { StaffDirectoryMember } from "@/lib/staff-directory";
 import type { TreatmentWorkspace } from "@/lib/treatment-types";
 import { serviceCatalog as serviceLibrary } from "@/lib/service-catalog";
-import { formatFileSize, timelineFileKindLabel, useNoticeText, invoiceBalance, isCollectableInvoice, JourneyReceipt, JourneyCreditAllocation, isArchTarget, isToothTarget, serviceTargetsFromSelection, patientCodeFor, patientClassCodeFor, serviceProgressOptions, serviceProgressLabelFromPercent, PendingProgressUpdate, JourneyServiceRow, JourneyServiceCatalogOption, serviceCatalogOptionName, nextServiceSequence, createServiceInstanceCode, displayServiceInstanceCode, JourneyTreatmentDraft, JourneyTreatmentDraftStore, JourneyComment, JourneyTimelineAttachment, JourneyTimelineEvent, groupJourneyTimelineEvents, JourneyTimelineFilter, journeyText, normalizeSearchText, matchesChartSearch, splitClinicalObjective } from "./journey-shared";
+import { formatFileSize, timelineFileKindLabel, useNoticeText, JourneyReceipt, JourneyCreditAllocation, isArchTarget, isToothTarget, serviceTargetsFromSelection, patientCodeFor, patientClassCodeFor, serviceProgressOptions, serviceProgressLabelFromPercent, PendingProgressUpdate, JourneyServiceRow, JourneyServiceCatalogOption, serviceCatalogOptionName, nextServiceSequence, createServiceInstanceCode, displayServiceInstanceCode, JourneyTreatmentDraft, JourneyTreatmentDraftStore, JourneyComment, JourneyTimelineAttachment, JourneyTimelineEvent, groupJourneyTimelineEvents, JourneyTimelineFilter, journeyText, normalizeSearchText, matchesChartSearch, splitClinicalObjective } from "./journey-shared";
 export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clinicalWorkspace, crmWorkspace, formsWorkspace, journeyRecordsWorkspace, patientFilesWorkspace, patientWorkspace, pharmacyWorkspace, scheduleWorkspace, servicesWorkspace, staffDirectory, session, treatmentWorkspace, chartSearch, journeyReceipts, selectedPatientId, visibleAppointments, visibleClinics, visibleInvoices, visiblePatients, visiblePlans, }: {
     actorName: string;
     billingWorkspace?: BillingWorkspace | null;
@@ -162,8 +162,7 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
     }, [selectedJourneyState?.id, selectedPatientKey]);
     const selectedCrmActivities = crmWorkspace?.activities.filter((activity) => activity.patientId === selectedPatientKey) ??
         [];
-    const selectedAppointments = visibleAppointments.filter((appointment) => appointment.patientId === selectedPatientKey ||
-        (selectedPatient && appointment.patient === selectedPatient.name));
+    const selectedAppointments = visibleAppointments.filter((appointment) => appointment.patientId === selectedPatientKey);
     const selectedTreatmentDraft = treatmentDrafts[selectedPatientKey] ?? {
         goal: "",
         plan: "",
@@ -359,7 +358,6 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
             }
         }, 0);
     };
-    const totalDue = selectedInvoices.reduce((total, invoice) => isCollectableInvoice(invoice) ? total + invoiceBalance(invoice) : total, 0);
     const persistedTreatmentServices: JourneyServiceRow[] = selectedPlans.flatMap((plan) => plan.tasks.map((task, index, tasks) => {
         const listPrice = Math.round(plan.patientShare / Math.max(tasks.length, 1));
         return {
@@ -407,6 +405,9 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
         progressSteps: service.steps,
         source: "database" as const,
     })) ?? [];
+    const totalDue = billingWorkspace && servicesWorkspace
+        ? patientBillingTotals(databaseTreatmentServices, (service) => serviceAppliedAmount(service.id)).dueAmount
+        : undefined;
     const treatmentServices = [
         ...databaseTreatmentServices,
         ...(journeyDatabaseOnly

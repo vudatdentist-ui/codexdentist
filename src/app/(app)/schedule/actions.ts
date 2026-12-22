@@ -9,6 +9,7 @@ import { applicationErrorCode } from "@/lib/application/errors";
 import {
   cancelAppointmentCommand,
   createAppointmentCommand,
+  rescheduleAppointmentCommand,
   updateAppointmentStatusCommand,
   updateChairOperationalStatusCommand,
   updateProviderOperationalStatusCommand,
@@ -104,6 +105,33 @@ export async function updateAppointmentStatusAction(formData: FormData) {
   redirectContext.date = redirectContext.date ?? vietnamDateInput(result.startsAt);
   revalidatePath("/schedule");
   redirect(scheduleRedirect("updated", result.patientId, redirectContext));
+}
+
+export async function rescheduleAppointmentAction(formData: FormData) {
+  const session = await requireViewSession("schedule");
+  const appointmentId = requiredString(formData.get("appointmentId"));
+  const patientId = requiredString(formData.get("patientId"));
+  const date = requiredString(formData.get("date"));
+  const startTime = requiredString(formData.get("startTime"));
+  const duration = Number(formData.get("duration") ?? 30);
+  const context = scheduleContextFromForm(formData);
+  if (!appointmentId || !date || !startTime || !Number.isFinite(duration) || duration < 15 || duration > 240) {
+    redirect(scheduleRedirect("bad-time", patientId, context));
+  }
+  const startsAt = parseDateTimeInVietnam(date, startTime);
+  if (startsAt === "invalid") redirect(scheduleRedirect("bad-time", patientId, context));
+  try {
+    await rescheduleAppointmentCommand(session, {
+      appointmentId,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + duration * 60000),
+    });
+  } catch (error) {
+    reportApplicationError("app/(app)/schedule/actions", error);
+    redirect(scheduleRedirect(applicationErrorCode(error, "database-unavailable"), patientId, context));
+  }
+  revalidatePath("/schedule");
+  redirect(scheduleRedirect("appointment-rescheduled", patientId, { ...context, date }));
 }
 
 export async function cancelAppointmentAction(formData: FormData) {

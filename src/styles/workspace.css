@@ -303,6 +303,8 @@ body { font-family: var(--font-body), system-ui, sans-serif; font-synthesis: non
   width: 100%; max-width: none; min-width: 0; max-height: none; overflow: visible;
   box-shadow: none; border: 0; border-radius: 0; padding: 28px; gap: 24px;
 }
+.operational-dialog .appointment-reschedule-modal { display: grid; grid-template-columns: minmax(0, 1fr); }
+.operational-dialog .appointment-reschedule-modal .booking-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
 .operational-dialog .progress-modal-header { gap: 16px; align-items: flex-start; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
 .operational-dialog .progress-modal-header h3 { font-family: var(--font-editorial), Georgia, serif; font-size: 26px; line-height: 1.5; font-weight: 400; margin: 0; }
 .operational-dialog :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { min-height: 44px; font-size: 14px; line-height: 1.6; width: 100%; max-width: 100%; }

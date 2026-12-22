@@ -11,7 +11,7 @@ export const journeyText = {
             address: "Địa chỉ",
             age: "Tuổi",
             consent: "Đồng ý",
-            debt: "Công nợ",
+            debt: "Còn phải thu",
             dobAge: "Ngày sinh / tuổi",
             extendedInfo: "Thông tin mở rộng",
             guardian: "Người giám hộ",

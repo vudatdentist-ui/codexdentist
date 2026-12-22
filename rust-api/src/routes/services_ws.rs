@@ -776,6 +776,28 @@ pub async fn services_workspace(
             }
         }
 
+        // Refunds are negative payment ledger rows. Apply their proportional
+        // service share so the journey and patient due totals match Billing.
+        let refund_rows = db
+            .query(
+                r#"SELECT ii."treatmentServiceId",
+                      SUM((-p."amount") * ii."amount" / NULLIF(i."amount", 0))::double precision
+               FROM "InvoiceItem" ii
+               JOIN "Invoice" i ON i."id" = ii."invoiceId"
+               JOIN "Payment" p ON p."invoiceId" = i."id" AND p."amount" < 0
+               WHERE ii."treatmentServiceId" = ANY($1)
+               GROUP BY ii."treatmentServiceId""#,
+                &[&ts_ids],
+            )
+            .await?;
+        for row in refund_rows {
+            let ts_id: String = row.get(0);
+            let refund: f64 = row.get(1);
+            if let Some(entry) = receipts_by_ts.get_mut(&ts_id) {
+                entry.collected_amount = (entry.collected_amount - refund).max(0.0);
+            }
+        }
+
         let invoice_item_rows = db
             .query(
                 r#"SELECT

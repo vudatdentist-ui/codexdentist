@@ -156,6 +156,53 @@ export async function updateAppointmentStatusCommand(session: AppSession, input:
   return appointment;
 }
 
+export async function rescheduleAppointmentCommand(session: AppSession, input: {
+  appointmentId: string;
+  startsAt: Date;
+  endsAt: Date;
+}) {
+  requireAction(session, "appointment.update");
+  const appointment = await prisma.appointment.findFirst({
+    where: { id: input.appointmentId, clinicId: { in: allowedClinicIds(session) } },
+    select: { id: true, clinicId: true, patientId: true, providerId: true, chairId: true, status: true, startsAt: true },
+  });
+  if (!appointment) throw new ApplicationCommandError("not-found");
+  if (isBeforeTodayInVietnam(appointment.startsAt)) throw new ApplicationCommandError("past-appointment-locked");
+  if (appointment.status === "COMPLETED" || appointment.status === "CANCELLED" || appointment.status === "NO_SHOW") {
+    throw new ApplicationCommandError("appointment-closed");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const resource = `appointment/provider/${session.organizationId}/${appointment.providerId}`;
+    await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text", resource);
+    if (appointment.chairId) {
+      const chairResource = `appointment/chair/${session.organizationId}/${appointment.chairId}`;
+      await tx.$queryRawUnsafe("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))::text", chairResource);
+    }
+    const conflict = await tx.appointment.findFirst({
+      where: {
+        id: { not: appointment.id },
+        status: { notIn: ["CANCELLED", "NO_SHOW"] },
+        startsAt: { lt: input.endsAt },
+        endsAt: { gt: input.startsAt },
+        OR: [{ providerId: appointment.providerId }, ...(appointment.chairId ? [{ chairId: appointment.chairId }] : [])],
+      },
+      select: { id: true },
+    });
+    if (conflict) throw new ApplicationCommandError("conflict");
+    const updated = await tx.appointment.update({
+      where: { id: appointment.id },
+      data: { startsAt: input.startsAt, endsAt: input.endsAt },
+      select: { id: true, clinicId: true, patientId: true, startsAt: true },
+    });
+    await writeAuditLog(tx, session, "appointment.rescheduled", updated.id, {
+      startsAt: input.startsAt.toISOString(),
+      endsAt: input.endsAt.toISOString(),
+    });
+    return updated;
+  }, { isolationLevel: "ReadCommitted" });
+}
+
 export async function cancelAppointmentCommand(session: AppSession, appointmentId: string) {
   requireAction(session, "appointment.cancel");
   const appointment = await scopedAppointment(session, appointmentId, false);

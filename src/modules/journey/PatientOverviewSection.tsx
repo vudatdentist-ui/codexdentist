@@ -48,10 +48,10 @@ export function PatientOverviewSection(model: Pick<PatientJourneyPanelModel, "jt
                 <span>{jt.admin.sessions}</span>
                 <strong>{selectedAppointments.length}</strong>
               </div>
-              <div>
+              {totalDue !== undefined && <div>
                 <span>{jt.admin.debt}</span>
                 <strong>{formatVnd(totalDue)}</strong>
-              </div>
+              </div>}
             </div>
 
             <details className="patient-admin-details">

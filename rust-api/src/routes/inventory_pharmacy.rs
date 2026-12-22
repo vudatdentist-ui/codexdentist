@@ -2682,7 +2682,7 @@ pub async fn pharmacy_workspace(
             name: row.get(1),
             phone: row.get(2),
             clinic_id: row.get(3),
-            medical_alerts: row.get(4),
+            medical_alerts: row.get::<_, Option<Vec<String>>>(4).unwrap_or_default(),
         })
         .collect();
 

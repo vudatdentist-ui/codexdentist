@@ -143,11 +143,18 @@ export function PatientOdontogramEditor({
     data: OdontogramData;
   } | null>(null);
   const generationRef = useRef(0);
+  const latestEdits = useRef<Partial<Record<PatientOdontogramStage, OdontogramData>>>({});
+  const dirty = Object.values(saveStates).some(state => ["pending", "saving", "error"].includes(state));
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const languageRef = useRef(language);
   languageRef.current = language;
 
   useEffect(() => {
+    // Each patient has a keyed editor. Ignore background refreshes during edits
+    // and stale responses arriving after a successful write.
+    const incoming = revisionsFromSummary(initialOdontogram);
+    if (dirty || !odontogramStages.some(stage => (incoming[stage] ?? 0) > (revisionRef.current[stage] ?? 0))
+      || odontogramStages.some(stage => (incoming[stage] ?? 0) < (revisionRef.current[stage] ?? 0))) return;
     generationRef.current += 1;
     activeStageRef.current = "INITIAL";
     revisionRef.current = revisionsFromSummary(initialOdontogram);
@@ -167,15 +174,11 @@ export function PatientOdontogramEditor({
       CURRENT: 0,
     });
 
-    return () => {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-    };
-  }, [initialOdontogram, patientId]);
+  }, [initialOdontogram, dirty]);
 
   const queueSave = useCallback(
     (stage: PatientOdontogramStage, data: OdontogramData) => {
+      latestEdits.current[stage] = data;
       const generation = generationRef.current;
       saveChainRef.current = saveChainRef.current
         .then(async () => {
@@ -204,15 +207,16 @@ export function PatientOdontogramEditor({
 
           const updatedAt = formatSavedAt(result.updatedAt, languageRef.current);
           revisionRef.current[stage] = result.revision;
+          const superseded = latestEdits.current[stage] !== data;
           setStageRecords((current) => ({
             ...current,
             [stage]: {
-              snapshot: data,
+              snapshot: superseded ? current[stage]?.snapshot ?? data : data,
               revision: result.revision,
               updatedAt,
               updatedAtIso: result.updatedAt,
             },
-            ...(result.initializedCurrent
+            ...(result.initializedCurrent && !latestEdits.current.CURRENT
               ? {
                   CURRENT: {
                     snapshot: data,
@@ -226,8 +230,10 @@ export function PatientOdontogramEditor({
           if (result.initializedCurrent) {
             revisionRef.current.EXPECTED = 0;
             revisionRef.current.CURRENT = 1;
-            setStageSaveState(setSaveStates, "CURRENT", "saved");
+            if (!latestEdits.current.CURRENT) setStageSaveState(setSaveStates, "CURRENT", "saved");
           }
+          if (superseded) return;
+          delete latestEdits.current[stage];
           setStageSaveState(setSaveStates, stage, "saved");
           setStageMessage(setSaveMessages, stage, "");
         })
@@ -258,6 +264,19 @@ export function PatientOdontogramEditor({
     queueSave(pending.stage, pending.data);
   }, [queueSave]);
 
+  useEffect(() => () => flushPendingSave(), [flushPendingSave]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      flushPendingSave();
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, flushPendingSave]);
+
   const handleChange = useCallback(
     (data: OdontogramData) => {
       if (!canEdit) {
@@ -265,6 +284,7 @@ export function PatientOdontogramEditor({
       }
 
       const stage = activeStageRef.current;
+      latestEdits.current[stage] = data;
       setStageSaveState(setSaveStates, stage, "pending");
       setStageMessage(setSaveMessages, stage, "");
       setStageRecords((current) => ({
@@ -479,6 +499,7 @@ export function PatientOdontogramEditor({
 
         const updatedAt = formatSavedAt(result.updatedAt, languageRef.current);
         revisionRef.current = { ...result.revisions };
+        latestEdits.current = {};
         setStageRecords(
           Object.fromEntries(
             odontogramStages.map((stage) => [

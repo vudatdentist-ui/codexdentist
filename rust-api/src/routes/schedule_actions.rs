@@ -49,6 +49,19 @@ pub struct CreateAppointmentRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct RescheduleAppointmentRequest {
+    pub appointment_id: String,
+    pub expected_starts_at: String,
+    pub expected_ends_at: String,
+    pub date: Option<String>,
+    pub start_time: Option<String>,
+    pub duration: Option<i64>,
+    pub starts_at: Option<String>,
+    pub ends_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UpdateAppointmentStatusRequest {
     pub appointment_id: String,
     pub status: String,
@@ -91,6 +104,19 @@ pub struct CreateAppointmentResponse {
     pub provider_id: String,
     pub chair_id: Option<String>,
     pub status: &'static str,
+    pub starts_at: String,
+    pub ends_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RescheduleAppointmentResponse {
+    pub ok: bool,
+    pub id: String,
+    pub clinic_id: String,
+    pub patient_id: String,
+    pub provider_id: String,
+    pub chair_id: Option<String>,
     pub starts_at: String,
     pub ends_at: String,
 }
@@ -215,63 +241,7 @@ pub async fn create_appointment(
         return Err(ApiError::NotFound);
     }
 
-    let provider_valid = tx
-        .query_opt(
-            r#"SELECT 1
-               FROM "User" u
-               WHERE u."id" = $1
-                 AND u."organizationId" = $2
-                 AND u."active" = true
-                 AND EXISTS (
-                     SELECT 1
-                     FROM "UserClinic" uc
-                     WHERE uc."userId" = u."id"
-                       AND uc."clinicId" = $3
-                 )
-                 AND (
-                     u."role" IN (
-                         'DENTIST'::"UserRole",
-                         'HYGIENIST'::"UserRole",
-                         'CLINIC_MANAGER'::"UserRole"
-                     )
-                     OR EXISTS (
-                         SELECT 1
-                         FROM "UserRoleAssignment" ura
-                         WHERE ura."userId" = u."id"
-                           AND ura."organizationId" = $2
-                           AND ura."active" = true
-                           AND ura."role" IN (
-                               'DENTIST'::"UserRole",
-                               'HYGIENIST'::"UserRole",
-                               'CLINIC_MANAGER'::"UserRole"
-                           )
-                           AND (ura."clinicId" IS NULL OR ura."clinicId" = $3)
-                     )
-                 )"#,
-            &[&provider_id, org_id, &clinic_id],
-        )
-        .await?;
-    if provider_valid.is_none() {
-        return Err(ApiError::NotFound);
-    }
-
-    if let Some(ref cid) = chair_id {
-        let chair_valid = tx
-            .query_opt(
-                r#"SELECT 1
-                   FROM "Chair" chr
-                   JOIN "Clinic" c ON c."id" = chr."clinicId"
-                   WHERE chr."id" = $1
-                     AND chr."clinicId" = $2
-                     AND c."organizationId" = $3
-                     AND chr."active" = true"#,
-                &[cid, &clinic_id, org_id],
-            )
-            .await?;
-        if chair_valid.is_none() {
-            return Err(ApiError::NotFound);
-        }
-    }
+    validate_booking_resources(&tx, org_id, &clinic_id, &provider_id, chair_id.as_deref()).await?;
 
     let conflict = if let Some(ref cid) = chair_id {
         tx.query_opt(
@@ -404,6 +374,258 @@ pub async fn create_appointment(
             ends_at: ends_iso,
         }),
     ))
+}
+
+async fn validate_booking_resources(
+    tx: &tokio_postgres::Transaction<'_>,
+    org_id: &str,
+    clinic_id: &str,
+    provider_id: &str,
+    chair_id: Option<&str>,
+) -> ApiResult<()> {
+    let provider_valid = tx
+        .query_opt(
+            r#"SELECT 1
+               FROM "User" u
+               WHERE u."id" = $1
+                 AND u."organizationId" = $2
+                 AND u."active" = true
+                 AND EXISTS (
+                     SELECT 1
+                     FROM "UserClinic" uc
+                     WHERE uc."userId" = u."id"
+                       AND uc."clinicId" = $3
+                 )
+                 AND (
+                     u."role" IN (
+                         'DENTIST'::"UserRole",
+                         'HYGIENIST'::"UserRole",
+                         'CLINIC_MANAGER'::"UserRole"
+                     )
+                     OR EXISTS (
+                         SELECT 1
+                         FROM "UserRoleAssignment" ura
+                         WHERE ura."userId" = u."id"
+                           AND ura."organizationId" = $2
+                           AND ura."active" = true
+                           AND ura."role" IN (
+                               'DENTIST'::"UserRole",
+                               'HYGIENIST'::"UserRole",
+                               'CLINIC_MANAGER'::"UserRole"
+                           )
+                           AND (ura."clinicId" IS NULL OR ura."clinicId" = $3)
+                     )
+                 )"#,
+            &[&provider_id, &org_id, &clinic_id],
+        )
+        .await?;
+    if provider_valid.is_none() {
+        return Err(ApiError::NotFound);
+    }
+
+    if let Some(cid) = chair_id {
+        let chair_valid = tx
+            .query_opt(
+                r#"SELECT 1
+                   FROM "Chair" chr
+                   JOIN "Clinic" c ON c."id" = chr."clinicId"
+                   WHERE chr."id" = $1
+                     AND chr."clinicId" = $2
+                     AND c."organizationId" = $3
+                     AND chr."active" = true"#,
+                &[&cid, &clinic_id, &org_id],
+            )
+            .await?;
+        if chair_valid.is_none() {
+            return Err(ApiError::NotFound);
+        }
+    }
+
+    Ok(())
+}
+
+pub async fn reschedule_appointment(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    headers: HeaderMap,
+    Json(payload): Json<RescheduleAppointmentRequest>,
+) -> ApiResult<Json<RescheduleAppointmentResponse>> {
+    auth.require_view(ViewKey::Schedule)?;
+    auth.require_action(ActionKey::AppointmentUpdate)?;
+
+    let appointment_id = require_non_empty(
+        &payload.appointment_id,
+        MAX_ID_LEN,
+        "Appointment ID is required.",
+    )?;
+    let expected_start = OffsetDateTime::parse(&payload.expected_starts_at, &Rfc3339)
+        .map_err(|_| ApiError::BadRequest("Invalid original appointment time."))?;
+    let expected_end = OffsetDateTime::parse(&payload.expected_ends_at, &Rfc3339)
+        .map_err(|_| ApiError::BadRequest("Invalid original appointment time."))?;
+    let (starts_at, ends_at) = resolve_appointment_window(
+        payload.starts_at.as_deref(),
+        payload.ends_at.as_deref(),
+        payload.date.as_deref(),
+        payload.start_time.as_deref(),
+        payload.duration,
+    )?;
+    let starts_at_p = to_utc_primitive(starts_at);
+    let ends_at_p = to_utc_primitive(ends_at);
+    let org_id = &auth.session.organization_id;
+    let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
+    let mut db = state.pool.get().await?;
+    let tx = db
+        .build_transaction()
+        .isolation_level(IsolationLevel::ReadCommitted)
+        .start()
+        .await?;
+
+    let accessible_clinics = &auth.accessible_clinic_ids;
+    let preview = tx
+        .query_opt(
+            r#"SELECT a."patientId", a."providerId", a."chairId"
+               FROM "Appointment" a
+               JOIN "Clinic" c ON c."id" = a."clinicId"
+               JOIN "Patient" p ON p."id" = a."patientId"
+               WHERE a."id" = $1
+                 AND c."organizationId" = $2
+                 AND p."organizationId" = $2
+                 AND a."clinicId" = ANY($3)"#,
+            &[&appointment_id, org_id, accessible_clinics],
+        )
+        .await?
+        .ok_or(ApiError::NotFound)?;
+
+    let preview_patient_id: String = preview.get(0);
+    let preview_provider_id: String = preview.get(1);
+    let preview_chair_id: Option<String> = preview.get(2);
+
+    let provider_lock = format!("{org_id}:{preview_provider_id}");
+    let patient_lock = format!("{org_id}:{preview_patient_id}");
+    let existing_chair_lock = preview_chair_id
+        .as_deref()
+        .map(|cid| format!("{org_id}:{cid}"));
+    let mut lock_keys = vec![
+        ("appointment_provider", provider_lock.as_str()),
+        ("appointment_patient", patient_lock.as_str()),
+    ];
+    if let Some(ref key) = existing_chair_lock {
+        lock_keys.push(("appointment_chair", key.as_str()));
+    }
+    lock_resources_ordered(&tx, &lock_keys).await?;
+
+    let row = tx
+        .query_opt(
+            r#"SELECT
+                   a."clinicId",
+                   a."patientId",
+                   a."providerId",
+                   a."chairId",
+                   a."startsAt",
+                   a."endsAt",
+                   a."status"::text
+               FROM "Appointment" a
+               JOIN "Clinic" c ON c."id" = a."clinicId"
+               JOIN "Patient" p ON p."id" = a."patientId"
+               WHERE a."id" = $1
+                 AND c."organizationId" = $2
+                 AND p."organizationId" = $2
+                 AND a."clinicId" = ANY($3)
+               AND c."active" AND p."clinicId" = a."clinicId"
+               FOR UPDATE OF a"#,
+            &[&appointment_id, org_id, accessible_clinics],
+        )
+        .await?
+        .ok_or(ApiError::NotFound)?;
+
+    let clinic_id: String = row.get(0);
+    let patient_id: String = row.get(1);
+    let provider_id: String = row.get(2);
+    let chair_id: Option<String> = row.get(3);
+    let original_start: PrimitiveDateTime = row.get(4);
+    let original_end: PrimitiveDateTime = row.get(5);
+    let previous_status: String = row.get(6);
+    let now_utc = OffsetDateTime::now_utc();
+    if patient_id != preview_patient_id
+        || provider_id != preview_provider_id
+        || chair_id != preview_chair_id
+        || original_start.assume_utc() != expected_start
+        || original_end.assume_utc() != expected_end
+        || !matches!(previous_status.as_str(), "REQUESTED" | "CONFIRMED")
+        || is_before_today_in_vietnam(expected_start, now_utc)
+        || starts_at <= now_utc
+    {
+        return Err(ApiError::Conflict(
+            "Appointment changed, closed or in the past.",
+        ));
+    }
+    validate_booking_resources(&tx, org_id, &clinic_id, &provider_id, chair_id.as_deref()).await?;
+    let conflict = tx
+        .query_opt(
+            r#"SELECT 1 FROM "Appointment" a JOIN "Clinic" c ON c."id" = a."clinicId"
+           WHERE c."organizationId" = $1 AND a."id" <> $2
+             AND a."status" NOT IN ('CANCELLED', 'NO_SHOW')
+             AND a."startsAt" < $3 AND a."endsAt" > $4
+             AND (a."providerId" = $5 OR a."chairId" = $6 OR a."patientId" = $7) LIMIT 1"#,
+            &[
+                org_id,
+                &appointment_id,
+                &ends_at_p,
+                &starts_at_p,
+                &provider_id,
+                &chair_id,
+                &patient_id,
+            ],
+        )
+        .await?;
+    if conflict.is_some() {
+        return Err(ApiError::Conflict("Overlapping appointment."));
+    }
+
+    let now = to_utc_primitive(OffsetDateTime::now_utc());
+    tx.execute(
+        r#"UPDATE "Appointment" SET "startsAt" = $1, "endsAt" = $2, "updatedAt" = $3
+           WHERE "id" = $4 AND "clinicId" = $5"#,
+        &[&starts_at_p, &ends_at_p, &now, &appointment_id, &clinic_id],
+    )
+    .await?;
+
+    let starts_iso = format_iso_utc(starts_at);
+    let ends_iso = format_iso_utc(ends_at);
+    write_audit_log(
+        &tx,
+        AuditLogEntry {
+            organization_id: org_id,
+            actor_id: database_actor_id(&auth.session.user_id),
+            action: "appointment.rescheduled",
+            entity_type: "Appointment",
+            entity_id: Some(&appointment_id),
+            ip_address: client_ip.as_deref(),
+            metadata: Some(json!({
+                "clinicId": clinic_id,
+                "patientId": patient_id,
+                "providerId": provider_id,
+                "chairId": chair_id,
+                "previousStartsAt": format_iso_utc(expected_start),
+                "previousEndsAt": format_iso_utc(expected_end),
+                "startsAt": starts_iso,
+                "endsAt": ends_iso,
+            })),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(Json(RescheduleAppointmentResponse {
+        ok: true,
+        id: appointment_id,
+        clinic_id,
+        patient_id,
+        provider_id,
+        chair_id,
+        starts_at: starts_iso,
+        ends_at: ends_iso,
+    }))
 }
 
 pub async fn update_appointment_status(
