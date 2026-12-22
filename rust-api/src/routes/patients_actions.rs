@@ -606,7 +606,9 @@ pub async fn update_patient_consent(
             &[&grant, &now, &patient_id, org_id, accessible_clinics, &address],
         ).await?;
         if count != 1 {
-            return Err(ApiError::Conflict("Check the patient email before recording consent."));
+            return Err(ApiError::Conflict(
+                "Check the patient email before recording consent.",
+            ));
         }
         tx.execute(
             r#"INSERT INTO "PatientConsent" ("id", "patientId", "status", "purpose", "channel", "signedAt", "version", "createdAt")
