@@ -922,7 +922,8 @@ fn build_summary(
         .map(|c| c.operating_profit - c.collection + c.operating_expenses)
         .sum::<f64>()
         + total_collections
-        + organization_manual_income;
+        + organization_manual_income
+        - operating_expenses;
     let visits = if period_appointment_count > 0 {
         period_appointment_count
     } else {
