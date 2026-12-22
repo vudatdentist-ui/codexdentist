@@ -4,6 +4,7 @@ use crate::db::{
 };
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::routes::staff_employee_actions::ensure_staff_profiles;
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use axum::Json;
@@ -1303,6 +1304,11 @@ pub async fn payroll_workspace(
     let now = OffsetDateTime::now_utc();
 
     let mut db = state.pool.get().await?;
+    {
+        let tx = db.transaction().await?;
+        ensure_staff_profiles(&tx, &auth, self_scope).await?;
+        tx.commit().await?;
+    }
     reject_stale_leave_requests(&mut db, &auth, self_scope, now).await?;
 
     let staff_rows = db

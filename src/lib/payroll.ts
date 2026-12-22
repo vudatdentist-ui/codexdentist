@@ -2,7 +2,6 @@ import { staffRoleTitle as roleTitle } from "@/lib/staff-presentation";
 import { accessibleClinicIds } from "@/lib/tenant-scope";
 import "server-only";
 
-import { defaultDataSeedEnabled } from "@/lib/env";
 import { canUseAllClinics, hasAnyRole, type AppRole } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { assertDemoFallbackAllowed } from "@/lib/runtime-guards";
@@ -37,9 +36,7 @@ export async function getStaffPayrollWorkspace(
     const clinicIds = allowedClinicIds(session);
     const selfScope = options.scope === "self";
 
-    if (defaultDataSeedEnabled()) {
-      await ensureStaffProfiles(session, { scope: selfScope ? "self" : "management" });
-    }
+    await ensureStaffProfiles(session, { scope: selfScope ? "self" : "management" });
     await rejectStaleLeaveRequests(session, clinicIds);
 
     const [staffProfiles, accruals, payrollRuns, payrollPolicies, shifts, attendanceLogs, leaveRequests] = await Promise.all([
@@ -497,8 +494,10 @@ export async function ensureStaffProfiles(
 
     count += 1;
 
-    await prisma.staffProfile.create({
-      data: {
+    await prisma.staffProfile.upsert({
+      where: { userId: user.id },
+      update: {},
+      create: {
         organizationId: session.organizationId,
         userId: user.id,
         clinicId: user.clinics[0]?.clinicId ?? session.activeClinicId ?? null,
