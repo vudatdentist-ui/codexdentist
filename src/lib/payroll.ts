@@ -494,8 +494,10 @@ export async function ensureStaffProfiles(
 
     count += 1;
 
-    await prisma.staffProfile.create({
-      data: {
+    await prisma.staffProfile.upsert({
+      where: { userId: user.id },
+      update: {},
+      create: {
         organizationId: session.organizationId,
         userId: user.id,
         clinicId: user.clinics[0]?.clinicId ?? session.activeClinicId ?? null,
