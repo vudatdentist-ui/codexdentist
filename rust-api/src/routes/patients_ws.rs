@@ -88,6 +88,7 @@ pub struct PatientSummary {
     pub last_visit: String,
     pub balance: f64,
     pub consent: &'static str,
+    pub reminder_enabled: bool,
     pub consent_version: Option<String>,
     pub consent_signed_at: Option<String>,
     pub consent_history: Vec<PatientConsentHistoryItem>,
@@ -147,6 +148,7 @@ struct RawPatientRow {
     guardian_name: Option<String>,
     address: Option<String>,
     national_id: Option<String>,
+    reminder_enabled: bool,
     medical_alerts: Vec<String>,
 }
 
@@ -259,7 +261,7 @@ pub async fn patients_workspace(
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                p."medicalAlerts"
+                p."medicalAlerts", COALESCE(p."reminderEmail"=p.email,false)
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -286,7 +288,7 @@ pub async fn patients_workspace(
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                p."medicalAlerts"
+                p."medicalAlerts", COALESCE(p."reminderEmail"=p.email,false)
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -345,7 +347,7 @@ pub async fn patients_workspace(
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                p."medicalAlerts"
+                p."medicalAlerts", COALESCE(p."reminderEmail"=p.email,false)
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -375,6 +377,7 @@ pub async fn patients_workspace(
             address: row.get(11),
             national_id: row.get(12),
             medical_alerts: row.get(13),
+            reminder_enabled: row.get(14),
         })
         .collect();
 
@@ -630,6 +633,7 @@ pub async fn patients_workspace(
                     .map_or(0, |dob| age_from_dob(dob, now)),
                 phone: patient.phone,
                 email: patient.email,
+                reminder_enabled: patient.reminder_enabled,
                 gender: patient.gender,
                 visit_reason: patient.visit_reason,
                 lead_source: patient.lead_source,

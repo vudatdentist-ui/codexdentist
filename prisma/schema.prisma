@@ -234,6 +234,8 @@ model Organization {
   chains                         Chain[]
   clinics                        Clinic[]
   users                          User[]
+  passkeyCredentials             PasskeyCredential[]
+  passkeyChallenges              PasskeyChallenge[]
   userRoleAssignments            UserRoleAssignment[]
   passwordResetTokens            PasswordResetToken[]
   patients                       Patient[]
@@ -427,6 +429,8 @@ model User {
   clinics                           UserClinic[]
   roleAssignments                   UserRoleAssignment[]
   sessions                          Session[]
+  passkeyCredentials                PasskeyCredential[]
+  passkeyChallenges                 PasskeyChallenge[]
   passwordResetTokens               PasswordResetToken[]            @relation("UserPasswordResetTokens")
   createdPasswordResetTokens        PasswordResetToken[]            @relation("PasswordResetTokenCreator")
   appointments                      Appointment[]                   @relation("ProviderAppointments")
@@ -524,6 +528,34 @@ model Session {
   @@index([userId, expiresAt])
 }
 
+model PasskeyCredential {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credential     Json
+  counter        BigInt       @default(0)
+  createdAt      DateTime     @default(now())
+  lastUsedAt     DateTime?
+
+  @@index([organizationId, userId])
+}
+
+model PasskeyChallenge {
+  id             String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind           String
+  state          Json
+  expiresAt      DateTime
+  createdAt      DateTime     @default(now())
+
+  @@index([expiresAt])
+}
+
 model SecurityRateLimitBucket {
   keyHash   String   @id
   count     Int
@@ -566,6 +598,7 @@ model Patient {
   fullName                 String
   dateOfBirth              DateTime?
   phone                    String
+  reminderEmail            String?
   email                    String?
   portalUserId             String?                     @unique
   portalUser               User?                       @relation("PatientPortalUser", fields: [portalUserId], references: [id], onDelete: SetNull)

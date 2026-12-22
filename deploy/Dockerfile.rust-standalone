@@ -14,13 +14,13 @@ COPY scripts/fetch-font-assets.mjs ./scripts/fetch-font-assets.mjs
 COPY src ./src
 RUN npm run build:spa
 
-FROM rust:1.88-bookworm AS rust-builder
+FROM rust:1.100-bookworm AS rust-builder
 WORKDIR /build
 COPY rust-api/Cargo.toml ./rust-api/
 COPY rust-api/Cargo.lock ./rust-api/
 COPY rust-api/src ./rust-api/src
 COPY rust-api/tests ./rust-api/tests
-RUN cargo build --manifest-path rust-api/Cargo.toml --release
+RUN cargo build --locked --manifest-path rust-api/Cargo.toml --release
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \

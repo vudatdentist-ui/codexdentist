@@ -513,6 +513,17 @@ export function PatientsPanel({
                     {text.consentSigned} {selectedPatient.consentSignedAt ?? text.noConsentDate}
                   </span>
                 </summary>
+                <form key={selectedPatient.id} className="consent-actions" action={updatePatientConsentAction}>
+                  <input type="hidden" name="patientId" value={selectedPatient.id} />
+                  <input type="hidden" name="reminderEmail" value={selectedPatient.email ?? ""} />
+                  <input type="hidden" name="status" value={selectedPatient.reminderEnabled ? "REVOKED" : "GRANTED"} />
+                  <span>{language === "vi" ? "Email nhắc lịch" : "Appointment emails"} · {selectedPatient.email || (language === "vi" ? "Chưa có email" : "No email")}</span>
+                  <button type="submit" disabled={!formReady || !selectedPatient.email}>
+                    {selectedPatient.reminderEnabled
+                      ? (language === "vi" ? "Ngừng gửi nhắc lịch" : "Stop reminders")
+                      : (language === "vi" ? "Xác nhận bệnh nhân đồng ý nhận nhắc lịch" : "Confirm patient opted in")}
+                  </button>
+                </form>
                 <div className="consent-actions">
                   <form action={updatePatientConsentAction}>
                     <input name="patientId" type="hidden" value={selectedPatient.id} />

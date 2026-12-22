@@ -334,6 +334,7 @@ export function SpaDemoPage() {
 }
 
 function loginErrorText(error: string) {
+  if (error === "passkey") return "Chưa xác thực được passkey. Hãy dùng trình duyệt đã cập nhật và thử lại.";
   if (error === "database") return "Tạm thời chưa thể đăng nhập. Vui lòng thử lại sau.";
   if (error === "rate-limited")
     return "Bạn đã thử đăng nhập quá nhiều lần. Vui lòng chờ vài phút rồi thử lại.";

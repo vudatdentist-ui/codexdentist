@@ -61,6 +61,7 @@ export type Patient = {
   consent: "Granted" | "Needs renewal" | "Partial";
   consentVersion?: string | null;
   consentSignedAt?: string | null;
+  reminderEnabled?: boolean;
   consentHistory?: Array<{
     id: string;
     status: "Granted" | "Needs renewal" | "Partial";

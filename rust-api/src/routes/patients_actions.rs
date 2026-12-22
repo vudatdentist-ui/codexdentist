@@ -97,6 +97,7 @@ pub struct UpdatePatientRequest {
 pub struct UpdatePatientConsentRequest {
     pub patient_id: String,
     pub status: String,
+    pub reminder_email: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -485,6 +486,7 @@ pub async fn update_patient(
                SET "clinicId" = $1,
                    "fullName" = $2,
                    "phone" = $3,
+                   "reminderEmail" = CASE WHEN email=$4 THEN "reminderEmail" END,
                    "email" = $4,
                    "gender" = $5,
                    "visitReason" = $6,
@@ -591,8 +593,21 @@ pub async fn update_patient_consent(
     }
 
     let consent_id = generate_id("consent_")?;
-    tx.execute(
-        r#"INSERT INTO "PatientConsent" (
+    let is_reminder = payload.reminder_email.is_some();
+    if let Some(address) = payload.reminder_email {
+        let grant = status == "GRANTED";
+        let count=tx.execute(r#"UPDATE "Patient" SET "reminderEmail"=CASE WHEN $1 THEN email END,"updatedAt"=$2
+            WHERE id=$3 AND "organizationId"=$4 AND "clinicId"=ANY($5)
+            AND (NOT $1 OR (email=$6 AND email ~ '^[^@,;[:space:]]+@[^@,;[:space:]]+[.][^@,;[:space:]]+$'))"#,
+            &[&grant,&now,&patient_id,org_id,accessible_clinics,&address]).await?;
+        if count != 1 {
+            return Err(ApiError::Conflict(
+                "Check the patient email before recording consent.",
+            ));
+        }
+    } else {
+        tx.execute(
+            r#"INSERT INTO "PatientConsent" (
                "id",
                "patientId",
                "status",
@@ -603,25 +618,29 @@ pub async fn update_patient_consent(
                "createdAt"
            )
            VALUES ($1, $2, $3::text::"ConsentStatus", $4, $5, $6, $7, $8)"#,
-        &[
-            &consent_id,
-            &patient_id,
-            &status,
-            &DEFAULT_CONSENT_PURPOSE,
-            &DEFAULT_CONSENT_CHANNEL,
-            &signed_at,
-            &DEFAULT_CONSENT_VERSION,
-            &now,
-        ],
-    )
-    .await?;
-
+            &[
+                &consent_id,
+                &patient_id,
+                &status,
+                &DEFAULT_CONSENT_PURPOSE,
+                &DEFAULT_CONSENT_CHANNEL,
+                &signed_at,
+                &DEFAULT_CONSENT_VERSION,
+                &now,
+            ],
+        )
+        .await?;
+    }
     write_audit_log(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
             actor_id: database_actor_id(&auth.session.user_id),
-            action: "patient.consent_updated",
+            action: if is_reminder {
+                "patient.appointment_email_consent"
+            } else {
+                "patient.consent_updated"
+            },
             entity_type: "Patient",
             entity_id: Some(&patient_id),
             ip_address: client_ip.as_deref(),

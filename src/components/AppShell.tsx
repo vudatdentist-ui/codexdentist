@@ -3,6 +3,7 @@
 import { Bell, ChevronDown, LogOut, Menu, Search, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { PasskeySettings } from "./PasskeySettings";
 import { logoutAction } from "@/app/(app)/actions";
 import { WorkspaceNotifications, useNotificationReadState } from "@/components/WorkspaceNotifications";
 import { viewRoutes, type ViewKey } from "@/lib/permissions";
@@ -71,7 +72,7 @@ export function AppTopbar({ activeLanguage, allChainsLabel, chainOptions, chainS
       <div className="segmented language-switch" role="group" aria-label={languageLabel}>{(["vi", "en"] as const).map(language => <button key={language} type="button" className={activeLanguage === language ? "active" : ""} aria-pressed={activeLanguage === language} onClick={() => onLanguageChange(language)}>{language.toUpperCase()}</button>)}</div>
       <button className="icon-button" type="button" aria-label={notificationLabel} aria-haspopup="dialog" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(true)}><Bell size={19} aria-hidden="true" />{unreadCount > 0 && <span className="notification-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}</button>
       <details className="workspace-account"><summary aria-label={vi ? "Tài khoản của tôi" : "My account"}><UserRound size={18} aria-hidden="true" /><span>{userName}</span><ChevronDown size={14} aria-hidden="true" /></summary>
-        <div className="workspace-account-menu"><strong>{userName}</strong><span>{roleLabel}</span><span>{organizationName}</span><form action={logoutAction}><button className="secondary-button" type="submit"><LogOut size={16} aria-hidden="true" />{signOutLabel}</button></form></div>
+        <div className="workspace-account-menu"><strong>{userName}</strong><span>{roleLabel}</span><span>{organizationName}</span><PasskeySettings vi={vi} /><form action={logoutAction}><button className="secondary-button" type="submit"><LogOut size={16} aria-hidden="true" />{signOutLabel}</button></form></div>
       </details>
     </div></div>
     <div className="workspace-page-heading">
