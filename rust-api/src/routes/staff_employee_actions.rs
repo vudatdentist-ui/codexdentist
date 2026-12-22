@@ -2355,7 +2355,7 @@ async fn find_current_staff_profile(
     }))
 }
 
-async fn ensure_staff_profiles(
+pub(crate) async fn ensure_staff_profiles(
     tx: &Transaction<'_>,
     auth: &AuthContext,
     self_only: bool,
