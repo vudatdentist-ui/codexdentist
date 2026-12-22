@@ -211,6 +211,7 @@ function toPatientSummary(patient: {
   dateOfBirth: Date | null;
   phone: string;
   email: string | null;
+  reminderEmail: string | null;
   gender: string | null;
   visitReason: string | null;
   leadSource: string | null;
@@ -252,6 +253,7 @@ function toPatientSummary(patient: {
     age: patient.dateOfBirth ? ageFromDate(patient.dateOfBirth) : 0,
     phone: patient.phone,
     email: patient.email,
+    reminderEnabled: Boolean(patient.email && patient.reminderEmail === patient.email),
     gender: patient.gender,
     visitReason: patient.visitReason,
     leadSource: patient.leadSource,
