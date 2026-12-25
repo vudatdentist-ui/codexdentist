@@ -497,6 +497,14 @@ Self-host HTTP is suitable only on a trusted, isolated LAN. For guest Wi-Fi, sha
 
 Call with `POST` plus `x-job-secret: <JOB_SECRET>` or `Authorization: Bearer <JOB_SECRET>`.
 
+On the Hostinger VPS, the owner decided on 2026-12-25 to leave `notifications` and
+`recalls` unscheduled, so appointment and recall reminders are not sent there.
+Password emails do not depend on these jobs. Review what would be sent, and to
+whom, before scheduling either one. The owned signing service was also retired on
+purpose; keep `/opt/codexdentist-owned-signing` and its last verified backup.
+
+Recommended schedules where the jobs are enabled:
+
 - `/api/jobs/notifications`: every 5 minutes.
 - `/api/jobs/recalls`: daily before clinic opening.
 - `/api/jobs/demo-cleanup`: hourly only where demo workspaces are enabled.
