@@ -5,7 +5,7 @@ import { databaseActorId, } from "@/lib/form-validation";
 import { prisma } from "@/lib/prisma";
 import type { AppSession } from "@/lib/session";
 import { failCommand } from "@/lib/application/command-failure";
-import { scopedPayrollRun, } from "@/lib/application/staff/support";
+import { assertPayrollSeparation, scopedPayrollRun, } from "@/lib/application/staff/support";
 export async function approvePayrollRunCommand(input: {
     session: AppSession;
     payrollRunId: string;
@@ -18,6 +18,7 @@ export async function approvePayrollRunCommand(input: {
     if (!payrollRun || payrollRun.status !== "DRAFT") {
         failCommand("staff-payroll-run-missing");
     }
+    assertPayrollSeparation(session, payrollRun);
     await prisma.$transaction(async (tx) => {
         await tx.payrollRun.update({
             where: {

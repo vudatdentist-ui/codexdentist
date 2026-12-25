@@ -1,4 +1,4 @@
-const spreadsheetFormulaPrefix = /^[=+\-@\t\r]/;
+const spreadsheetFormulaPrefix = /^(?:[\t\r\n]|\s*[=+\-@])/;
 
 export function csvCell(value: string | number) {
   const text = String(value);

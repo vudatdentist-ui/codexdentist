@@ -1,9 +1,18 @@
-import { runFormAction } from "../api";
+import { runFormAction, withNotice } from "../api";
+
+/** The account change is saved even when the setup email could not be sent. */
+function setupNotice(success: string) {
+  return (data: { status?: string }) =>
+    withNotice(
+      "/settings",
+      data.status === "failed" || data.status === "disabled" ? "settings-password-link-undelivered" : success,
+    );
+}
 
 export async function createOrganizationAction(formData: FormData) {
   await runFormAction("/actions/settings/createOrganizationAction", formData, {
     basePath: "/settings",
-    successNotice: "settings-organization-created",
+    successRedirect: setupNotice("settings-organization-created"),
     errorNotice: "settings-database",
   });
 }
@@ -12,7 +21,7 @@ export async function createStaffAction(formData: FormData) {
   await runFormAction("/actions/settings/createStaffAction", formData, {
     arrayFields: ["assignmentRoles"],
     basePath: "/settings",
-    successNotice: "settings-staff-created",
+    successRedirect: setupNotice("settings-staff-created"),
     errorNotice: "settings-database",
   });
 }
@@ -20,7 +29,7 @@ export async function createStaffAction(formData: FormData) {
 export async function createStaffPasswordSetupLinkAction(formData: FormData) {
   await runFormAction("/actions/settings/createStaffPasswordSetupLinkAction", formData, {
     basePath: "/settings",
-    successNotice: "settings-password-link-created",
+    successRedirect: setupNotice("settings-password-link-created"),
     errorNotice: "settings-database",
   });
 }
@@ -76,7 +85,7 @@ export async function toggleChairStatusAction(formData: FormData) {
 export async function createChainAction(formData: FormData) {
   await runFormAction("/actions/settings/createChainAction", formData, {
     basePath: "/settings",
-    successNotice: "settings-chain-created",
+    successRedirect: setupNotice("settings-chain-created"),
     errorNotice: "settings-database",
   });
 }
@@ -111,6 +120,7 @@ export async function updateStaffProfileAction(formData: FormData) {
     basePath: "/settings",
     successNotice: "settings-staff-profile-updated",
     errorNotice: "settings-database",
+    statusNotices: { 403: "settings-profile-salary-denied" },
   });
 }
 

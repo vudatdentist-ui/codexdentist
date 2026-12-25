@@ -1,6 +1,7 @@
 import { accessibleClinicIds as allowedClinicIds } from "@/lib/tenant-scope";
 import { requireViewSession } from "@/lib/auth";
 import { csvCell } from "@/lib/csv";
+import { canUseAllClinics } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
@@ -17,9 +18,7 @@ export async function GET(request: Request) {
             in: allowedClinicIds(session),
           },
         },
-        {
-          clinicId: null,
-        },
+        ...(canUseAllClinics(session) ? [{ clinicId: null }] : []),
       ],
     },
     include: {

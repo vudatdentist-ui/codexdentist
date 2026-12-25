@@ -105,9 +105,10 @@ Voiding a non-refunded invoice reverses its payment application, sets paid to ze
 and releases direct allocations to credit exactly once; service collections stay
 with their service. Internal `void_reversal` entries are not cash movements on the
 patient statement. The current schema has no refunded-receipt bucket: void after
-refund and service-linked cash refunds are explicitly unsupported. Reject them
-before mutation rather than creating spendable refunded money or overstating
-service collections. Amount adjustment is limited to an unsettled, unallocated
+refund is explicitly unsupported and is rejected before mutation rather than
+creating spendable refunded money. Service-linked cash refunds are supported:
+the service allocation stays as the gross historical collection and the refund is
+the signed Payment, so the treatment keeps its attribution without new credit. Amount adjustment is limited to an unsettled, unallocated
 single-line invoice of quantity one. The refund form sends an intent tied to the
 invoice payment-ledger version; replay cannot create another negative Payment.
 Retained commission basis uses an immutable snapshot committed with generation,
@@ -345,6 +346,8 @@ These are review-blocking rules:
 - No mandatory deployment bundle of every optional platform/sidecar.
 - No PHI-heavy outbox/log payload when a stable internal ID is enough.
 - No UI-only authorization.
+- Payroll without a clinic covers the whole organization: only roles that manage every clinic may create, read, export, approve, pay or void it, or change its policy. Base salary may appear only once per person, scope and date in non-void runs. Only an Owner may approve or pay a run containing their own pay. Nobody below Owner may change their own salary or edit a profile at or above their own level.
+- One-time password links exist only in memory and in the outgoing email. Issuing one never disables a working password.
 - No route/UI refactor is allowed to weaken tenant, billing, Journey, protected-file, payroll/compensation, or audit invariants.
 - No broad rewrite when a strangler migration can preserve production behavior and test coverage.
 - Do not add a new architecture concept without adding or updating an enforceable audit/test for it when practical.

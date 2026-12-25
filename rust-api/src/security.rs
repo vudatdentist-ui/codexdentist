@@ -3,7 +3,7 @@ use crate::error::{ApiError, ApiResult};
 use axum::extract::Request;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, HOST, HeaderName, HeaderValue, ORIGIN, REFERRER_POLICY,
-    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+    STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::http::{HeaderMap, Method};
 use axum::middleware::Next;
@@ -278,6 +278,12 @@ impl LoginRateLimiter {
         Self::new(8, Duration::from_secs(600), 10_000)
     }
 
+    /// Attempts per client address across all emails. Generous enough for a clinic
+    /// whose whole staff signs in from one address.
+    pub fn per_ip_limiter() -> Self {
+        Self::new(60, Duration::from_secs(600), 10_000)
+    }
+
     pub fn check_and_record(&self, ip: &str, normalized_email: &str) -> ApiResult<()> {
         let key = bucket_key(ip, normalized_email);
         let now = Instant::now();
@@ -362,6 +368,11 @@ pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
     headers.insert(
         CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(SPA_CONTENT_SECURITY_POLICY),
+    );
+    // Browsers ignore this header on plain-HTTP responses such as LAN installs.
+    headers.insert(
+        STRICT_TRANSPORT_SECURITY,
+        HeaderValue::from_static("max-age=31536000"),
     );
 
     if is_api_path {

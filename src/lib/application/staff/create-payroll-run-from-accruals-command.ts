@@ -7,7 +7,7 @@ import { databaseActorId, } from "@/lib/form-validation";
 import { prisma } from "@/lib/prisma";
 import type { AppSession } from "@/lib/session";
 import { failCommand } from "@/lib/application/command-failure";
-import { findPayrollPolicy, staffProfileMap, buildWorkdaysByProfile, effectivePayrollPolicyForProfile, proratedBaseSalary, } from "@/lib/application/staff/support";
+import { assertPayrollScope, findPayrollPolicy, staffProfileMap, buildWorkdaysByProfile, effectivePayrollPolicyForProfile, proratedBaseSalary, } from "@/lib/application/staff/support";
 export async function createPayrollRunFromAccrualsCommand(input: {
     session: AppSession;
     submittedStandardWorkdays: number | null;
@@ -31,9 +31,7 @@ export async function createPayrollRunFromAccrualsCommand(input: {
         !periodEnd) {
         failCommand("staff-payroll-date");
     }
-    if (scopedClinicId && !allowedClinicIds.includes(scopedClinicId)) {
-        failCommand("staff-denied");
-    }
+    assertPayrollScope(session, scopedClinicId);
     await ensureStaffProfiles(session);
     const payrollPolicy = await findPayrollPolicy(session, scopedClinicId);
     const standardWorkdays = submittedStandardWorkdays ?? payrollPolicy?.standardWorkdays ?? 26;
@@ -124,6 +122,8 @@ export async function createPayrollRunFromAccrualsCommand(input: {
     const salaryProfilesByUserId = new Map(salaryProfiles.map((profile) => [profile.userId, profile]));
     const workdaysByProfileId = buildWorkdaysByProfile(attendanceLogs);
     await prisma.$transaction(async (tx) => {
+        // Concurrent requests must not both pass the overlap check below.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`payroll_org:${session.organizationId}`}, 0))`;
         const payrollRun = await tx.payrollRun.create({
             data: {
                 organizationId: session.organizationId,
@@ -218,6 +218,32 @@ export async function createPayrollRunFromAccrualsCommand(input: {
                         payrollLineId: payrollLine.id,
                     },
                 });
+            }
+        }
+        if (includeBaseSalary) {
+            // Two clinics may each pay their own worked days; one scope may not pay
+            // the same base salary twice for overlapping dates.
+            const paidProfiles = await tx.payrollLine.findMany({
+                where: { payrollRunId: payrollRun.id, baseAmount: { gt: 0 } },
+                select: { staffProfileId: true },
+            });
+            const duplicate = await tx.payrollLine.findFirst({
+                where: {
+                    payrollRunId: { not: payrollRun.id },
+                    staffProfileId: { in: paidProfiles.map((line) => line.staffProfileId) },
+                    baseAmount: { gt: 0 },
+                    payrollRun: {
+                        organizationId: session.organizationId,
+                        status: { not: "VOID" },
+                        periodStart: { lte: periodEnd },
+                        periodEnd: { gte: periodStart },
+                        ...(scopedClinicId ? { OR: [{ clinicId: null }, { clinicId: scopedClinicId }] } : {}),
+                    },
+                },
+                select: { id: true },
+            });
+            if (duplicate) {
+                failCommand("staff-payroll-overlap");
             }
         }
         await tx.payrollRun.update({

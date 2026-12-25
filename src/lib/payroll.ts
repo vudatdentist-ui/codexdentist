@@ -134,9 +134,8 @@ export async function getStaffPayrollWorkspace(
                 in: clinicIds,
               },
             },
-            {
-              clinicId: null,
-            },
+            // Organization-wide runs list every clinic's pay; staff still see their own line.
+            ...(selfScope || canUseAllClinics(session) ? [{ clinicId: null }] : []),
           ],
           ...(selfScope
             ? {
@@ -312,6 +311,7 @@ export async function getStaffPayrollWorkspace(
     return {
       source: "database",
       canMutate: selfScope ? session.role !== "PATIENT" : hasAnyRole(session, mutableStaffRoles),
+      canManageAllClinics: canUseAllClinics(session),
       message:
         staffProfiles.length === 0
           ? "Chưa có dữ liệu trong phạm vi hiện tại."
@@ -329,6 +329,7 @@ export async function getStaffPayrollWorkspace(
     return {
       source: "demo",
       canMutate: false,
+      canManageAllClinics: false,
       message:
         "Chưa tải được dữ liệu. Vui lòng thử lại sau.",
       staff: [],

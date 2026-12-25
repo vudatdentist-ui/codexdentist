@@ -503,6 +503,19 @@ Credential notifications (`PASSWORD_RESET` and `STAFF_PASSWORD_SETUP`) contain
 redacted bodies at rest and are excluded from the batch worker. Request a fresh
 reset/setup link instead of retrying the persisted placeholder body.
 
+The Rust runtime sends those two templates immediately after their transaction
+commits; the notification job and the dashboard retry both skip them. A setup
+action that reports an undelivered email needs a new link after the mail problem
+is fixed. `POST /api/v1/jobs/notifications` first settles uncertain owned-mail
+rows from the gateway's `/v1/status` record and never resends them blindly. Rust
+reads the gateway certificate from `OWNED_MAIL_CA_FILE`, falling back to
+`NODE_EXTRA_CA_CERTS`, and also supports the `webhook` and `resend` modes.
+
+Rust uploads always go to private local storage. Set `R2_ENDPOINT` (or
+`R2_ACCOUNT_ID`), `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`
+on the Rust service while any record still has the `r2` provider; without them
+those downloads return 503 and their purge rows stay pending.
+
 Emails in `SUPER_ADMIN_EMAILS` are reserved and cannot be registered through public
 trial signup. Provision platform operators through a trusted administrative path.
 Demo and trial sessions never receive platform access, even for an allowlisted

@@ -2,7 +2,10 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod migrate;
+pub mod notification_delivery;
+pub mod object_storage;
 pub mod permissions;
+pub mod retry;
 pub mod routes;
 pub mod security;
 pub mod session;
@@ -30,6 +33,8 @@ pub struct AppState {
     pub config: Arc<AppConfig>,
     pub pool: Pool,
     pub rate_limiter: LoginRateLimiter,
+    pub login_ip_limiter: LoginRateLimiter,
+    pub retry_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -38,11 +43,15 @@ impl AppState {
             config: Arc::new(config),
             pool,
             rate_limiter: LoginRateLimiter::default_limiter(),
+            login_ip_limiter: LoginRateLimiter::per_ip_limiter(),
+            retry_gate: Arc::default(),
         }
     }
 }
 
 pub fn build_router(state: AppState) -> Router {
+    let retry =
+        || middleware::from_fn_with_state(state.clone(), retry::retry_serialization_conflicts);
     let api_v1 = Router::new()
         .route("/health", get(routes::health::health))
         .route("/readiness", get(routes::health::readiness))
@@ -274,39 +283,39 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/actions/billing/createInvoiceAction",
-            post(routes::billing_actions::create_invoice),
+            post(routes::billing_actions::create_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/recordPaymentAction",
-            post(routes::billing_actions::record_payment),
+            post(routes::billing_actions::record_payment).layer(retry()),
         )
         .route(
             "/actions/billing/recordServiceReceiptAction",
-            post(routes::billing_actions::record_service_receipt),
+            post(routes::billing_actions::record_service_receipt).layer(retry()),
         )
         .route(
             "/actions/billing/recordServiceReceiptAndInvoiceAction",
-            post(routes::billing_actions::record_service_receipt_and_invoice),
+            post(routes::billing_actions::record_service_receipt_and_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/recordPatientReceiptAction",
-            post(routes::billing_actions::record_patient_receipt),
+            post(routes::billing_actions::record_patient_receipt).layer(retry()),
         )
         .route(
             "/actions/billing/issueServiceInvoiceAction",
-            post(routes::billing_actions::issue_service_invoice),
+            post(routes::billing_actions::issue_service_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/voidInvoiceAction",
-            post(routes::billing_actions::void_invoice),
+            post(routes::billing_actions::void_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/adjustInvoiceAmountAction",
-            post(routes::billing_actions::adjust_invoice_amount),
+            post(routes::billing_actions::adjust_invoice_amount).layer(retry()),
         )
         .route(
             "/actions/billing/recordInvoiceRefundAction",
-            post(routes::billing_actions::record_invoice_refund),
+            post(routes::billing_actions::record_invoice_refund).layer(retry()),
         )
         .route(
             "/actions/billing/createPaymentPlanReminderAction",
@@ -314,7 +323,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/actions/billing/createPaymentPlanAction",
-            post(routes::billing_actions::create_payment_plan),
+            post(routes::billing_actions::create_payment_plan).layer(retry()),
         )
         .route(
             "/workspaces/accounting",
@@ -563,15 +572,15 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/actions/patient-app/confirmPortalAppointmentAction",
-            post(routes::portal_community_public::confirm_portal_appointment),
+            post(routes::portal_community_public::confirm_portal_appointment).layer(retry()),
         )
         .route(
             "/actions/patient-app/payPortalInvoiceAction",
-            post(routes::portal_community_public::pay_portal_invoice),
+            post(routes::portal_community_public::pay_portal_invoice).layer(retry()),
         )
         .route(
             "/actions/patient-app/acceptPortalTreatmentAction",
-            post(routes::portal_community_public::accept_portal_treatment),
+            post(routes::portal_community_public::accept_portal_treatment).layer(retry()),
         )
         .route(
             "/actions/patient-app/renewPortalConsentAction",
@@ -744,7 +753,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/actions/settings/generateSourceCommissionAccrualsAction",
-            post(routes::settings_crm::generate_source_commission_accruals),
+            post(routes::settings_crm::generate_source_commission_accruals).layer(retry()),
         )
         .route(
             "/actions/settings/updateSourceCommissionAccrualStatusAction",

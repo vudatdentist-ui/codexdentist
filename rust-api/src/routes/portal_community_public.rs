@@ -3226,8 +3226,16 @@ pub async fn retry_failed_notification(
                WHERE "id" = $2
                  AND "organizationId" = $3
                  AND "status" = 'FAILED'::"NotificationStatus"
+                 AND ("templateKey" IS NULL OR "templateKey" <> ALL($5))
                  AND ("clinicId" IS NULL OR "clinicId" = ANY($4))"#,
-            &[&now, &notification_id, org_id, clinic_ids],
+            &[
+                &now,
+                &notification_id,
+                org_id,
+                clinic_ids,
+                // Credential links are never stored, so they need a fresh request.
+                &crate::notification_delivery::CREDENTIAL_TEMPLATE_KEYS,
+            ],
         )
         .await?;
 

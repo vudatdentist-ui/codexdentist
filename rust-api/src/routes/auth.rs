@@ -1,6 +1,9 @@
 use crate::AppState;
 use crate::db::{AuditLogEntry, generate_id, to_utc_primitive, write_audit_log};
 use crate::error::{ApiError, ApiResult};
+use crate::notification_delivery::{
+    CredentialDelivery, deliver_credential_now, password_link, render_password_email,
+};
 use crate::permissions::{
     AppRole, RoleAssignment, RoleContext, can_use_all_clinics, normalize_role_assignments,
     primary_role_for_roles, roles_from_assignments,
@@ -25,7 +28,7 @@ use serde_json::json;
 use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 use zeroize::Zeroizing;
 
-const DUMMY_PASSWORD_HASH: &str = "pbkdf2_sha256$310000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
+const DUMMY_PASSWORD_HASH: &str = "pbkdf2_sha256$600000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000";
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -80,6 +83,11 @@ pub async fn login(
     state
         .rate_limiter
         .check_and_record(rate_limit_ip, &normalized_email)?;
+    // Password spraying uses many emails from one address. Without a trusted
+    // client address every caller would share one bucket, so skip it there.
+    if let Some(ip) = client_ip.as_deref() {
+        state.login_ip_limiter.check_and_record(ip, "")?;
+    }
 
     let hostname = extract_hostname(&headers, &state.config);
     let root_domain = &state.config.app_root_domain;
@@ -89,7 +97,7 @@ pub async fn login(
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
 
-    let mut db = state.pool.get().await?;
+    let db = state.pool.get().await?;
 
     let tenant_org_id: Option<String> = if let Some(ref slug) = tenant_slug {
         let row = db
@@ -135,7 +143,10 @@ pub async fn login(
         .map(|row| row.get::<_, String>(3))
         .unwrap_or_else(|| DUMMY_PASSWORD_HASH.to_owned());
 
+    // Hashing takes hundreds of milliseconds; do not occupy a pooled connection.
+    drop(db);
     let password_valid = verify_password_async(password, password_hash).await?;
+    let mut db = state.pool.get().await?;
 
     let Some(user_row) = user_row else {
         return Err(ApiError::Unauthorized);
@@ -716,7 +727,8 @@ pub async fn forgot_password(
             r#"
             SELECT u."id", u."organizationId", u."email", u."active",
                    (SELECT uc."clinicId" FROM "UserClinic" uc
-                    WHERE uc."userId" = u."id" LIMIT 1) AS clinic_id
+                    WHERE uc."userId" = u."id" LIMIT 1) AS clinic_id,
+                   u."fullName"
             FROM "User" u
             WHERE lower(u."email") = $1
             LIMIT 1
@@ -733,6 +745,7 @@ pub async fn forgot_password(
     let user_email: String = user_row.get(2);
     let active: bool = user_row.get(3);
     let clinic_id: Option<String> = user_row.get(4);
+    let full_name: String = user_row.get(5);
 
     let domain_allowed = tenant_org_id
         .as_deref()
@@ -797,7 +810,7 @@ pub async fn forgot_password(
 
         if inserted_token.is_ok() {
             let meta = json!({ "purpose": "PASSWORD_RESET" });
-            let _ = tx
+            let inserted_notification = tx
                 .execute(
                     r#"
                     INSERT INTO "Notification" (
@@ -837,7 +850,25 @@ pub async fn forgot_password(
                 },
             )
             .await;
-            let _ = tx.commit().await;
+            let committed = tx.commit().await.is_ok();
+            if committed && inserted_notification.is_ok() {
+                // Deliver in the background so response time does not reveal
+                // whether the account exists. The link is never stored.
+                let link = password_link(&state.config.app_base_url, &raw_token);
+                let delivery = CredentialDelivery {
+                    notification_id: notif_id,
+                    organization_id: org_id,
+                    clinic_id,
+                    user_id,
+                    recipient: user_email,
+                    subject: "Đặt lại mật khẩu Codexdentist".to_owned(),
+                    body: render_password_email(&full_name, &link, now + Duration::hours(1), false),
+                    template_key: "PASSWORD_RESET",
+                };
+                tokio::spawn(async move {
+                    deliver_credential_now(&state, delivery).await;
+                });
+            }
         }
     }
 

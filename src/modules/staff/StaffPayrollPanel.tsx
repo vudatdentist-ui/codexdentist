@@ -87,6 +87,8 @@ function noticeText(notice: string | null, language: Language) {
     "staff-payroll-policy-import-failed": { vi: "Import CSV chính sách lương thất bại.", en: "Payroll policy CSV import failed." },
     "staff-payroll-policy-bad-json": { vi: "JSON override chính sách lương không hợp lệ.", en: "Payroll policy override JSON is invalid." },
     "staff-payroll-run-missing": { vi: "Bảng lương không khả dụng cho thao tác này.", en: "The payroll run is not available for that action." },
+    "staff-payroll-overlap": { vi: "Kỳ này đã có bảng lương tính lương cơ bản cho nhân sự được chọn. Hãy hủy bảng lương cũ hoặc bỏ chọn lương cơ bản.", en: "Another payroll run already includes base salary for this period. Void that run or leave out base salary." },
+    "staff-payroll-self": { vi: "Bảng lương có lương của chính bạn nên cần chủ phòng khám duyệt và chi trả.", en: "This run includes your own pay, so the clinic owner must approve and pay it." },
     "staff-denied": { vi: "Vai trò này không thể quản lý bảng lương.", en: "This role cannot manage payroll." },
     "staff-payroll-date": { vi: "Chọn kỳ lương hợp lệ.", en: "Select a valid payroll period." },
     "staff-payroll-empty": { vi: "Không có accrual đủ điều kiện trong kỳ này.", en: "No earned accruals were found for that period." },
@@ -310,6 +312,7 @@ export function StaffPayrollPanel({
   const rawAttendanceLogs = staffPayrollWorkspace?.attendanceLogs ?? [];
   const rawLeaveRequests = staffPayrollWorkspace?.leaveRequests ?? [];
   const canMutate = staffPayrollWorkspace?.canMutate ?? false;
+  const canManageAllClinics = staffPayrollWorkspace?.canManageAllClinics ?? false;
   const [staffClinicFilter, setStaffClinicFilter] = useState("all");
   const visibleStaffClinicIds = useMemo(
     () => new Set(visibleClinics.map((clinic) => clinic.id)),
@@ -351,8 +354,13 @@ export function StaffPayrollPanel({
     staffClinicFilter === "all"
       ? visibleClinics
       : visibleClinics.filter((clinic) => clinic.id === staffClinicFilter);
+  // Organization-wide payroll is only available to roles that manage every clinic.
+  const payrollScope =
+    staffClinicFilter === "all" && !canManageAllClinics
+      ? visibleClinics[0]?.id ?? "all"
+      : staffClinicFilter;
   const selectedPayrollPolicy =
-    payrollPolicies.find((policy) => policy.scopeKey === staffClinicFilter) ??
+    payrollPolicies.find((policy) => policy.scopeKey === payrollScope) ??
     payrollPolicies.find((policy) => policy.scopeKey === "all") ??
     null;
   const payrollPolicyDefaults = {
@@ -1038,8 +1046,8 @@ export function StaffPayrollPanel({
           <PanelHeader icon={WalletCards} title={labels.createRun} action={labels.draft} />
           <details className="staff-workflow-details">
             <summary>{hrLabels.payrollPolicyWorkflow}</summary>
-          <form action={updatePayrollPolicyAction} className="staff-form" key={`policy-${staffClinicFilter}`}>
-            <input name="clinicId" type="hidden" value={staffClinicFilter} />
+          <form action={updatePayrollPolicyAction} className="staff-form" key={`policy-${payrollScope}`}>
+            <input name="clinicId" type="hidden" value={payrollScope} />
             <div className="settings-archive-note">
               {labels.currentPayrollPolicy}:{" "}
               {selectedPayrollPolicy?.name ?? labels.defaultRule}
@@ -1170,7 +1178,7 @@ export function StaffPayrollPanel({
             <label>
               {uiText[language].clinicScope}
               <select name="clinicId" disabled={!canMutate}>
-                <option value="all">{uiText[language].allClinics}</option>
+                {canManageAllClinics && <option value="all">{uiText[language].allClinics}</option>}
                 {formClinics.map((clinic) => (
                   <option value={clinic.id} key={clinic.id}>
                     {clinic.name}

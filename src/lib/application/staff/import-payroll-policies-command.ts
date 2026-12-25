@@ -3,6 +3,7 @@ import { accessibleClinicIds as allowedClinicIdsFor } from "@/lib/tenant-scope";
 import { Prisma } from "@prisma/client";
 import { canPerformAction } from "@/lib/actions/permissions";
 import { databaseActorId, parseMoney, } from "@/lib/form-validation";
+import { canUseAllClinics } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import type { AppSession } from "@/lib/session";
 import { failCommand } from "@/lib/application/command-failure";
@@ -46,7 +47,7 @@ export async function importPayrollPoliciesCommand(input: {
             : clinicName && clinicName.toLowerCase() !== "all clinics"
                 ? clinicByName.get(clinicName.toLowerCase())
                 : null;
-        if (scopeKey !== "all" && !clinic) {
+        if (!clinic && (scopeKey !== "all" || !canUseAllClinics(session))) {
             continue;
         }
         const resolvedScopeKey = clinic?.id ?? "all";

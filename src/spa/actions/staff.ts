@@ -5,6 +5,7 @@ export async function createPayrollRunFromAccrualsAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-payroll-created",
     errorNotice: "staff-database",
+    statusNotices: { 400: "staff-payroll-empty", 403: "staff-denied", 409: "staff-payroll-overlap" },
   });
 }
 
@@ -77,6 +78,7 @@ export async function approvePayrollRunAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-payroll-approved",
     errorNotice: "staff-database",
+    statusNotices: { 403: "staff-payroll-self", 404: "staff-payroll-run-missing", 409: "staff-payroll-run-missing" },
   });
 }
 
@@ -85,6 +87,7 @@ export async function markPayrollRunPaidAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-payroll-paid",
     errorNotice: "staff-database",
+    statusNotices: { 403: "staff-payroll-self", 404: "staff-payroll-run-missing", 409: "staff-payroll-run-missing" },
   });
 }
 
@@ -93,5 +96,6 @@ export async function voidPayrollRunAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-payroll-voided",
     errorNotice: "staff-database",
+    statusNotices: { 403: "staff-denied", 404: "staff-payroll-run-missing", 409: "staff-payroll-run-missing" },
   });
 }

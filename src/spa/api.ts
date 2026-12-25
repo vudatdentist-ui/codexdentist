@@ -309,6 +309,8 @@ export type RunFormActionOptions<T = Record<string, unknown>> = FormPayloadOptio
   errorRedirect?: string | ((err: { status: number; code: string; message?: string }, formData: FormData) => string);
   successNotice?: string;
   errorNotice?: string;
+  /** Notices for specific HTTP statuses; anything else uses errorNotice. */
+  statusNotices?: Partial<Record<number, string>>;
   basePath?: string;
 };
 
@@ -361,7 +363,7 @@ export async function runFormAction<T = Record<string, unknown>>(
     return;
   }
 
-  const notice = options?.errorNotice || result.code || "action-failed";
+  const notice = options?.statusNotices?.[result.status] || options?.errorNotice || result.code || "action-failed";
   const target = options?.basePath
     ? withNotice(options.basePath, notice)
     : currentPathWithNotice(notice);

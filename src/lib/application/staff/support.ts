@@ -1,6 +1,8 @@
 import "server-only";
 import { accessibleClinicIds as allowedClinicIdsFor } from "@/lib/tenant-scope";
 import { Prisma } from "@prisma/client";
+import { failCommand } from "@/lib/application/command-failure";
+import { canUseAllClinics, hasAnyRole } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import type { AppSession } from "@/lib/session";
 export async function findPayrollPolicy(session: AppSession, clinicId: string | null) {
@@ -241,6 +243,19 @@ export async function scopedStaffProfile(session: AppSession, staffProfileId: st
 export function vietnamStartOfToday() {
     return new Date(`${vietnamDateKey(new Date())}T00:00:00+07:00`);
 }
+/** Organization-wide payroll covers every clinic, so clinic-scoped roles are refused. */
+export function assertPayrollScope(session: AppSession, clinicId: string | null) {
+    const allowed = clinicId ? allowedClinicIdsFor(session).includes(clinicId) : canUseAllClinics(session);
+    if (!allowed) {
+        failCommand("staff-denied");
+    }
+}
+/** Only an Owner may approve or pay a run that contains their own salary. */
+export function assertPayrollSeparation(session: AppSession, run: NonNullable<Awaited<ReturnType<typeof scopedPayrollRun>>>) {
+    if (!hasAnyRole(session, ["OWNER"]) && run.lines.some((line) => line.staffProfile.userId === session.userId)) {
+        failCommand("staff-payroll-self");
+    }
+}
 export async function scopedPayrollRun(session: AppSession, payrollRunId: string) {
     if (!payrollRunId) {
         return null;
@@ -255,15 +270,14 @@ export async function scopedPayrollRun(session: AppSession, payrollRunId: string
                         in: allowedClinicIdsFor(session),
                     },
                 },
-                {
-                    clinicId: null,
-                },
+                ...(canUseAllClinics(session) ? [{ clinicId: null }] : []),
             ],
         },
         include: {
             lines: {
                 select: {
                     id: true,
+                    staffProfile: { select: { userId: true } },
                 },
             },
         },
