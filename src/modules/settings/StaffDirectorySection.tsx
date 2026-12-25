@@ -1,7 +1,7 @@
 "use client";
 import { LockKeyhole, UsersRound, } from "lucide-react";
 import { createStaffPasswordSetupLinkAction, toggleStaffStatusAction, updateStaffProfileAction, updateStaffRoleAction } from "@/app/(app)/settings/actions";
-import { EmptyState, PanelHeader } from "@/components/suite-primitives";
+import { Button, EmptyState, PanelHeader } from "@/shared/ui";
 import { type AppRole } from "@/lib/permissions";
 import { roleText, StatusPill } from "./settings-shared";
 import type { SettingsPanelModel } from "./settings-model";
@@ -115,13 +115,13 @@ export function StaffDirectorySection(model: Pick<SettingsPanelModel, "accountLa
                     </span>
                   </div>
                   <div className="settings-staff-card-actions">
-                    <button className="secondary-button" type="button" onClick={() => {
+                    <Button onClick={() => {
                         setSelectedStaffId(member.id);
                         setStaffConfigTab(isPatientAccount ? "security" : "profile");
                         setSettingsModal("staff-config");
                     }}>
                       {accountLabels.configureStaff}
-                    </button>
+                    </Button>
                   </div>
                   <details className="settings-staff-account-editor">
                     <summary>{accountLabels.accountControls}</summary>

@@ -146,7 +146,7 @@ test('actual Journey boundary hides mismatched editable content and keys all rec
   let query = new URLSearchParams('patientId=A');
   const { Activity } = require('react');
   const { PatientJourneyPanel } = load('src/modules/journey/PatientJourneyPanel.tsx', {
-    react: require('react'), 'react/jsx-runtime': require('react/jsx-runtime'),
+    react: require('react'), 'react/jsx-runtime': require('react/jsx-runtime'), 'lucide-react': require('lucide-react'),
     'next/navigation': { useRouter: () => ({ refresh() {} }), useSearchParams: () => query },
     '@/components/AppLanguage': { useAppLanguage: () => ({ language: 'vi' }) },
     './journey-model': { usePatientJourneyPanelModel() {} }, './journey-view': { PatientJourneyPanelView() {} },

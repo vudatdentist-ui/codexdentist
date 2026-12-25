@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { WorkspaceDialog } from "@/shared/ui/WorkspaceDialog/WorkspaceDialog";
+import { WorkspaceDialog } from "@/shared/ui";
 import { BankTransferInvoicePayment } from "./BankTransferInvoicePayment";
 import styles from "./BankTransferWorkspace.module.css";
 type Props = { patientId: string; invoiceNo: string; balance: number; language: "vi" | "en" };

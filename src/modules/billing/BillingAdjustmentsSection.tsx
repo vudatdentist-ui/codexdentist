@@ -2,7 +2,7 @@
 import { Bell, CreditCard, WalletCards } from "lucide-react";
 import { adjustInvoiceAmountAction, createPaymentPlanAction, recordInvoiceRefundAction, } from "@/app/(app)/billing/actions";
 import { MoneyInput } from "@/components/MoneyInput";
-import { PanelHeader } from "@/components/suite-primitives";
+import { Button, PanelHeader } from "@/shared/ui";
 import { receiptMethodLabel, } from "./billing-shared";
 import type { BillingPanelModel } from "./billing-model";
 export function BillingAdjustmentsSection(model: Pick<BillingPanelModel, "bt" | "billingAdvancedLabels" | "canMutate" | "adjustableInvoices" | "refundableInvoices" | "language" | "visiblePaymentPlans" | "formReady" | "formPatients" | "dueDate">) {
@@ -33,9 +33,9 @@ export function BillingAdjustmentsSection(model: Pick<BillingPanelModel, "bt" | 
                 {billingAdvancedLabels.reason}
                 <textarea name="reason" disabled={!canMutate}/>
               </label>
-              <button className="primary-button" type="submit" disabled={!canMutate || adjustableInvoices.length === 0}>
+              <Button variant="primary" type="submit" disabled={!canMutate || adjustableInvoices.length === 0}>
                 {billingAdvancedLabels.adjustment}
-              </button>
+              </Button>
             </form>
             </section>
 
@@ -73,9 +73,9 @@ export function BillingAdjustmentsSection(model: Pick<BillingPanelModel, "bt" | 
                 </select>
               </label>
               <input name="reference" placeholder={billingAdvancedLabels.reason} disabled={!canMutate}/>
-              <button className="primary-button" type="submit" disabled={!canMutate || refundableInvoices.length === 0}>
+              <Button variant="primary" type="submit" disabled={!canMutate || refundableInvoices.length === 0}>
                 {billingAdvancedLabels.refund}
-              </button>
+              </Button>
             </form>
             </section>
 
@@ -110,9 +110,9 @@ export function BillingAdjustmentsSection(model: Pick<BillingPanelModel, "bt" | 
                 {billingAdvancedLabels.reason}
                 <textarea name="note" disabled={!formReady}/>
               </label>
-              <button className="primary-button" type="submit" disabled={!formReady}>
+              <Button variant="primary" type="submit" disabled={!formReady}>
                 {billingAdvancedLabels.paymentPlan}
-              </button>
+              </Button>
             </form>
             </section>
           </div>

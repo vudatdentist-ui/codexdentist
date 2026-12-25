@@ -8,8 +8,7 @@ import { logoutAction } from "@/app/(app)/actions";
 import { WorkspaceNotifications, useNotificationReadState } from "@/components/WorkspaceNotifications";
 import { viewRoutes, type ViewKey } from "@/lib/permissions";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
-import { useDismissableDetails } from "@/shared/ui/dismissable-details";
-import { WorkspaceDialog } from "@/shared/ui/WorkspaceDialog/WorkspaceDialog";
+import { Button, IconButton, useDismissableDetails, WorkspaceDialog } from "@/shared/ui";
 import { WorkspaceIcon } from "@/workspaces/WorkspaceIcon";
 import { readBrowserStorage, writeBrowserStorage } from "@/shared/browser/storage";
 import { everydayWorkspaceViews, visibleWorkspaceNavigation, viewFromPath, workspaceShortcuts, workspaceChapters, workspaceStories, type StoryLanguage } from "@/workspaces/workspace-story";
@@ -101,9 +100,9 @@ export function AppTopbar({ activeLanguage, allChainsLabel, assistant, chainOpti
       <div className="topbar-actions">
         <div className="segmented language-switch" role="group" aria-label={languageLabel}>{(["vi", "en"] as const).map(language => <button key={language} type="button" className={activeLanguage === language ? "active" : ""} aria-pressed={activeLanguage === language} onClick={() => onLanguageChange(language)}>{language.toUpperCase()}</button>)}</div>
         {assistant}
-        <button className="icon-button" type="button" aria-label={notificationLabel} aria-haspopup="dialog" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(true)}><Bell size={19} aria-hidden="true" />{unreadCount > 0 && <span className="notification-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}</button>
+        <IconButton label={notificationLabel} aria-haspopup="dialog" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(true)}><Bell size={19} aria-hidden="true" />{unreadCount > 0 && <span className="notification-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}</IconButton>
         <details className="workspace-account" ref={account}><summary aria-label={vi ? "Tài khoản của tôi" : "My account"}><UserRound size={18} aria-hidden="true" /><span>{userName}</span><ChevronDown size={14} aria-hidden="true" /></summary>
-          <div className="workspace-account-menu"><strong>{userName}</strong><span>{roleLabel}</span><span>{organizationName}</span><PasskeySettings vi={vi} /><form action={logoutAction}><button className="secondary-button" type="submit"><LogOut size={16} aria-hidden="true" />{signOutLabel}</button></form></div>
+          <div className="workspace-account-menu"><strong>{userName}</strong><span>{roleLabel}</span><span>{organizationName}</span><PasskeySettings vi={vi} /><form action={logoutAction}><Button type="submit"><LogOut size={16} aria-hidden="true" />{signOutLabel}</Button></form></div>
         </details>
       </div>
     </div>

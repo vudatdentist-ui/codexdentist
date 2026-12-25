@@ -5,7 +5,7 @@ import { useState } from "react";
 import type { Appointment } from "@/lib/data";
 import type { BillingWorkspace } from "@/lib/billing-types";
 import type { StoryLanguage as Language } from "@/workspaces/workspace-story";
-import { WorkspaceDialog } from "@/shared/ui/WorkspaceDialog/WorkspaceDialog";
+import { Button, IconButton, WorkspaceDialog } from "@/shared/ui";
 import { isJourneyTodayAppointment, normalizeSearchText, patientCodeFor, patientSearchDisplayLabel, patientSearchMatches, patientVisitSortValue, type PatientSearchRecord } from "./patient-search";
 
 export function JourneyPatientMenu({
@@ -116,9 +116,9 @@ export function JourneyPatientMenu({
             <span>{language === "vi" ? "Hành trình điều trị" : "Treatment journey"}</span>
             <h3>{language === "vi" ? "Menu bệnh nhân" : "Patient menu"}</h3>
           </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label={language === "vi" ? "Đóng" : "Close"}>
+          <IconButton onClick={onClose} label={language === "vi" ? "Đóng" : "Close"}>
             <X size={17} aria-hidden="true" />
-          </button>
+          </IconButton>
         </header>
 
         <label className="search-field journey-patient-menu-search">
@@ -137,12 +137,12 @@ export function JourneyPatientMenu({
             <strong>{selectedPatient.name}</strong>
             <small>{patientSearchDisplayLabel(selectedPatient)}</small>
             <div>
-              <button type="button" className="secondary-button" onClick={() => onOpenProfile(selectedPatient.id)}>
+              <Button onClick={() => onOpenProfile(selectedPatient.id)}>
                 {language === "vi" ? "Hồ sơ" : "Profile"}
-              </button>
-              <button type="button" className="secondary-button" onClick={() => onOpenBilling(selectedPatient.id)}>
+              </Button>
+              <Button onClick={() => onOpenBilling(selectedPatient.id)}>
                 {language === "vi" ? "Thu tiền" : "Billing"}
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}

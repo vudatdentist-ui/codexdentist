@@ -2,6 +2,7 @@
 
 import { ArrowLeft, Download, Printer } from "lucide-react";
 import Link from "next/link";
+import { Button } from "@/shared/ui";
 
 export function InvoicePrintActions() {
   return (
@@ -14,10 +15,10 @@ export function InvoicePrintActions() {
         <Download size={16} aria-hidden="true" />
         Export CSV
       </a>
-      <button className="primary-button" type="button" onClick={() => window.print()}>
+      <Button variant="primary" onClick={() => window.print()}>
         <Printer size={16} aria-hidden="true" />
         Print invoice
-      </button>
+      </Button>
     </div>
   );
 }

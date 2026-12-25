@@ -1,10 +1,10 @@
 "use client";
-import { OperationalDialog, WorkspaceTabs } from "@/components/ui/WorkspaceControls";
+import { Button, IconButton, OperationalDialog, WorkspaceTabs } from "@/shared/ui";
 import { LockKeyhole, X } from "lucide-react";
 import { createStaffPasswordSetupLinkAction, toggleStaffStatusAction, updateStaffProfileAction, updateStaffRoleAction } from "@/app/(app)/settings/actions";
 import type { SettingsPanelModel } from "./settings-model";
-export function StaffAccountDialog(model: Pick<SettingsPanelModel, "accountLabels" | "setSettingsModal" | "setSelectedStaffId" | "selectedStaff" | "text" | "selectedStaffIsPatient" | "staffConfigTab" | "setStaffConfigTab" | "formReady" | "selectedStaffClinicOptions" | "selectedStaffAssignmentClinicId" | "activeFormClinics" | "staffAccountRoleOptions" | "selectedStaffAssignmentRoles" | "organizationWideRoleValues" | "confirmText">) {
-    const { accountLabels, setSettingsModal, setSelectedStaffId, selectedStaff, text, selectedStaffIsPatient, staffConfigTab, setStaffConfigTab, formReady, selectedStaffClinicOptions, selectedStaffAssignmentClinicId, activeFormClinics, staffAccountRoleOptions, selectedStaffAssignmentRoles, organizationWideRoleValues, confirmText } = model;
+export function StaffAccountDialog(model: Pick<SettingsPanelModel, "language" | "accountLabels" | "setSettingsModal" | "setSelectedStaffId" | "selectedStaff" | "text" | "selectedStaffIsPatient" | "staffConfigTab" | "setStaffConfigTab" | "formReady" | "selectedStaffClinicOptions" | "selectedStaffAssignmentClinicId" | "activeFormClinics" | "staffAccountRoleOptions" | "selectedStaffAssignmentRoles" | "organizationWideRoleValues" | "confirmText">) {
+    const { language, accountLabels, setSettingsModal, setSelectedStaffId, selectedStaff, text, selectedStaffIsPatient, staffConfigTab, setStaffConfigTab, formReady, selectedStaffClinicOptions, selectedStaffAssignmentClinicId, activeFormClinics, staffAccountRoleOptions, selectedStaffAssignmentRoles, organizationWideRoleValues, confirmText } = model;
     if (!selectedStaff)
         return null;
     return (<OperationalDialog label={accountLabels.accountControls} onClose={() => {
@@ -17,12 +17,12 @@ export function StaffAccountDialog(model: Pick<SettingsPanelModel, "accountLabel
                 <span>{accountLabels.accountControls}</span>
                 <h3>{selectedStaff.fullName}</h3>
               </div>
-              <button className="icon-button" type="button" onClick={() => {
+              <IconButton label={language === "vi" ? "Đóng" : "Close"} onClick={() => {
             setSettingsModal(null);
             setSelectedStaffId(null);
         }}>
                 <X size={16}/>
-              </button>
+              </IconButton>
             </div>
 
             <div className="settings-staff-config-summary">
@@ -113,9 +113,9 @@ export function StaffAccountDialog(model: Pick<SettingsPanelModel, "accountLabel
                   <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={!formReady}/>
                 </label>
                 <div className="progress-modal-actions">
-                  <button className="primary-button" type="submit" disabled={!formReady}>
+                  <Button variant="primary" type="submit" disabled={!formReady}>
                     {accountLabels.saveProfile}
-                  </button>
+                  </Button>
                 </div>
               </form>)}
 
@@ -148,9 +148,9 @@ export function StaffAccountDialog(model: Pick<SettingsPanelModel, "accountLabel
                   <small>{accountLabels.roleScopeHint}</small>
                 </fieldset>
                 <div className="progress-modal-actions">
-                  <button className="primary-button" type="submit" disabled={!formReady}>
+                  <Button variant="primary" type="submit" disabled={!formReady}>
                     {text.save}
-                  </button>
+                  </Button>
                 </div>
               </form>)}
 

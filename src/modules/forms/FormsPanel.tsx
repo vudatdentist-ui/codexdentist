@@ -5,7 +5,7 @@ import { normalizeSearchText } from "@/shared/search";
 import { patientCodeFor } from "@/lib/patient-presentation";
 
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { FileText, LockKeyhole, Printer, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
@@ -19,7 +19,6 @@ import {
 } from "@/app/(app)/forms/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import type { Patient } from "@/lib/data";
 import type { FormsWorkspace } from "@/lib/forms-types";
 import type { PatientWorkspace } from "@/lib/patient-types";
@@ -330,24 +329,21 @@ export function FormsPanel({
       </div>
 
       <div className="toolbar-actions">
-        <button
-          className="primary-button"
-          type="button"
+        <Button
+          variant="primary"
           disabled={!canMutate || patients.length === 0 || templates.length === 0}
           onClick={openAssignFormModal}
         >
           <ShieldCheck size={16} />
           {text.assign}
-        </button>
-        <button
-          className="secondary-button"
-          type="button"
+        </Button>
+        <Button
           disabled={!canMutate}
           onClick={() => setFormsModal("template")}
         >
           <FileText size={16} />
           {text.createTemplate}
-        </button>
+        </Button>
       </div>
 
       <nav className="forms-section-tabs" aria-label={text.heading}>
@@ -372,9 +368,9 @@ export function FormsPanel({
                 <span>{text.forms}</span>
                 <h3>{text.assign}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setFormsModal(null)} aria-label={text.close}>
+              <IconButton small onClick={() => setFormsModal(null)} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <input name="patientId" type="hidden" value={assignPatient?.id ?? ""} />
             <div className="staff-form modal-form-grid">
@@ -442,13 +438,13 @@ export function FormsPanel({
             ) : null}
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setFormsModal(null)}>
+              <Button onClick={() => setFormsModal(null)}>
                 {text.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canAssignForm}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canAssignForm}>
                 <ShieldCheck size={16} />
                 {text.assign}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -462,9 +458,9 @@ export function FormsPanel({
                 <span>{text.library}</span>
                 <h3>{text.createTemplate}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setFormsModal(null)} aria-label={text.close}>
+              <IconButton small onClick={() => setFormsModal(null)} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-form modal-form-grid">
             <label>
@@ -500,13 +496,13 @@ export function FormsPanel({
             </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setFormsModal(null)}>
+              <Button onClick={() => setFormsModal(null)}>
                 {text.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate}>
                 <FileText size={16} />
                 {text.save}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -520,9 +516,9 @@ export function FormsPanel({
                 <span>{printingFormTemplate.code} v{printingFormTemplate.version}</span>
                 <h3>{text.printTemplate}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setPrintingFormTemplateId("")} aria-label={text.close}>
+              <IconButton small onClick={() => setPrintingFormTemplateId("")} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-form">
               <div>
@@ -561,9 +557,9 @@ export function FormsPanel({
                 : "If no patient is selected, patient name, age, phone, visit reason/diagnosis, and address will be left blank on print."}
             </p>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setPrintingFormTemplateId("")}>
+              <Button onClick={() => setPrintingFormTemplateId("")}>
                 {text.cancel}
-              </button>
+              </Button>
               <Link
                 className="primary-button"
                 href={`/forms/template-print/${encodeURIComponent(printingFormTemplate.id)}${
@@ -605,9 +601,9 @@ export function FormsPanel({
                 <span>{completingForm.formNo} · {completingForm.templateCode} v{completingForm.templateVersion}</span>
                 <h3>{text.completeForm}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setCompletingFormId("")} aria-label={text.close}>
+              <IconButton small onClick={() => setCompletingFormId("")} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <input name="patientFormId" type="hidden" value={completingForm.id} />
             <div className="staff-form modal-form-grid">
@@ -655,13 +651,13 @@ export function FormsPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setCompletingFormId("")}>
+              <Button onClick={() => setCompletingFormId("")}>
                 {text.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canCompleteForm}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canCompleteForm}>
                 <ShieldCheck size={16} />
                 {text.complete}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -687,9 +683,9 @@ export function FormsPanel({
                 <span>{voidingForm.formNo}</span>
                 <h3>{text.void} · {voidingForm.patientName}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setVoidingFormId("")} aria-label={text.close}>
+              <IconButton small onClick={() => setVoidingFormId("")} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <input name="patientFormId" type="hidden" value={voidingForm.id} />
             <div className="staff-form">
@@ -709,12 +705,12 @@ export function FormsPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setVoidingFormId("")}>
+              <Button onClick={() => setVoidingFormId("")}>
                 {text.cancel}
-              </button>
-              <button className="primary-button danger" type="submit" disabled={!canMutate || !voidReason.trim()}>
+              </Button>
+              <Button variant="danger" type="submit" disabled={!canMutate || !voidReason.trim()}>
                 {text.void}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -784,18 +780,17 @@ export function FormsPanel({
             {templates.length > 0 ? (
               templates.map((template) => (
                 <article className="record-tile pharmacy-edit-tile" key={template.id}>
-                  <button
-                    className="icon-button small pharmacy-card-edit"
-                    type="button"
+                  <IconButton
+                    small className="pharmacy-card-edit"
                     onClick={() => {
                       setPrintingFormTemplateId(template.id);
                       setPrintFormPatientId("");
                       setPrintFormPatientQuery("");
                     }}
-                    aria-label={`${language === "vi" ? "In" : "Print"} ${template.name}`}
+                    label={`${language === "vi" ? "In" : "Print"} ${template.name}`}
                   >
                     <Printer size={15} />
-                  </button>
+                  </IconButton>
                   <span>{template.code} v{template.version}</span>
                   <strong>{template.name}</strong>
                   <small>

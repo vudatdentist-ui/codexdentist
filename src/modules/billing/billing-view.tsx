@@ -3,11 +3,10 @@ import { BillingCollectionSection } from "./BillingCollectionSection";
 import { BillingAdjustmentsSection } from "./BillingAdjustmentsSection";
 import { BillingInvoicesSection } from "./BillingInvoicesSection";
 import { BillingBalancesSection } from "./BillingBalancesSection";
-import { WorkspaceTabs } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, FilterBar, MetricCard, PanelHeader, RecordTile, WorkspaceTabs } from "@/shared/ui";
 import { FileText, UsersRound, WalletCards } from "lucide-react";
 import { createInvoiceAction, recordPatientReceiptAction, } from "@/app/(app)/billing/actions";
 import { MoneyInput } from "@/components/MoneyInput";
-import { EmptyState, MetricCard, PanelHeader, RecordTile } from "@/components/suite-primitives";
 import { formatVnd } from "@/lib/data";
 import { BillingPeriodFilter, BillingInvoiceFilter, workspaceMessageText, isJourneyCollectionMethod, collectionMethodLabel, patientCodeFor, } from "./billing-shared";
 import type { BillingPanelModel } from "./billing-model";
@@ -27,7 +26,13 @@ export function BillingPanelView(model: BillingPanelModel) {
           <span>{billingSearchSummary}</span>
         </div>) : null}
 
-      <div className="billing-operational-filters">
+      <FilterBar
+        activeCount={[billingClinicFilter, billingPeriodFilter, billingInvoiceFilter].filter(value => value !== "all").length}
+        label={language === "vi" ? "Bộ lọc" : "Filters"}
+        summary={language === "vi"
+            ? `${periodAppointments.length} lịch hẹn, ${scopedBillingPatients.length} bệnh nhân`
+            : `${periodAppointments.length} appointments, ${scopedBillingPatients.length} patients`}
+      >
         <label>
           {billingClinicLabel}
           <select value={billingClinicFilter} onChange={(event) => setBillingClinicFilter(event.target.value)}>
@@ -55,12 +60,7 @@ export function BillingPanelView(model: BillingPanelModel) {
               </option>))}
           </select>
         </label>
-        <span>
-          {language === "vi"
-            ? `${periodAppointments.length} lịch hẹn, ${scopedBillingPatients.length} bệnh nhân`
-            : `${periodAppointments.length} appointments, ${scopedBillingPatients.length} patients`}
-        </span>
-      </div>
+      </FilterBar>
 
       {(billingWorkspace?.message || notice) && (<div className={notice ? "schedule-alert action" : "schedule-alert"}>
           {notice ?? workspaceMessageText(billingWorkspace?.message, language)}
@@ -110,9 +110,9 @@ export function BillingPanelView(model: BillingPanelModel) {
 
       {selectedBillingPatient && (<>
       <div className="billing-selected-patient-bar">
-        <button className="secondary-button" onClick={() => selectBillingPatient("")} type="button">
+        <Button onClick={() => selectBillingPatient("")}>
           {bt.backToPatients}
-        </button>
+        </Button>
         <div>
           <strong>{selectedBillingPatient.name}</strong>
           <span>
@@ -145,9 +145,9 @@ export function BillingPanelView(model: BillingPanelModel) {
             </select>
           </label>
           <label>{billingAdvancedLabels.reason}<input name="reference" placeholder={billingAdvancedLabels.reason}/></label>
-          <button className="primary-button" type="submit" disabled={!canMutate}>
+          <Button variant="primary" type="submit" disabled={!canMutate}>
             {bt.recordReceiptOnly}
-          </button>
+          </Button>
         </form>
       </section>
 
@@ -199,10 +199,10 @@ export function BillingPanelView(model: BillingPanelModel) {
               {bt.dueDate}
               <input name="dueDate" type="date" defaultValue={dueDate} disabled={!formReady}/>
             </label>
-            <button className="primary-button" type="submit" disabled={!formReady}>
+            <Button variant="primary" type="submit" disabled={!formReady}>
               <WalletCards size={16}/>
               {bt.createInvoice}
-            </button>
+            </Button>
           </form>
         </div>
       </details>

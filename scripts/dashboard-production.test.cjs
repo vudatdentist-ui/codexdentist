@@ -299,7 +299,7 @@ function dashboardHtml(model, language) {
     'next/navigation': { useSearchParams: () => new URLSearchParams() },
     '@/app/(app)/dashboard/actions': {}, '@/components/AppLanguage': { useAppLanguage: () => ({ language }) },
     '@/components/WorkspaceNotifications': { NotificationComposer: () => null },
-    '@/components/suite-primitives': { EmptyState: () => null, PanelHeader: () => null, StatusPill: () => null },
+    '@/shared/ui': { EmptyState: () => null, PanelHeader: () => null, StatusPill: () => null },
   });
   return renderToStaticMarkup(React.createElement(Dashboard, model));
 }

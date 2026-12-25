@@ -1,15 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from "react";
-import { WorkspaceDialog } from "@/shared/ui/WorkspaceDialog/WorkspaceDialog";
-import { nextTabIndex } from "@/shared/ui/tab-navigation";
-
-export function OperationalDialog({ label, onClose, children }: {
-  label: string; onClose: () => void; children: ReactNode;
-}) {
-  return <WorkspaceDialog open onClose={onClose} title={label} closeLabel={label}
-    hideHeader className="operational-dialog">{children}</WorkspaceDialog>;
-}
+import { useLayoutEffect, useRef, type HTMLAttributes } from "react";
+import { nextTabIndex } from "./tab-navigation";
 
 export function WorkspaceTabs({ children, className = "", onKeyDown, ...props }: HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null);

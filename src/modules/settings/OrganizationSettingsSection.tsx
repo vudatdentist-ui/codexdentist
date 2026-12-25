@@ -2,7 +2,7 @@
 import { Archive, Bell, Building2, ShieldCheck, WalletCards } from "lucide-react";
 import Link from "next/link";
 import { createChairAction, createClinicAction, createOrganizationAction, createSourceCommissionPolicyAction, generateSourceCommissionAccrualsAction, sendNotificationTestAction, toggleClinicStatusAction, toggleChairStatusAction, toggleSourceCommissionPolicyAction, updateSourceCommissionAccrualStatusAction, updateClinicAction, updateChairAction, } from "@/app/(app)/settings/actions";
-import { EmptyState, PanelHeader, RecordTile } from "@/components/suite-primitives";
+import { EmptyState, PanelHeader, RecordTile } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { displayStatus, StatusPill } from "./settings-shared";
 import type { SettingsPanelModel } from "./settings-model";

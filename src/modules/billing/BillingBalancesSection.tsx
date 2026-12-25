@@ -1,6 +1,6 @@
 "use client";
 import { Bell, CreditCard, FileText, WalletCards } from "lucide-react";
-import { EmptyState, PanelHeader, RecordTile } from "@/components/suite-primitives";
+import { EmptyState, PanelHeader, RecordTile } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { displayStatus, statementKindLabel, statementBalanceLabel, patientCodeFor, } from "./billing-shared";
 import type { BillingPanelModel } from "./billing-model";

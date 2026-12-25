@@ -485,7 +485,8 @@ PostgreSQL on loopback. It races native global sequence initialization, verifies
 profile fields stay out of clinical payloads, proves bootstrap rollback, and checks
 repeat provisioning preserves customized inactive forms. CI also runs full runtime and
 browser suites. Ordered legacy CSS imports retain the original cascade (hash regression);
-new styles belong in the owning workspace stylesheet.
+new styles belong in the owning workspace stylesheet. `test:workspace` also rejects a second
+component set and hand-written primary, secondary, danger or icon buttons outside `src/shared/ui`.
 
 `browser:qa` also runs `scripts/money-input-browser-smoke.mjs` on a disposable
 loopback app/database. It types amounts one key at a time in uncontrolled receipt

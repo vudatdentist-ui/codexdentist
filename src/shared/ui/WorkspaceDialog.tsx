@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, type ReactNode, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
+import { IconButton } from "./Button";
 
 export function WorkspaceDialog({ open, onClose, title, closeLabel, className = "", hideHeader = false, children }: {
   open: boolean; onClose: () => void; title: string; closeLabel: string;
@@ -49,10 +50,18 @@ export function WorkspaceDialog({ open, onClose, title, closeLabel, className = 
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="workspace-dialog-surface">
         {!hideHeader && <header className="workspace-dialog-heading"><h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon-button" aria-label={closeLabel} onClick={onClose}><X size={20} aria-hidden="true" /></button>
+          <IconButton label={closeLabel} onClick={onClose}><X size={20} aria-hidden="true" /></IconButton>
         </header>}
         {open ? children : null}
       </div>
     </dialog>
   );
+}
+
+/** A dialog whose content brings its own heading and actions. */
+export function OperationalDialog({ label, onClose, children }: {
+  label: string; onClose: () => void; children: ReactNode;
+}) {
+  return <WorkspaceDialog open onClose={onClose} title={label} closeLabel={label}
+    hideHeader className="operational-dialog">{children}</WorkspaceDialog>;
 }

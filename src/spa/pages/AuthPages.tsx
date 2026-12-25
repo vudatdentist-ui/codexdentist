@@ -9,6 +9,7 @@ import { forgotPasswordAction, loginAction } from "../actions/login";
 import { resetPasswordAction } from "../actions/reset-password";
 import { completeFirstRunSetupAction } from "../actions/setup";
 import { createTrialAccountAction } from "../actions/signup";
+import { Button } from "@/shared/ui";
 
 export function SpaLoginPage() {
   const params = useSearchParams();
@@ -56,10 +57,10 @@ export function SpaLoginPage() {
             Mật khẩu
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
-          <button className="primary-button" type="submit">
+          <Button variant="primary" type="submit">
             <LockKeyhole size={16} />
             Đăng nhập
-          </button>
+          </Button>
         </form>
 
         <details className="forgot-password-panel">
@@ -69,9 +70,9 @@ export function SpaLoginPage() {
               Email tài khoản
               <input name="email" type="email" autoComplete="email" required />
             </label>
-            <button className="secondary-button" type="submit">
+            <Button type="submit">
               Gửi liên kết đặt lại mật khẩu
-            </button>
+            </Button>
           </form>
         </details>
       </section>
@@ -136,10 +137,10 @@ export function SpaResetPasswordPage() {
             <small className="login-help" id="password-requirements">
               Mật khẩu tối thiểu 10 ký tự. Password must be at least 10 characters.
             </small>
-            <button className="primary-button" type="submit">
+            <Button variant="primary" type="submit">
               <KeyRound size={16} />
               Lưu mật khẩu
-            </button>
+            </Button>
           </form>
         )}
       </section>

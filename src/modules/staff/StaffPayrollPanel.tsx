@@ -2,7 +2,7 @@
 import { padCodeNumber } from "@/lib/patient-presentation";
 
 
-import { OperationalDialog, WorkspaceTabs } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill, WorkspaceTabs } from "@/shared/ui";
 
 import { Activity, Building2, CalendarDays, FileText, WalletCards, X } from "lucide-react";
 import Link from "next/link";
@@ -27,7 +27,6 @@ import {
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { MoneyInput } from "@/components/MoneyInput";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import { formatVnd, type Clinic } from "@/lib/data";
 import type { StaffPayrollWorkspace } from "@/lib/payroll-types";
 import type { SettingsWorkspace } from "@/lib/settings-types";
@@ -746,7 +745,7 @@ export function StaffPayrollPanel({
         </div>
       )}
 
-      <div className="staff-filter-bar">
+      <FilterBar label={language === "vi" ? "Bộ lọc" : "Filters"}>
         <label>
           {hrLabels.clinicFilter}
           <select
@@ -761,7 +760,7 @@ export function StaffPayrollPanel({
             ))}
           </select>
         </label>
-      </div>
+      </FilterBar>
 
       <WorkspaceTabs className="segmented staff-section-tabs" role="tablist" aria-label={labels.heading}>
         {[
@@ -834,14 +833,12 @@ export function StaffPayrollPanel({
                 <span>{hrLabels.selectedDayModalTitle}</span>
                 <h3>{staffCalendarDayLabel(staffDayModalDay.dateKey, language)}</h3>
               </div>
-              <button
-                className="icon-button"
-                type="button"
+              <IconButton
                 onClick={() => setStaffDayModalDate(null)}
-                aria-label={hrLabels.close}
+                label={hrLabels.close}
               >
                 <X size={18} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-day-modal-grid">
               <StaffTodayList
@@ -1230,10 +1227,10 @@ export function StaffPayrollPanel({
                 disabled={!canMutate}
               />
             </label>
-            <button className="primary-button" type="submit" disabled={!canMutate}>
+            <Button variant="primary" type="submit" disabled={!canMutate}>
               <WalletCards size={16} />
               {labels.createRun}
-            </button>
+            </Button>
           </form>
           </details>
         </section>
@@ -1291,14 +1288,14 @@ export function StaffPayrollPanel({
               {hrLabels.notes}
               <textarea name="notes" disabled={!canMutate} />
             </label>
-            <button
-              className="primary-button"
+            <Button
+              variant="primary"
               type="submit"
               disabled={!canMutate || activeStaff.length === 0 || formClinics.length === 0}
             >
               <CalendarDays size={16} />
               {hrLabels.createShift}
-            </button>
+            </Button>
           </form>
           </details>
         </section>
@@ -1335,14 +1332,14 @@ export function StaffPayrollPanel({
               {hrLabels.notes}
               <textarea name="note" disabled={!canMutate} />
             </label>
-            <button
-              className="primary-button"
+            <Button
+              variant="primary"
               type="submit"
               disabled={!canMutate || activeStaff.length === 0 || formClinics.length === 0}
             >
               <Activity size={16} />
               {hrLabels.clockIn}
-            </button>
+            </Button>
           </form>
           </details>
         </section>
@@ -1390,10 +1387,10 @@ export function StaffPayrollPanel({
               {hrLabels.reason}
               <textarea name="reason" disabled={!canMutate} />
             </label>
-            <button className="primary-button" type="submit" disabled={!canMutate || activeStaff.length === 0}>
+            <Button variant="primary" type="submit" disabled={!canMutate || activeStaff.length === 0}>
               <FileText size={16} />
               {hrLabels.submitLeave}
-            </button>
+            </Button>
           </form>
           </details>
         </section>

@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { addCommunityCommentAction, createCommunityPostAction, deleteCommunityPostAction } from "@/app/(app)/community/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, PanelHeader } from "@/components/suite-primitives";
+import { Button, EmptyState, IconButton, PanelHeader } from "@/shared/ui";
 import { communityPosts } from "@/lib/data";
 import type { CommunityPostSummary, CommunityWorkspace } from "@/lib/community-types";
 
@@ -177,10 +177,10 @@ export function CommunityPanel({
             {text.tags}
             <input name="tags" placeholder={text.tagsPlaceholder} disabled={!formReady} />
           </label>
-          <button className="primary-button" type="submit" disabled={!formReady}>
+          <Button variant="primary" type="submit" disabled={!formReady}>
             <MessageSquareText size={16} />
             {text.publish}
-          </button>
+          </Button>
         </form>
       </section>
 
@@ -203,9 +203,9 @@ export function CommunityPanel({
                     }}
                   >
                     <input name="postId" type="hidden" value={post.id} />
-                    <button className="icon-button small danger-icon" type="submit" aria-label={text.delete}>
+                    <IconButton small className="danger-icon" type="submit" label={text.delete}>
                       <Trash2 size={16} />
-                    </button>
+                    </IconButton>
                   </form>
                 )}
               </div>

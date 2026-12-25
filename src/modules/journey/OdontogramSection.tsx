@@ -2,7 +2,7 @@
 import { Activity, WalletCards } from "lucide-react";
 import { createJourneyTreatmentServicesAction, } from "@/app/(app)/journey/actions";
 import { PatientOdontogramEditor } from "@/components/PatientOdontogramEditor";
-import { PanelHeader } from "@/components/suite-primitives";
+import { Button, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { archTargets, treatmentTargetLabel, serviceCatalogOptionName, } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
@@ -52,13 +52,13 @@ export function OdontogramSection(model: Pick<PatientJourneyPanelModel, "jt" | "
                           </option>))}
                       </select>
                     </label>
-                    <button className="primary-button" type={journeyServiceDatabaseReady ? "submit" : "button"} onClick={journeyServiceDatabaseReady
+                    <Button variant="primary" type={journeyServiceDatabaseReady ? "submit" : "button"} onClick={journeyServiceDatabaseReady
                 ? undefined
                 : addServicesFromOdontogram} disabled={!selectedLibraryService ||
                 selectedServiceTargets.length === 0}>
                       <WalletCards size={16}/>
                       {jt.odontogram.addService}
-                    </button>
+                    </Button>
                   </form>
                 </div>} initialOdontogram={selectedOdontogram} language={language} onSelectionChange={(teeth) => updateSelectedToothTargets(teeth.map((tooth) => `R${tooth}`))} patientId={selectedPatientKey} selectedTeeth={selectedToothTargets.map((tooth) => tooth.replace(/^R/, ""))}/>
           </section>);

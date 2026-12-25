@@ -1,5 +1,5 @@
 "use client";
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, type DataColumn, DataTable, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile } from "@/shared/ui";
 
 import {
   Activity,
@@ -15,12 +15,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import {
-  EmptyState,
-  MetricCard,
-  PanelHeader,
-  RecordTile,
-} from "@/components/suite-primitives";
 import { formatVnd, type Clinic } from "@/lib/data";
 import type { ReportsWorkspace } from "@/lib/reports-types";
 
@@ -241,6 +235,14 @@ export function ReportsPanel({
   const visibleReports = reportSource.filter((clinic) =>
     visibleClinicIds.has(clinic.clinicId),
   );
+  const reportColumns: Array<DataColumn<(typeof visibleReports)[number]>> = [
+    { key: "clinic", header: language === "vi" ? "Phòng khám" : "Clinic", cell: (clinic) => clinic.name },
+    { key: "visits", header: language === "vi" ? "Lượt hẹn" : "Visits", align: "end", cell: (clinic) => clinic.todayVisits },
+    { key: "collected", header: language === "vi" ? "Đã thu" : "Collected", align: "end", cell: (clinic) => formatVnd(clinic.collection) },
+    { key: "open", header: language === "vi" ? "Còn phải thu" : "Outstanding", align: "end", cell: (clinic) => formatVnd(clinic.openBalance) },
+    { key: "overdue", header: language === "vi" ? "Hóa đơn quá hạn" : "Overdue invoices", align: "end", cell: (clinic) => clinic.overdueInvoices },
+    { key: "consent", header: text.consentRenewals, align: "end", cell: (clinic) => clinic.consentRenewals },
+  ];
   const reportSummary = {
     production: sumBy(visibleReports, "production"),
     collection: sumBy(visibleReports, "collection"),
@@ -354,7 +356,8 @@ export function ReportsPanel({
 
       <p className="module-ai-note">{text.operationalCaveat}</p>
 
-      <form className="reports-filter-bar" action="/reports">
+      <form action="/reports">
+      <FilterBar activeCount={filterClinicId === "all" ? 0 : 1} label={language === "vi" ? "Bộ lọc" : "Filters"}>
         <label>
           {text.from}
           <input name="from" type="date" defaultValue={filterFrom} />
@@ -374,9 +377,10 @@ export function ReportsPanel({
             ))}
           </select>
         </label>
-        <button className="secondary-button compact-button" type="submit">
+        <Button compact type="submit">
           {text.filter}
-        </button>
+        </Button>
+      </FilterBar>
       </form>
 
       <section className="metric-grid reports-summary-grid">
@@ -664,14 +668,12 @@ export function ReportsPanel({
                   (selectedSource ? localizedSourceLabel(selectedSource.source, language) : null) ??
                   text.details}
               </h3>
-              <button
-                aria-label={text.close}
-                className="icon-button"
+              <IconButton
+                label={text.close}
                 onClick={() => setReportDrilldown(null)}
-                type="button"
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="record-grid">
               {selectedService && (
@@ -729,32 +731,13 @@ export function ReportsPanel({
 
       <section className="panel">
         <PanelHeader icon={WalletCards} title={text.reportTable} action={text.daily} />
-        <div className="report-table">
-          {visibleReports.length > 0 ? (
-            visibleReports.map((clinic) => (
-              <div className="report-table-row" key={clinic.clinicId}>
-                <strong>{clinic.name}</strong>
-                <span>
-                  {clinic.todayVisits} {text.visits}
-                </span>
-                <span>
-                  {formatVnd(clinic.collection)} {text.collected}
-                </span>
-                <span>
-                  {formatVnd(clinic.openBalance)} {text.open}
-                </span>
-                <span>
-                  {clinic.overdueInvoices} {text.overdue}
-                </span>
-                <span>
-                  {clinic.consentRenewals} {text.consentRenewals}
-                </span>
-              </div>
-            ))
-          ) : (
-            <EmptyState label={text.noData} />
-          )}
-        </div>
+        <DataTable
+          caption={text.reportTable}
+          columns={reportColumns}
+          empty={text.noData}
+          rowKey={(clinic) => clinic.clinicId}
+          rows={visibleReports}
+        />
       </section>
     </section>
   );

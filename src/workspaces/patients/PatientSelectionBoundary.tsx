@@ -4,6 +4,7 @@ import { Activity, useEffect, useRef, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { resolvePatientSelection } from "./patient-selection-state";
+import { Button } from "@/shared/ui";
 
 function PatientRecordOwner({ children }: { children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
@@ -48,7 +49,7 @@ export function PatientSelectionBoundary({ available, patientIds, selectedPatien
   return <>
     {state !== "ready" && <section className="panel patient-selection-notice" role="status" aria-live="polite">
       <h2>{labels[state]}</h2>
-      {state === "unavailable" && <button className="secondary-button" type="button" onClick={() => router.refresh()}>{labels.retry}</button>}
+      {state === "unavailable" && <Button onClick={() => router.refresh()}>{labels.retry}</Button>}
     </section>}
     {/* Keep a temporary invalid URL from discarding the current record's draft.
         A different valid patient gets a fresh owner for every draft and dialog. */}

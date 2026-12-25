@@ -1,7 +1,7 @@
 "use client";
 import { FileText, Stethoscope, UsersRound } from "lucide-react";
 import { createClinicalNoteAction } from "@/app/(app)/clinical/actions";
-import { PanelHeader } from "@/components/suite-primitives";
+import { Button, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { displayStatus, patientCodeFor, patientClassCodeFor, patientInitials } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
@@ -150,10 +150,10 @@ export function PatientOverviewSection(model: Pick<PatientJourneyPanelModel, "jt
                 {jt.plan.planField}
                 <textarea name="treatmentPlan" defaultValue={selectedTreatmentPlanText} onChange={(event) => updateTreatmentDraft("plan", event.target.value)} placeholder={jt.plan.planPlaceholder} disabled={!canEditTreatmentPlan || !journeyRecordsReady}/>
               </label>
-              <button className="primary-button clinical-wide" type="submit" disabled={!clinicalReady}>
+              <Button variant="primary" className="clinical-wide" type="submit" disabled={!clinicalReady}>
                 <FileText size={16}/>
                 {jt.clinical.save}
-              </button>
+              </Button>
             </form>
           </section>
           </section>);

@@ -4,8 +4,7 @@ import { OdontogramSection } from "./OdontogramSection";
 import { TreatmentServicesSection } from "./TreatmentServicesSection";
 import { JourneyTimelineSection } from "./JourneyTimelineSection";
 import { TreatmentProgressDialog } from "./TreatmentProgressDialog";
-import { RecordSectionNav } from "@/components/ui/RecordSectionNav";
-import { EmptyState } from "@/components/suite-primitives";
+import { EmptyState, IconButton, RecordSectionNav } from "@/shared/ui";
 import type { PatientJourneyPanelModel } from "./journey-model";
 export function PatientJourneyPanelView(model: PatientJourneyPanelModel) {
     const { jt, notice, selectedPatient, openTimelineImage, setOpenTimelineImage, pendingProgressUpdate, messages, searchSummary, } = model;
@@ -39,9 +38,9 @@ export function PatientJourneyPanelView(model: PatientJourneyPanelModel) {
 
       {openTimelineImage && (<div className="image-lightbox" role="dialog" aria-modal="true" aria-label={openTimelineImage.alt} onClick={() => setOpenTimelineImage(null)}>
           <div className="image-lightbox-panel" onClick={(event) => event.stopPropagation()}>
-            <button className="icon-button image-lightbox-close" type="button" onClick={() => setOpenTimelineImage(null)} aria-label={jt.timeline.closeImage}>
+            <IconButton className="image-lightbox-close" onClick={() => setOpenTimelineImage(null)} label={jt.timeline.closeImage}>
               ×
-            </button>
+            </IconButton>
             <img src={openTimelineImage.src} alt={openTimelineImage.alt}/>
             <span>{openTimelineImage.alt}</span>
           </div>

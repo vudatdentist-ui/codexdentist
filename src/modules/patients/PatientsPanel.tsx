@@ -2,7 +2,7 @@
 import { patientCodeFor, patientGenderLabel, patientLeadSourceOptions } from "@/lib/patient-presentation";
 
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, IconButton, OperationalDialog, PanelHeader } from "@/shared/ui";
 
 import { ArrowRight, CalendarDays, CreditCard, SquarePen, UserRoundPlus, UsersRound, X } from "lucide-react";
 import Link from "next/link";
@@ -16,7 +16,6 @@ import {
 } from "@/app/(app)/patients/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, PanelHeader } from "@/components/suite-primitives";
 import { formatVnd, type Clinic, type Patient } from "@/lib/data";
 import type { PatientWorkspace } from "@/lib/patient-types";
 import type { AppRole } from "@/lib/permissions";
@@ -223,9 +222,8 @@ export function PatientsPanel({
       )}
 
       <div className="service-action-row">
-        <button
-          className="primary-button"
-          type="button"
+        <Button
+          variant="primary"
           disabled={!canMutate}
           onClick={() => {
             setCreatePatientPhone("");
@@ -235,7 +233,7 @@ export function PatientsPanel({
         >
           <UserRoundPlus size={16} aria-hidden="true" />
           {text.createPatient}
-        </button>
+        </Button>
       </div>
 
       {createPatientModalOpen && (
@@ -251,14 +249,13 @@ export function PatientsPanel({
                 <span>{text.frontDesk}</span>
                 <h3>{text.newPatient}</h3>
               </div>
-              <button
-                className="icon-button small"
-                type="button"
+              <IconButton
+                small
                 onClick={closeCreatePatientModal}
-                aria-label={language === "vi" ? "Đóng" : "Close"}
+                label={language === "vi" ? "Đóng" : "Close"}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="patient-form modal-form-grid">
               <label>
@@ -354,17 +351,15 @@ export function PatientsPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button
-                className="secondary-button"
-                type="button"
+              <Button
                 onClick={closeCreatePatientModal}
               >
                 {language === "vi" ? "Hủy" : "Cancel"}
-              </button>
-              <button className="primary-button" type="submit" disabled={!formReady}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!formReady}>
                 <UsersRound size={16} />
                 {text.createPatient}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -493,15 +488,14 @@ export function PatientsPanel({
                   >
                     <CalendarDays size={16} aria-hidden="true" />{text.openSchedule}
                   </Link>
-                  <button
-                    className="secondary-button patient-edit-action"
-                    type="button"
+                  <Button
+                    className="patient-edit-action"
                     disabled={!formReady}
                     onClick={() => setEditPatientModalOpen(true)}
                   >
                     <SquarePen size={16} aria-hidden="true" />
                     {text.editProfile}
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -577,14 +571,13 @@ export function PatientsPanel({
                         <span>{patientCodeFor(selectedPatient)}</span>
                         <h3>{text.editProfile}</h3>
                       </div>
-                      <button
-                        className="icon-button small"
-                        type="button"
+                      <IconButton
+                        small
                         onClick={() => setEditPatientModalOpen(false)}
-                        aria-label={language === "vi" ? "Đóng" : "Close"}
+                        label={language === "vi" ? "Đóng" : "Close"}
                       >
                         <X size={16} />
-                      </button>
+                      </IconButton>
                     </div>
 
                     <form
@@ -616,9 +609,9 @@ export function PatientsPanel({
                           required
                         />
                       </label>
-                      <button className="secondary-button" type="submit" disabled={!canGovernLeadSource}>
+                      <Button type="submit" disabled={!canGovernLeadSource}>
                         {text.saveLeadSource}
-                      </button>
+                      </Button>
                       <small>{text.leadSourceLocked}</small>
                     </form>
 
@@ -734,16 +727,14 @@ export function PatientsPanel({
                         />
                       </label>
                       <div className="progress-modal-actions patient-wide">
-                        <button
-                          className="secondary-button"
-                          type="button"
+                        <Button
                           onClick={() => setEditPatientModalOpen(false)}
                         >
                           {language === "vi" ? "Hủy" : "Cancel"}
-                        </button>
-                        <button className="primary-button" type="submit" disabled={!formReady}>
+                        </Button>
+                        <Button variant="primary" type="submit" disabled={!formReady}>
                           {text.saveProfile}
-                        </button>
+                        </Button>
                       </div>
                     </form>
                   </div>

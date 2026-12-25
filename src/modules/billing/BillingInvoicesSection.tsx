@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BankTransferInvoiceDialog } from "@/workspaces/integrations/BankTransferInvoiceDialog";
 import { recordPaymentAction, voidInvoiceAction } from "@/app/(app)/billing/actions";
 import { MoneyInput } from "@/components/MoneyInput";
-import { EmptyState, } from "@/components/suite-primitives";
+import { EmptyState } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { StatusPill, isCollectableInvoice, receiptMethodLabel, displayServiceInstanceCode } from "./billing-shared";
 import type { BillingPanelModel } from "./billing-model";

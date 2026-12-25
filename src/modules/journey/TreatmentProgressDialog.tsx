@@ -1,5 +1,5 @@
 "use client";
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, OperationalDialog } from "@/shared/ui";
 import { ClipboardList, } from "lucide-react";
 import { recordJourneyServiceProgressAction } from "@/app/(app)/journey/actions";
 import { StatusPill, serviceProgressLabelFromPercent, } from "./journey-shared";
@@ -81,13 +81,13 @@ export function TreatmentProgressDialog(model: Pick<PatientJourneyPanelModel, "j
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setPendingProgressUpdate(null)}>
+              <Button onClick={() => setPendingProgressUpdate(null)}>
                 {language === "vi" ? "Hủy" : "Cancel"}
-              </button>
-              <button className="primary-button" type="submit">
+              </Button>
+              <Button variant="primary" type="submit">
                 <ClipboardList size={16}/>
                 {jt.services.recordProgress}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>);

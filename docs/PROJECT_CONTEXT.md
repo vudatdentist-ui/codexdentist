@@ -163,6 +163,11 @@ This is a target, not a claim that the baseline already has every directory.
 - `workspaces` compose UI from features/domain read contracts; they must not call Prisma, object storage, or provider SDKs directly.
 - `app` is transport/composition. Server Actions and route handlers should parse/authenticate/dispatch/map responses rather than contain duplicated domain business logic.
 
+`src/shared/ui` is the only component set. Screens import buttons, fields, filter bars,
+tables, empty states, tabs and dialogs from its entry point, and their look lives in
+`src/styles/components.css`; add a missing component there instead of styling a new one
+inside a screen.
+
 Legacy `src/components`, `src/modules`, and broad `src/lib` code are migration territory. Do not perform a rewrite solely to make paths look clean. Move code when a bounded use-case is being changed and can be verified behind the gates below.
 
 ## 5. Canonical Bounded Contexts

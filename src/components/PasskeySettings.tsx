@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
-import { WorkspaceDialog } from "@/shared/ui/WorkspaceDialog/WorkspaceDialog";
+import { Button, WorkspaceDialog } from "@/shared/ui";
 import { fetchRustJson } from "@/spa/api";
 import { changePasskey, supported } from "@/spa/passkeys";
 
@@ -46,9 +46,9 @@ export function PasskeySettings({ vi }: { vi: boolean }) {
   }
 
   return <>
-    <button className="secondary-button" type="button" onClick={() => setOpen(true)} aria-haspopup="dialog">
+    <Button onClick={() => setOpen(true)} aria-haspopup="dialog">
       <KeyRound size={16} aria-hidden="true" />{title}
-    </button>
+    </Button>
     <WorkspaceDialog open={open} title={title} closeLabel={vi ? "Đóng" : "Close"} onClose={() => { if (!busy) setOpen(false); }}>
       <p>{vi ? "Sau khi thêm passkey, mỗi lần đăng nhập cần cả mật khẩu và passkey. Hãy thêm một passkey dự phòng để tránh mất quyền truy cập." : "Sign in with both your password and a passkey. Add a spare passkey to avoid losing access."}</p>
       {!supported() ? <p>{vi ? "Hãy cập nhật trình duyệt để dùng passkey." : "Update your browser to use passkeys."}</p> : keys && (
@@ -56,10 +56,10 @@ export function PasskeySettings({ vi }: { vi: boolean }) {
           <label>{vi ? "Mật khẩu hiện tại" : "Current password"}
             <input type="password" name="password" autoComplete="current-password" required />
           </label>
-          <button type="submit" className="primary-button" disabled={busy || keys.length >= 8}>{vi ? "Thêm passkey" : "Add passkey"}</button>
+          <Button type="submit" variant="primary" disabled={busy || keys.length >= 8}>{vi ? "Thêm passkey" : "Add passkey"}</Button>
           {keys.map(key => <div key={key.id}>
             <span>Passkey · {new Date(key.created.replace(" ", "T") + "Z").toLocaleString(vi ? "vi-VN" : "en-US")} · {key.id.slice(-6)} </span>
-            <button type="submit" name="remove" value={key.id} disabled={busy} className="secondary-button">{vi ? "Gỡ" : "Remove"}</button>
+            <Button type="submit" name="remove" value={key.id} disabled={busy}>{vi ? "Gỡ" : "Remove"}</Button>
           </div>)}
         </form>
       )}

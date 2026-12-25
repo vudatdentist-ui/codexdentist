@@ -2,7 +2,7 @@
 import { normalizeSearchText } from "@/shared/search";
 
 
-import { OperationalDialog, WorkspaceTabs } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill, WorkspaceTabs } from "@/shared/ui";
 
 import { ClipboardList, Settings, Trash2, WalletCards, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -20,7 +20,6 @@ import {
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { MoneyInput } from "@/components/MoneyInput";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import { formatVnd } from "@/lib/data";
 import type { ServicesWorkspace } from "@/lib/services-types";
 
@@ -313,19 +312,17 @@ export function ServicesPanel({
 
       <div className="service-action-row">
         {serviceSection === "catalog" ? (
-          <button
-            className="primary-button"
-            type="button"
+          <Button
+            variant="primary"
             disabled={!canMutate || categories.length === 0}
             onClick={() => setServiceModal("service")}
           >
             <ClipboardList size={16} />
             {labels.addService}
-          </button>
+          </Button>
         ) : (
-          <button
-            className="primary-button"
-            type="button"
+          <Button
+            variant="primary"
             disabled={!canMutate}
             onClick={() => {
               setPolicyDraftShares(defaultServicePolicyDraftShares);
@@ -334,20 +331,16 @@ export function ServicesPanel({
           >
             <WalletCards size={16} />
             {labels.addPolicy}
-          </button>
+          </Button>
         )}
       </div>
 
       {serviceSection === "catalog" && (
-        <div className="service-catalog-toolbar">
-          <label>
-            <span>{labels.searchServices}</span>
-            <input
+        <FilterBar label={language === "vi" ? "Bộ lọc" : "Filters"} leading={<input aria-label={labels.searchServices} type="search"
               value={serviceSearchText}
               onChange={(event) => setServiceSearchText(event.currentTarget.value)}
               placeholder={labels.searchServicesPlaceholder}
-            />
-          </label>
+            />}>
           <label>
             <span>{labels.category}</span>
             <select
@@ -362,7 +355,7 @@ export function ServicesPanel({
               ))}
             </select>
           </label>
-        </div>
+        </FilterBar>
       )}
 
       {serviceModal === "service" && (
@@ -378,14 +371,12 @@ export function ServicesPanel({
                 <span>{labels.catalog}</span>
                 <h3>{labels.addService}</h3>
               </div>
-              <button
-                className="icon-button"
-                type="button"
+              <IconButton
                 onClick={() => setServiceModal(null)}
-                aria-label={labels.close}
+                label={labels.close}
               >
                 <X size={18} />
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid service-modal-grid">
               <label>
@@ -431,20 +422,18 @@ export function ServicesPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button
-                className="secondary-button"
-                type="button"
+              <Button
                 onClick={() => setServiceModal(null)}
               >
                 {labels.cancel}
-              </button>
-              <button
-                className="primary-button"
+              </Button>
+              <Button
+                variant="primary"
                 type="submit"
                 disabled={!canMutate || categories.length === 0}
               >
                 {labels.addService}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -463,14 +452,12 @@ export function ServicesPanel({
                 <span>{labels.policy}</span>
                 <h3>{labels.addPolicy}</h3>
               </div>
-              <button
-                className="icon-button"
-                type="button"
+              <IconButton
                 onClick={() => setServiceModal(null)}
-                aria-label={labels.close}
+                label={labels.close}
               >
                 <X size={18} />
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid service-modal-grid">
               <label>
@@ -551,16 +538,14 @@ export function ServicesPanel({
               </div>
             )}
             <div className="progress-modal-actions">
-              <button
-                className="secondary-button"
-                type="button"
+              <Button
                 onClick={() => setServiceModal(null)}
               >
                 {labels.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate || Boolean(policyDraftWarning)}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate || Boolean(policyDraftWarning)}>
                 {labels.addPolicy}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -598,17 +583,17 @@ export function ServicesPanel({
                         }}
                       >
                         <input name="policyId" type="hidden" value={policy.id} />
-                        <button
-                          className="icon-button small danger-icon"
+                        <IconButton
+                          small className="danger-icon"
                           type="submit"
-                          aria-label={
+                          label={
                             language === "vi"
                               ? "Xóa chính sách lương"
                               : "Delete pay policy"
                           }
                         >
                           <Trash2 size={16} />
-                        </button>
+                        </IconButton>
                       </form>
                     )}
                   </div>
@@ -673,9 +658,8 @@ export function ServicesPanel({
                   </div>
                   <div className="service-policy-actions">
                     <StatusPill status={service.status} />
-                    <button
-                      className="secondary-button compact-button"
-                      type="button"
+                    <Button
+                      compact
                       onClick={() => {
                         setEditingServiceId(service.id);
                         setServiceConfigTab("details");
@@ -683,7 +667,7 @@ export function ServicesPanel({
                     >
                       <Settings size={16} />
                       {labels.configure}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </article>
@@ -706,14 +690,13 @@ export function ServicesPanel({
                 <span>{editingService.code}</span>
                 <h3>{editingService.name}</h3>
               </div>
-              <button
-                className="icon-button small"
-                type="button"
+              <IconButton
+                small
                 onClick={() => setEditingServiceId("")}
-                aria-label={labels.close}
+                label={labels.close}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
 
             <WorkspaceTabs className="service-config-tabs" role="tablist" aria-label={labels.configure}>
@@ -819,10 +802,10 @@ export function ServicesPanel({
                   }}
                 >
                   <input name="serviceId" type="hidden" value={editingService.id} />
-                  <button className="danger-button" type="submit">
+                  <Button variant="danger" type="submit">
                     <Trash2 size={16} />
                     {labels.deleteService}
-                  </button>
+                  </Button>
                 </form>
               )}
             </>

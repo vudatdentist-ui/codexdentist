@@ -26,7 +26,7 @@ test('all financial safety denials have actionable Vietnamese and English notice
   const { visibleActionNoticeParam, shouldKeepActionNotice } = load('src/lib/action-notices.ts');
   assert.equal(shouldKeepActionNotice('billing-refund-recorded'), false);
   const { noticeText } = load('src/modules/billing/billing-shared.tsx', {
-    'react/jsx-runtime': {}, '@/components/AppLanguage': {}, '@/components/suite-primitives': {},
+    'react/jsx-runtime': {}, '@/components/AppLanguage': {}, '@/shared/ui': {},
     '@/lib/data': {}, '@/lib/billing-presentation': {}, '@/lib/patient-presentation': {},
   });
   for (const code of ['billing-money-invalid', 'billing-invoice-adjustment-locked',

@@ -5,14 +5,14 @@ import { useFormStatus } from "react-dom";
 import { ArrowRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { createWorkItemAction } from "@/app/(app)/dashboard/actions";
-import { useDismissableDetails } from "@/shared/ui/dismissable-details";
+import { Button, useDismissableDetails } from "@/shared/ui";
 import { buildAiNativeBriefing, inferTopic, type AssistantInput } from "@/lib/ai-native";
 
 function ConfirmTask({ vi }: { vi: boolean }) {
   const { pending } = useFormStatus();
-  return <button className="primary-button" disabled={pending} type="submit">
+  return <Button variant="primary" disabled={pending} type="submit">
     {pending ? (vi ? "Đang giao…" : "Assigning…") : (vi ? "Xác nhận giao việc" : "Confirm assignment")}
-  </button>;
+  </Button>;
 }
 
 export function AiNativeAssistant(input: AssistantInput) {
@@ -80,7 +80,7 @@ export function AiNativeAssistant(input: AssistantInput) {
       </select></label>
       <label>{text("Hạn xử lý", "Due date")}<input type="date" required name="dueAt" /></label>
       <label>{text("Ghi chú", "Notes")}<textarea rows={3} name="detail" defaultValue={selected.note} /></label>
-      <button type="button" className="secondary-button" onClick={() => setDraft(null)}>{text("Hủy bản nháp", "Discard draft")}</button>
+      <Button onClick={() => setDraft(null)}>{text("Hủy bản nháp", "Discard draft")}</Button>
       <ConfirmTask vi={vi} />
     </form>}
     </div>
