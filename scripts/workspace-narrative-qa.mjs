@@ -288,6 +288,39 @@ try {
       }
     }
   });
+  await test('Front desk: schedule first, phone shortcuts and a way out of a forbidden page', async () => {
+    const desk = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    const deskPage = await desk.newPage();
+    deskPage.on('pageerror', error => errors.push(error.message));
+    try {
+      await loginForBrowserAudit(deskPage, { baseUrl: base, email: 'frontdesk@nhavista.vn',
+        password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!', evidencePath: `${output}/login-failure-front-desk` });
+      for (const [width, height, limit] of [[1440, 900, 400], [390, 844, 500]]) {
+        await deskPage.setViewportSize({width,height});
+        await deskPage.goto(`${base}/schedule`); await deskPage.waitForLoadState('networkidle');
+        const top = await deskPage.locator('.schedule-row:not(.schedule-row-head), .schedule-empty-row').first().evaluate(node => node.getBoundingClientRect().top + scrollY);
+        assert.ok(top < limit, `The schedule must start above ${limit}px at ${width}px, got ${top}`);
+        await deskPage.screenshot({path:`${output}/front-desk-schedule-${width}.png`});
+      }
+      const shortcuts = deskPage.locator('.workspace-shortcuts');
+      assert.deepEqual(await shortcuts.locator('a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['/schedule','/patients','/journey','/billing']);
+      assert.equal(await shortcuts.locator('[aria-current=page]').getAttribute('href'), '/schedule');
+      await shortcuts.locator('a[href="/patients"]').click();
+      await deskPage.waitForURL(url => url.pathname === '/patients');
+      await shortcuts.getByRole('button').click();
+      const menu = deskPage.locator('.workspace-menu-dialog');
+      await menu.waitFor({state:'visible'});
+      assert.equal(await menu.locator('a[href="/lab"]').count(), 1, 'The full menu keeps every permitted destination');
+      assert.equal(await menu.locator('a[href="/dashboard"]').count(), 0);
+      await deskPage.keyboard.press('Escape');
+      await deskPage.goto(`${base}/unauthorized`); await deskPage.waitForLoadState('networkidle');
+      await deskPage.getByRole('heading', {name:'Bạn chưa có quyền mở trang này', exact:true}).waitFor();
+      await deskPage.screenshot({path:`${output}/front-desk-access-denied.png`});
+      await deskPage.locator('.access-denied a').click();
+      await deskPage.waitForURL(url => url.pathname === '/schedule');
+      await deskPage.locator('.story-topbar').waitFor();
+    } finally { await desk.close(); }
+  });
   await test('Runtime has no unhandled page errors', async () => assert.deepEqual(errors,[]));
 } catch(error) {
   console.error(error); process.exitCode=1;

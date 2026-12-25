@@ -33,15 +33,15 @@ export function OperationsWorkspaceShell({ view, permittedViews, userName, organ
     <div className="app-shell">
       <AppSidebar activeView={view} language={language} permittedViews={new Set(permittedViews)} />
       <main className="workspace">
-        <AppTopbar activeLanguage={language} alertsLabel="Alerts" allChainsLabel={t.allChains}
+        <AppTopbar assistant={assistant && <AiNativeAssistant key={[assistant.scope, view, language].join(":")}
+          vi={language === "vi"} permittedViews={new Set(permittedViews)}
+          operations={assistant.operations} taskInboxWorkspace={assistant.taskInboxWorkspace} />}
+          activeLanguage={language} alertsLabel="Alerts" allChainsLabel={t.allChains}
           chainOptions={[]} chainScopeId="all" chainScopeLabel={t.chainScope}
           currentPath={viewRoutes[view]} eyebrow="" inboxLabel={t.inbox} languageLabel={t.language}
           onChainScopeChange={() => undefined} onLanguageChange={setLanguage}
           organizationName={organizationName} roleLabel={roleLabel}
           signOutLabel={t.signOut} title={t.titles[view]} userName={userName} />
-        {assistant && <AiNativeAssistant key={[assistant.scope, view, language].join(":")}
-          vi={language === "vi"} permittedViews={new Set(permittedViews)}
-          operations={assistant.operations} taskInboxWorkspace={assistant.taskInboxWorkspace} />}
         <div className="operations-workspace-content">{children}</div>
       </main>
     </div>

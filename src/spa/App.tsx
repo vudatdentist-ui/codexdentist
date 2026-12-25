@@ -3,7 +3,6 @@ import Link from "next/link";
 import { LandingPage } from "@/app/_landing/LandingPage";
 import DocsPage from "@/app/docs/page";
 import FeaturesPage from "@/app/features/page";
-import UnauthorizedPage from "@/app/(app)/unauthorized/page";
 import { PublicOdontogram } from "@/components/PublicOdontogram";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import type { ViewKey } from "@/lib/permissions";
@@ -21,6 +20,7 @@ import {
   SpaPharmacyPrintPage,
   SpaPharmacyTemplatePrintPage,
 } from "./pages/PrintPages";
+import { SpaUnauthorizedPage } from "./pages/UnauthorizedPage";
 import { WorkspaceViewPage } from "./pages/WorkspaceViewPage";
 import { NavigationProvider, navigateTo, usePathname } from "./shims/next-navigation";
 
@@ -93,7 +93,7 @@ function SpaRouter() {
   if (pathname === "/signup") return <SpaSignupPage />;
   if (pathname === "/login") return <SpaLoginPage />;
   if (pathname === "/reset-password") return <SpaResetPasswordPage />;
-  if (pathname === "/unauthorized") return <UnauthorizedPage />;
+  if (pathname === "/unauthorized") return <SpaUnauthorizedPage />;
   if (pathname === "/lab") return <SpaLabPage />;
   if (pathname === "/sterilization") return <SpaSterilizationPage />;
 

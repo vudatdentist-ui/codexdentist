@@ -1,16 +1,8 @@
-import Link from "next/link";
+import { AccessDenied } from "@/components/AccessDenied";
+import { getSession } from "@/lib/auth";
+import { permittedHomeView } from "@/lib/permissions";
 
-export default function UnauthorizedPage() {
-  return (
-    <main className="workspace">
-      <section className="panel empty-route">
-        <p className="eyebrow">Access control</p>
-        <h1>Not available for this role</h1>
-        <p>This account does not have permission to open that workspace.</p>
-        <Link className="primary-button link-button" href="/dashboard">
-          Back to dashboard
-        </Link>
-      </section>
-    </main>
-  );
+export default async function UnauthorizedPage() {
+  const session = await getSession();
+  return <AccessDenied homeView={session ? permittedHomeView(session) : null} />;
 }
