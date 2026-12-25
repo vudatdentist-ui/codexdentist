@@ -37,10 +37,8 @@ export async function createStaffPasswordSetupLinkCommand(input: {
                 accessibleClinicIds(session)[0] ??
                 null,
         });
-        await tx.user.update({
-            where: { id: user.id },
-            data: { mustChangePassword: true },
-        });
+        // An existing password keeps working until the new one is set, so an email
+        // that never arrives cannot lock the person out.
         await tx.auditLog.create({
             data: {
                 organizationId: session.organizationId,

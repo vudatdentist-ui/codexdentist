@@ -1011,14 +1011,49 @@ pub async fn upload_patient_file(
     let storage_name = format!("{file_id}-{rand_suffix}{extension}");
     let storage_key = format!("patient-files/{safe_org}/{safe_patient}/{storage_name}");
 
+    // Commit a discoverable stage before any byte reaches disk. If this process
+    // dies between the write and the database commit, cleanup finds the object.
+    let stage_id = generate_id("pfst_")?;
+    let staged_at = OffsetDateTime::now_utc();
+    db.execute(
+        r#"INSERT INTO "PatientFileObjectStage"
+            ("id", "organizationId", "clinicId", "patientId", "uploadedById",
+             "targetPatientFileId", "fileName", "mimeType", "sizeBytes",
+             "storageProvider", "storageKey", "checksumSha256", "state",
+             "gcAfter", "createdAt", "updatedAt")
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'local', $10, $11, 'STAGED',
+                   $12, $13, $13)"#,
+        &[
+            &stage_id,
+            &auth.session.organization_id,
+            &patient.clinic_id,
+            &patient.id,
+            &actor_id,
+            &file_id,
+            &sanitized_name,
+            &mime_type,
+            &size_bytes,
+            &storage_key,
+            &checksum_sha256,
+            &to_utc_primitive(staged_at + time::Duration::hours(24)),
+            &to_utc_primitive(staged_at),
+        ],
+    )
+    .await?;
+
     let root_for_write = storage_root.clone();
     let key_for_write = storage_key.clone();
     let bytes_for_write = bytes;
-    tokio::task::spawn_blocking(move || {
+    let write_result = tokio::task::spawn_blocking(move || {
         write_private_local_file(&root_for_write, &key_for_write, &bytes_for_write)
     })
     .await
-    .map_err(|err| ApiError::from_internal("patient_file_write_join", err))??;
+    .map_err(|err| ApiError::from_internal("patient_file_write_join", err))
+    .and_then(|result| result);
+    if let Err(err) = write_result {
+        release_failed_upload(&db, &stage_id, "patient-file-object-write-failed").await;
+        return Err(err);
+    }
 
     let file_url = format!("/patient-files/{file_id}");
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
@@ -1081,39 +1116,37 @@ pub async fn upload_patient_file(
         )
         .await?;
 
+        let committed = tx
+            .execute(
+                r#"UPDATE "PatientFileObjectStage"
+                   SET "state" = 'COMMITTED',
+                       "committedPatientFileId" = $2,
+                       "storedAt" = $3,
+                       "committedAt" = $3,
+                       "lastErrorCode" = NULL,
+                       "updatedAt" = $3
+                   WHERE "id" = $1
+                     AND "state" = 'STAGED'
+                     AND "targetPatientFileId" = $2
+                     AND "clinicId" = $4"#,
+                &[&stage_id, &file_id, &now_p, &verified_patient.clinic_id],
+            )
+            .await?;
+        if committed != 1 {
+            return Err(ApiError::Conflict(
+                "The patient record changed during the upload. Please upload the file again.",
+            ));
+        }
+
         tx.commit().await?;
         Ok(())
     }
     .await;
 
     if let Err(err) = commit_result {
-        // Best-effort immediate unlink to avoid orphaned PHI on disk; fall back to purge manifest.
-        let root_cleanup = storage_root.clone();
-        let key_cleanup = storage_key.clone();
-        let unlinked = tokio::task::spawn_blocking(move || {
-            delete_private_local_file(&root_cleanup, &key_cleanup)
-        })
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .is_some();
-
-        if !unlinked
-            && let Ok(mut cleanup_db) = state.pool.get().await
-            && let Ok(cleanup_tx) = cleanup_db.transaction().await
-        {
-            let _ = insert_purge_manifest(
-                &cleanup_tx,
-                &auth.session.organization_id,
-                "local",
-                &storage_key,
-                None,
-                None,
-                now_p,
-            )
-            .await;
-            let _ = cleanup_tx.commit().await;
-        }
+        // The commit may have succeeded with only its reply lost, so never unlink
+        // here: cleanup deletes the object only while its stage is uncommitted.
+        release_failed_upload(&db, &stage_id, "patient-file-domain-commit-failed").await;
         return Err(err);
     }
 
@@ -1540,10 +1573,8 @@ pub async fn download_patient_file(
         return Ok(blocked_resp);
     }
 
-    let provider = resolve_object_provider(storage_provider.as_deref(), source_type.as_deref());
-    if provider != Some("local") {
-        return Err(ApiError::NotFound);
-    }
+    let provider = resolve_object_provider(storage_provider.as_deref(), source_type.as_deref())
+        .ok_or(ApiError::NotFound)?;
 
     let (selected_key, selected_mime, verify_original_checksum) = match variant {
         Some("preview") => {
@@ -1592,17 +1623,12 @@ pub async fn download_patient_file(
         ),
     };
 
-    let storage_root = state
-        .config
-        .patient_file_storage_dir
-        .clone()
-        .ok_or(ApiError::NotFound)?;
-
-    let key_owned = selected_key.to_owned();
-    let bytes =
-        tokio::task::spawn_blocking(move || read_private_local_file(&storage_root, &key_owned))
-            .await
-            .map_err(|err| ApiError::from_internal("patient_file_read_join", err))??;
+    let bytes = crate::object_storage::read_object(
+        provider,
+        state.config.patient_file_storage_dir.clone(),
+        selected_key.to_owned(),
+    )
+    .await?;
 
     if verify_original_checksum
         && let Some(ref expected_hex) = checksum_sha256
@@ -2198,6 +2224,23 @@ async fn next_global_document_no(
         .await?;
     let current_value: i32 = row.get(0);
     Ok(format!("{prefix}{current_value:06}"))
+}
+
+/// Makes a failed upload eligible for the next cleanup run. If this update is lost
+/// too, the stage still expires after 24 hours.
+async fn release_failed_upload(db: &deadpool_postgres::Object, stage_id: &str, error_code: &str) {
+    let now = to_utc_primitive(OffsetDateTime::now_utc());
+    let released = db
+        .execute(
+            r#"UPDATE "PatientFileObjectStage"
+               SET "state" = 'GC_PENDING', "gcAfter" = $2, "lastErrorCode" = $3, "updatedAt" = $2
+               WHERE "id" = $1 AND "state" = 'STAGED'"#,
+            &[&stage_id, &now, &error_code],
+        )
+        .await;
+    if released.is_err() {
+        eprintln!("patient_file_stage_release_failed stage={stage_id}");
+    }
 }
 
 async fn insert_purge_manifest(

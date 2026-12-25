@@ -3,10 +3,13 @@ use crate::db::{
     AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::ViewKey;
-use crate::routes::forms_files_actions::{
-    delete_private_local_file, encode_rfc5987, read_private_local_file,
+use crate::notification_delivery::{
+    AWAITING_RECONCILIATION, CREDENTIAL_TEMPLATE_KEYS, DeliveryOutcome, OutboundNotification,
+    deliver, reconcile_owned_mail, record_outcome,
 };
+use crate::object_storage::{delete_object, read_object};
+use crate::permissions::ViewKey;
+use crate::routes::forms_files_actions::encode_rfc5987;
 use crate::routes::reports_ws::{ReportsQuery, reports_workspace};
 use crate::session::AuthContext;
 use axum::Json;
@@ -18,12 +21,10 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
-use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
 use std::path::PathBuf;
 use subtle::ConstantTimeEq;
 use time::format_description::well_known::Rfc3339;
@@ -682,8 +683,15 @@ pub async fn run_notifications_job(
         0
     };
 
-    let db = state.pool.get().await?;
-    let due_rows = db
+    // Settle earlier uncertain sends before claiming new work.
+    if mode == "owned-mail" {
+        reconcile_owned_mail(&state, limit).await?;
+    }
+
+    let due_rows = state
+        .pool
+        .get()
+        .await?
         .query(
             r#"SELECT
                  n."id",
@@ -695,7 +703,12 @@ pub async fn run_notifications_job(
                  n."body",
                  n."createdAt",
                  n."scheduledAt",
-                 o."isDemo"
+                 o."isDemo",
+                 n."clinicId",
+                 n."patientId",
+                 n."userId",
+                 n."campaignId",
+                 n."metadata"
                FROM "Notification" n
                JOIN "Organization" o ON o."id" = n."organizationId"
                WHERE n."status" IN (
@@ -707,10 +720,16 @@ pub async fn run_notifications_job(
                      AND n.status='SCHEDULED' AND n.metadata->>'source'='confirmed-24h-v1'
                      AND n."scheduledAt" > $1::timestamp - interval '1 hour'
                    ELSE n."templateKey" IS DISTINCT FROM 'APPOINTMENT_REMINDER' END
+                 AND (n."templateKey" IS NULL OR n."templateKey" <> ALL($4))
                  AND (n."scheduledAt" IS NULL OR n."scheduledAt" <= $1)
                ORDER BY n."scheduledAt" ASC NULLS FIRST, n."createdAt" ASC
                LIMIT $2"#,
-            &[&now_p, &limit, &req.reminders_only],
+            &[
+                &now_p,
+                &limit,
+                &req.reminders_only,
+                &CREDENTIAL_TEMPLATE_KEYS,
+            ],
         )
         .await?;
 
@@ -732,7 +751,6 @@ pub async fn run_notifications_job(
                 reason: Some("Notification delivery is disabled.".to_owned()),
             });
         }
-        drop(db);
         write_notification_batch_audits(&state, &affected_org_ids, 0, 0, 0, results.len(), &mode)
             .await?;
 
@@ -751,6 +769,7 @@ pub async fn run_notifications_job(
     let mut sent = 0usize;
     let mut failed = 0usize;
     let mut skipped = 0usize;
+    let mut resend_sent = false;
 
     for row in due_rows {
         let id: String = row.get(0);
@@ -763,12 +782,15 @@ pub async fn run_notifications_job(
         let created_at: PrimitiveDateTime = row.get(7);
         let scheduled_at: Option<PrimitiveDateTime> = row.get(8);
         let is_demo: bool = row.get(9);
+        let metadata: Option<serde_json::Value> = row.get(14);
 
         if seen_orgs.insert(org_id.clone()) {
             affected_org_ids.push(org_id.clone());
         }
 
         let claim_now = to_utc_primitive(OffsetDateTime::now_utc());
+        // Never hold a pooled connection while waiting on the mail provider.
+        let db = state.pool.get().await?;
         let claimed = db
             .execute(
                 r#"UPDATE "Notification" n
@@ -832,132 +854,60 @@ pub async fn run_notifications_job(
             });
             continue;
         }
+        drop(db);
 
-        if channel == "IN_APP" || mode == "log" {
-            let sent_now = to_utc_primitive(OffsetDateTime::now_utc());
-            db.execute(
-                r#"UPDATE "Notification"
-                   SET "status" = 'SENT'::"NotificationStatus",
-                       "sentAt" = $1,
-                       "failedReason" = NULL,
-                       "updatedAt" = $1
-                   WHERE "id" = $2"#,
-                &[&sent_now, &id],
-            )
-            .await?;
-            sent += 1;
-            results.push(NotificationDeliveryResult {
-                id,
-                channel,
-                recipient,
-                status: "sent",
-                reason: None,
-            });
-        } else if mode == "owned-mail" && channel == "EMAIL" {
-            let expires_at = scheduled_at.unwrap_or(created_at)
-                + Duration::hours(if req.reminders_only { 1 } else { 24 });
-            match deliver_owned_mail(
-                &id,
-                &org_id,
-                &recipient,
-                subject.as_deref(),
-                &body_text,
-                template_key.as_deref(),
-                expires_at,
-            )
-            .await
-            {
-                Ok(OwnedMailState::Sent) => {
-                    let sent_now = to_utc_primitive(OffsetDateTime::now_utc());
-                    db.execute(
-                        r#"UPDATE "Notification"
-                           SET "status" = 'SENT'::"NotificationStatus",
-                               "sentAt" = $1, "failedReason" = NULL, "updatedAt" = $1
-                           WHERE "id" = $2"#,
-                        &[&sent_now, &id],
-                    )
-                    .await?;
-                    sent += 1;
-                    results.push(NotificationDeliveryResult {
-                        id,
-                        channel,
-                        recipient,
-                        status: "sent",
-                        reason: None,
-                    });
-                }
-                Ok(OwnedMailState::Pending) => {
-                    db.execute(
-                        r#"UPDATE "Notification"
-                           SET "status" = 'PROCESSING'::"NotificationStatus",
-                               "failedReason" = $1, "updatedAt" = $2
-                           WHERE "id" = $3"#,
-                        &[
-                            &"Email delivery awaits authenticated reconciliation.",
-                            &claim_now,
-                            &id,
-                        ],
-                    )
-                    .await?;
-                    skipped += 1;
-                    results.push(NotificationDeliveryResult {
-                        id,
-                        channel,
-                        recipient,
-                        status: "skipped",
-                        reason: Some(
-                            "Email delivery awaits authenticated reconciliation.".to_owned(),
-                        ),
-                    });
-                }
-                Err(reason) => {
-                    let fail_now = to_utc_primitive(OffsetDateTime::now_utc());
-                    db.execute(
-                        r#"UPDATE "Notification"
-                           SET "status" = 'FAILED'::"NotificationStatus",
-                               "failedReason" = $1, "updatedAt" = $2
-                           WHERE "id" = $3"#,
-                        &[&reason, &fail_now, &id],
-                    )
-                    .await?;
-                    failed += 1;
-                    results.push(NotificationDeliveryResult {
-                        id,
-                        channel,
-                        recipient,
-                        status: "failed",
-                        reason: Some(reason),
-                    });
-                }
+        let expires_at = scheduled_at.unwrap_or(created_at)
+            + Duration::hours(if req.reminders_only { 1 } else { 24 });
+        if mode == "resend" && channel == "EMAIL" {
+            // Resend accepts two requests per second by default.
+            if resend_sent {
+                tokio::time::sleep(std::time::Duration::from_millis(600)).await;
             }
-        } else {
-            let fail_reason = if mode == "owned-mail" {
-                "notification-channel-not-configured"
-            } else {
-                "External notification HTTP transport is not configured in the Rust runtime."
-            };
-            let fail_now = to_utc_primitive(OffsetDateTime::now_utc());
-            db.execute(
-                r#"UPDATE "Notification"
-                   SET "status" = 'FAILED'::"NotificationStatus",
-                       "failedReason" = $1,
-                       "updatedAt" = $2
-                   WHERE "id" = $3"#,
-                &[&fail_reason, &fail_now, &id],
-            )
-            .await?;
-            failed += 1;
-            results.push(NotificationDeliveryResult {
-                id,
-                channel,
-                recipient,
-                status: "failed",
-                reason: Some(fail_reason.to_owned()),
-            });
+            resend_sent = true;
         }
+        let outcome = deliver(
+            &mode,
+            &OutboundNotification {
+                id: &id,
+                organization_id: &org_id,
+                clinic_id: row.get(10),
+                patient_id: row.get(11),
+                user_id: row.get(12),
+                campaign_id: row.get(13),
+                channel: &channel,
+                recipient: &recipient,
+                subject: subject.as_deref(),
+                body: &body_text,
+                template_key: template_key.as_deref(),
+                metadata: metadata.as_ref(),
+                expires_at,
+            },
+            state.config.is_production,
+        )
+        .await;
+        record_outcome(&state, &id, &outcome).await?;
+        let (status, reason) = match outcome {
+            DeliveryOutcome::Sent => {
+                sent += 1;
+                ("sent", None)
+            }
+            DeliveryOutcome::Pending => {
+                skipped += 1;
+                ("skipped", Some(AWAITING_RECONCILIATION.to_owned()))
+            }
+            DeliveryOutcome::Failed(reason) => {
+                failed += 1;
+                ("failed", Some(reason))
+            }
+        };
+        results.push(NotificationDeliveryResult {
+            id,
+            channel,
+            recipient,
+            status,
+            reason,
+        });
     }
-
-    drop(db);
 
     let processed = results.len();
     write_notification_batch_audits(
@@ -1014,127 +964,6 @@ async fn generate_appointment_reminders(
           AND n.metadata->>'appointmentId'=e.id AND n.metadata->>'occurrence'=e.occurrence
     ) ORDER BY e."startsAt",e.id LIMIT $2 ON CONFLICT DO NOTHING"#,&[&now,&limit]).await?;
     Ok(count as usize)
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct OwnedMailReceipt {
-    id: String,
-    #[serde(rename = "organizationId")]
-    organization_id: String,
-    state: String,
-    #[allow(dead_code)]
-    delivery_id: Option<String>,
-}
-
-enum OwnedMailState {
-    Sent,
-    Pending,
-}
-
-async fn deliver_owned_mail(
-    id: &str,
-    organization_id: &str,
-    recipient: &str,
-    subject: Option<&str>,
-    body: &str,
-    template_key: Option<&str>,
-    expires_at: PrimitiveDateTime,
-) -> Result<OwnedMailState, String> {
-    let base_url = std::env::var("OWNED_MAIL_BASE_URL")
-        .ok()
-        .map(|value| value.trim().trim_end_matches('/').to_owned())
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "owned-mail-configuration-invalid".to_owned())?;
-    let secret = std::env::var("OWNED_MAIL_SIGNING_SECRET")
-        .ok()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "owned-mail-configuration-invalid".to_owned())?;
-    let from = std::env::var("OWNED_MAIL_FROM")
-        .ok()
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| "owned-mail-configuration-invalid".to_owned())?;
-    let envelope = json!({
-        "id": id,
-        "organizationId": organization_id,
-        "channel": "EMAIL",
-        "from": from,
-        "recipient": recipient,
-        "subject": subject.unwrap_or("Codexdentist notification"),
-        "body": body,
-        "templateKey": template_key,
-        "expiresAt": expires_at.assume_utc().unix_timestamp() * 1000,
-    });
-    let body_bytes =
-        serde_json::to_vec(&envelope).map_err(|_| "owned-mail-request-invalid".to_owned())?;
-    if body_bytes.len() > 64 * 1024 {
-        return Err("owned-mail-content-too-large".to_owned());
-    }
-    let timestamp = OffsetDateTime::now_utc().unix_timestamp().to_string();
-    let key = format!("notification/{id}");
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes())
-        .map_err(|_| "owned-mail-configuration-invalid".to_owned())?;
-    mac.update(format!("{timestamp}\nPOST\n/v1/deliver\n{key}\n").as_bytes());
-    mac.update(&body_bytes);
-    let signature = hex::encode(mac.finalize().into_bytes());
-
-    let mut client_builder = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30));
-    if let Some(ca_file) = std::env::var("OWNED_MAIL_CA_FILE")
-        .ok()
-        .map(PathBuf::from)
-        .filter(|path| !path.as_os_str().is_empty())
-    {
-        let pem =
-            fs::read(ca_file).map_err(|_| "owned-mail-tls-configuration-invalid".to_owned())?;
-        let cert = reqwest::Certificate::from_pem(&pem)
-            .map_err(|_| "owned-mail-tls-configuration-invalid".to_owned())?;
-        client_builder = client_builder.add_root_certificate(cert);
-    }
-    let client = client_builder
-        .build()
-        .map_err(|_| "owned-mail-client-invalid".to_owned())?;
-    let response = client
-        .post(format!("{base_url}/v1/deliver"))
-        .header("content-type", "application/json")
-        .header("idempotency-key", &key)
-        .header("x-codexdentist-timestamp", &timestamp)
-        .header("x-codexdentist-signature", signature)
-        .body(body_bytes)
-        .send()
-        .await
-        .map_err(|_| "owned-mail-response-uncertain".to_owned())?;
-    let status = response.status();
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|_| "owned-mail-response-invalid".to_owned())?;
-    if bytes.len() > 4096
-        || !(status == reqwest::StatusCode::OK
-            || status == reqwest::StatusCode::ACCEPTED
-            || status == reqwest::StatusCode::UNPROCESSABLE_ENTITY)
-    {
-        return Err(
-            if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-                "owned-mail-response-uncertain".to_owned()
-            } else {
-                "owned-mail-response-unavailable".to_owned()
-            },
-        );
-    }
-    let receipt: OwnedMailReceipt =
-        serde_json::from_slice(&bytes).map_err(|_| "owned-mail-receipt-invalid".to_owned())?;
-    if receipt.id != id || receipt.organization_id != organization_id {
-        return Err("owned-mail-receipt-invalid".to_owned());
-    }
-    match receipt.state.as_str() {
-        "SENT" => Ok(OwnedMailState::Sent),
-        "QUEUED" | "DISPATCHING" | "UNCERTAIN" => Ok(OwnedMailState::Pending),
-        "REJECTED" => Err("owned-mail-rejected".to_owned()),
-        _ => Err("owned-mail-receipt-invalid".to_owned()),
-    }
 }
 
 async fn write_notification_batch_audits(
@@ -1283,7 +1112,7 @@ async fn reconcile_purge_manifests(
         let preview_key: Option<String> = row.get(4);
         let thumbnail_key: Option<String> = row.get(5);
 
-        let delete_res = delete_local_object_set(
+        let delete_res = delete_object_set(
             state.config.patient_file_storage_dir.clone(),
             &storage_provider,
             &storage_key,
@@ -1637,7 +1466,7 @@ async fn reconcile_staged_objects(
         let preview_key: Option<String> = row.get(6);
         let thumbnail_key: Option<String> = row.get(7);
 
-        let delete_res = delete_local_object_set(
+        let delete_res = delete_object_set(
             state.config.patient_file_storage_dir.clone(),
             &storage_provider,
             &storage_key,
@@ -1744,42 +1573,21 @@ async fn reconcile_staged_objects(
     })
 }
 
-async fn delete_local_object_set(
+async fn delete_object_set(
     storage_dir: Option<PathBuf>,
     storage_provider: &str,
     storage_key: &str,
     preview_key: Option<&str>,
     thumbnail_key: Option<&str>,
 ) -> Result<(), &'static str> {
-    if storage_provider != "local" {
-        return Err("r2-gc-not-configured-in-rust-api");
-    }
-    let root = storage_dir.ok_or("patient-file-storage-root-unconfigured")?;
-
-    let mut keys = Vec::with_capacity(3);
-    keys.push(storage_key.to_owned());
-    if let Some(pk) = preview_key
-        && !pk.is_empty()
+    for key in [Some(storage_key), preview_key, thumbnail_key]
+        .into_iter()
+        .flatten()
+        .filter(|key| !key.is_empty())
     {
-        keys.push(pk.to_owned());
+        delete_object(storage_provider, storage_dir.clone(), key.to_owned()).await?;
     }
-    if let Some(tk) = thumbnail_key
-        && !tk.is_empty()
-    {
-        keys.push(tk.to_owned());
-    }
-
-    tokio::task::spawn_blocking(move || {
-        for key in keys {
-            match delete_private_local_file(&root, &key) {
-                Ok(()) | Err(ApiError::NotFound) => {}
-                Err(_) => return Err("patient-file-local-delete-failed"),
-            }
-        }
-        Ok(())
-    })
-    .await
-    .map_err(|_| "patient-file-gc-worker-failed")?
+    Ok(())
 }
 
 /// POST /api/v1/jobs/recalls
@@ -2103,26 +1911,7 @@ async fn generate_crm_recalls_for_org(
 // CSV Exports (Formula-Injection Neutralized)
 // ============================================================================
 
-/// Neutralizes spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`)
-/// and applies RFC 4180 quoting, matching `src/lib/csv.ts`.
-pub fn csv_cell(value: &str) -> String {
-    let needs_formula_escape = value
-        .chars()
-        .next()
-        .is_some_and(|ch| matches!(ch, '=' | '+' | '-' | '@' | '\t' | '\r'));
-
-    let safe = if needs_formula_escape {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    };
-
-    if !safe.contains(['"', ',', '\r', '\n']) {
-        return safe;
-    }
-
-    format!("\"{}\"", safe.replace('"', "\"\""))
-}
+pub use crate::routes::accounting_payroll::csv_cell;
 
 fn format_csv_row(cells: &[String]) -> String {
     cells
@@ -2415,10 +2204,6 @@ pub async fn download_accounting_attachment(
     let thumb_key: Option<String> = row.get(5);
     let description: String = row.get(6);
 
-    if !matches!(storage_provider.as_deref(), None | Some("local")) {
-        return Err(ApiError::NotFound);
-    }
-
     let (selected_key, selected_mime) = if variant == Some("thumbnail")
         && let Some(ref tk) = thumb_key
         && !tk.is_empty()
@@ -2441,7 +2226,8 @@ pub async fn download_accounting_attachment(
     let fallback_name = format!("{description}-attachment");
     let download_name = file_name.as_deref().unwrap_or(&fallback_name);
 
-    serve_contained_local_binary(
+    serve_stored_binary(
+        storage_provider.as_deref().unwrap_or("local"),
         state.config.patient_file_storage_dir.clone(),
         selected_key,
         &selected_mime,
@@ -2514,10 +2300,6 @@ pub async fn download_learning_asset(
         .ok_or(ApiError::NotFound)?;
     let title: String = row.get(8);
 
-    if storage_provider.as_deref() != Some("local") {
-        return Err(ApiError::NotFound);
-    }
-
     let (selected_key, selected_mime) = match variant {
         Some("preview") => match preview_key.filter(|k| !k.is_empty()) {
             Some(pk) => (
@@ -2555,7 +2337,8 @@ pub async fn download_learning_asset(
 
     let download_name = file_name.as_deref().unwrap_or(&title);
 
-    serve_contained_local_binary(
+    serve_stored_binary(
+        storage_provider.as_deref().unwrap_or("local"),
         state.config.patient_file_storage_dir.clone(),
         selected_key,
         &selected_mime,
@@ -2632,10 +2415,6 @@ pub async fn download_staff_avatar(
     let thumb_key: Option<String> = row.get(5);
     let full_name: String = row.get(6);
 
-    if storage_provider.as_deref() != Some("local") {
-        return Err(ApiError::NotFound);
-    }
-
     let (selected_key, selected_mime) = if variant == Some("thumbnail")
         && let Some(ref tk) = thumb_key
         && !tk.is_empty()
@@ -2658,7 +2437,8 @@ pub async fn download_staff_avatar(
     let fallback_name = format!("{full_name}-avatar");
     let download_name = file_name.as_deref().unwrap_or(&fallback_name);
 
-    serve_contained_local_binary(
+    serve_stored_binary(
+        storage_provider.as_deref().unwrap_or("local"),
         state.config.patient_file_storage_dir.clone(),
         selected_key,
         &selected_mime,
@@ -2667,17 +2447,14 @@ pub async fn download_staff_avatar(
     .await
 }
 
-async fn serve_contained_local_binary(
+async fn serve_stored_binary(
+    provider: &str,
     storage_dir: Option<PathBuf>,
     storage_key: String,
     raw_mime: &str,
     download_name: &str,
 ) -> Result<Response, ApiError> {
-    let storage_root = storage_dir.ok_or(ApiError::NotFound)?;
-    let bytes =
-        tokio::task::spawn_blocking(move || read_private_local_file(&storage_root, &storage_key))
-            .await
-            .map_err(|err| ApiError::from_internal("binary_read_join", err))??;
+    let bytes = read_object(provider, storage_dir, storage_key).await?;
 
     let (effective_mime, disposition_kind) = safe_binary_mime_and_disposition(raw_mime);
     let encoded_name = encode_rfc5987(download_name);
@@ -2752,7 +2529,7 @@ fn parse_optional_json<T: Default + for<'de> Deserialize<'de>>(bytes: &[u8]) -> 
     serde_json::from_slice(bytes).map_err(|_| ApiError::BadRequest("Invalid JSON request body."))
 }
 
-fn notification_delivery_mode(is_production: bool) -> ApiResult<String> {
+pub fn notification_delivery_mode(is_production: bool) -> ApiResult<String> {
     let raw = std::env::var("NOTIFICATION_DELIVERY_MODE")
         .ok()
         .map(|v| v.trim().to_ascii_lowercase())

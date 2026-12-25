@@ -3,7 +3,7 @@ use crate::db::{
     AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::permissions::{AppRole, ViewKey, can_use_all_clinics, has_any_role};
 use crate::routes::staff_employee_actions::ensure_staff_profiles;
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
@@ -499,6 +499,7 @@ pub struct LeaveRequestSummary {
 pub struct StaffPayrollWorkspace {
     pub source: &'static str,
     pub can_mutate: bool,
+    pub can_manage_all_clinics: bool,
     pub message: Option<String>,
     pub staff: Vec<PayrollStaffSummary>,
     pub accruals: Vec<CompensationAccrualSummary>,
@@ -1458,6 +1459,8 @@ pub async fn payroll_workspace(
         })
         .collect();
 
+    // Organization-wide runs list every clinic's pay.
+    let can_manage_all = can_use_all_clinics(auth.session.role_context());
     let run_rows = db
         .query(
             r#"SELECT
@@ -1477,7 +1480,10 @@ pub async fn payroll_workspace(
                FROM "PayrollRun" pr
                LEFT JOIN "Clinic" c ON c."id" = pr."clinicId"
                WHERE pr."organizationId" = $1
-                 AND (pr."clinicId" IS NULL OR pr."clinicId" = ANY($2))
+                 AND (
+                     (pr."clinicId" IS NULL AND ($3::boolean OR $5::boolean))
+                     OR pr."clinicId" = ANY($2)
+                 )
                  AND (
                      $3::boolean = false
                      OR EXISTS (
@@ -1490,7 +1496,7 @@ pub async fn payroll_workspace(
                  )
                ORDER BY pr."generatedAt" DESC
                LIMIT 12"#,
-            &[org_id, clinic_ids, &self_scope, user_id],
+            &[org_id, clinic_ids, &self_scope, user_id, &can_manage_all],
         )
         .await?;
 
@@ -1741,6 +1747,7 @@ pub async fn payroll_workspace(
     Ok(Json(StaffPayrollWorkspace {
         source: "database",
         can_mutate,
+        can_manage_all_clinics: can_manage_all,
         message,
         staff,
         accruals,
@@ -1864,9 +1871,14 @@ pub async fn export_payroll_csv(
                LEFT JOIN "Clinic" c ON c."id" = pr."clinicId"
                WHERE pr."id" = $1
                  AND pr."organizationId" = $2
-                 AND (pr."clinicId" IS NULL OR pr."clinicId" = ANY($3))
+                 AND ((pr."clinicId" IS NULL AND $4) OR pr."clinicId" = ANY($3))
                LIMIT 1"#,
-            &[&run_id, org_id, clinic_ids],
+            &[
+                &run_id,
+                org_id,
+                clinic_ids,
+                &can_use_all_clinics(auth.session.role_context()),
+            ],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -2791,6 +2803,7 @@ mod tests {
         let ws = StaffPayrollWorkspace {
             source: "database",
             can_mutate: false,
+            can_manage_all_clinics: false,
             message: None,
             staff: Vec::new(),
             accruals: Vec::new(),

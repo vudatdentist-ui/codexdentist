@@ -3,7 +3,7 @@ use crate::db::{
     AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{ActionKey, AppRole, ViewKey};
+use crate::permissions::{ActionKey, AppRole, ViewKey, can_use_all_clinics, has_any_role};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use axum::Json;
@@ -266,6 +266,46 @@ struct AccrualLineRow {
     amount: f64,
 }
 
+/// Organization-wide payroll (no clinic) covers every clinic's staff, so only
+/// roles that manage all clinics may create, change or read it.
+fn require_payroll_scope(auth: &AuthContext, clinic_id: Option<&str>) -> ApiResult<()> {
+    let allowed = match clinic_id {
+        Some(id) => auth.accessible_clinic_ids.iter().any(|own| own == id),
+        None => can_use_all_clinics(auth.session.role_context()),
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden)
+    }
+}
+
+/// Only an Owner may approve or pay a run that contains their own salary.
+async fn require_payroll_separation(
+    tx: &Transaction<'_>,
+    auth: &AuthContext,
+    payroll_run_id: &str,
+) -> ApiResult<()> {
+    if has_any_role(auth.session.role_context(), &[AppRole::Owner]) {
+        return Ok(());
+    }
+    let own_line = tx
+        .query_opt(
+            r#"SELECT 1
+               FROM "PayrollLine" pl
+               JOIN "StaffProfile" sp ON sp."id" = pl."staffProfileId"
+               WHERE pl."payrollRunId" = $1
+                 AND sp."userId" = $2
+               LIMIT 1"#,
+            &[&payroll_run_id, &auth.session.user_id],
+        )
+        .await?;
+    if own_line.is_some() {
+        return Err(ApiError::Forbidden);
+    }
+    Ok(())
+}
+
 // ============================================================================
 // 1. `createPayrollRunFromAccrualsAction`
 // ============================================================================
@@ -295,11 +335,7 @@ pub async fn create_payroll_run_from_accruals(
     }
 
     let scoped_clinic_id = normalize_scope_clinic_id(payload.clinic_id.as_deref())?;
-    if let Some(ref cid) = scoped_clinic_id
-        && !auth.accessible_clinic_ids.contains(cid)
-    {
-        return Err(ApiError::Forbidden);
-    }
+    require_payroll_scope(&auth, scoped_clinic_id.as_deref())?;
 
     let include_base_salary = parse_flexible_bool(payload.include_base_salary.as_ref(), false);
     let submitted_workdays = parse_optional_positive_i32(payload.standard_workdays.as_ref());
@@ -635,6 +671,43 @@ pub async fn create_payroll_run_from_accruals(
         }
     }
 
+    if include_base_salary {
+        // Accruals are consumed once, but base salary is recomputed for every
+        // run. Two clinics may each pay their own worked days; one scope may not
+        // pay the same person twice for overlapping dates.
+        let duplicate = tx
+            .query_opt(
+                r#"SELECT 1
+                   FROM "PayrollLine" mine
+                   JOIN "PayrollLine" other
+                     ON other."staffProfileId" = mine."staffProfileId"
+                    AND other."payrollRunId" <> mine."payrollRunId"
+                    AND other."baseAmount" > 0
+                   JOIN "PayrollRun" run ON run."id" = other."payrollRunId"
+                   WHERE mine."payrollRunId" = $1
+                     AND mine."baseAmount" > 0
+                     AND run."organizationId" = $2
+                     AND run."status" <> 'VOID'::"PayrollStatus"
+                     AND run."periodStart" <= $4
+                     AND run."periodEnd" >= $3
+                     AND ($5::text IS NULL OR run."clinicId" IS NULL OR run."clinicId" = $5)
+                   LIMIT 1"#,
+                &[
+                    &payroll_run_id,
+                    org_id,
+                    &period_start_p,
+                    &period_end_p,
+                    &scoped_clinic_id,
+                ],
+            )
+            .await?;
+        if duplicate.is_some() {
+            return Err(ApiError::Conflict(
+                "Base salary for this period is already in another payroll run. Void that run or create this one without base salary.",
+            ));
+        }
+    }
+
     let gross_total_str = format_decimal_2(gross_total);
     let ded_total_str = format_decimal_2(deduction_total);
     let net_total_str = format_decimal_2(net_total);
@@ -727,11 +800,7 @@ pub async fn update_payroll_policy(
     auth.require_action(ActionKey::PayrollManage)?;
 
     let scoped_clinic_id = normalize_scope_clinic_id(payload.clinic_id.as_deref())?;
-    if let Some(ref cid) = scoped_clinic_id
-        && !auth.accessible_clinic_ids.contains(cid)
-    {
-        return Err(ApiError::Forbidden);
-    }
+    require_payroll_scope(&auth, scoped_clinic_id.as_deref())?;
 
     let include_base_salary = parse_flexible_bool(payload.include_base_salary.as_ref(), false);
     let standard_workdays = parse_optional_positive_i32(payload.standard_workdays.as_ref())
@@ -906,6 +975,7 @@ pub async fn import_payroll_policies(
         clinic_by_name.insert(name.trim().to_lowercase(), (id, name));
     }
 
+    let can_manage_all = can_use_all_clinics(auth.session.role_context());
     let mut imported_count = 0usize;
     let mut last_policy_id = String::new();
 
@@ -929,7 +999,7 @@ pub async fn import_payroll_policies(
             None
         };
 
-        if scope_key != "all" && matched_clinic.is_none() {
+        if matched_clinic.is_none() && (scope_key != "all" || !can_manage_all) {
             continue;
         }
 
@@ -1740,9 +1810,14 @@ pub async fn approve_payroll_run(
                FROM "PayrollRun"
                WHERE "id" = $1
                  AND "organizationId" = $2
-                 AND ("clinicId" IS NULL OR "clinicId" = ANY($3))
+                 AND (("clinicId" IS NULL AND $4) OR "clinicId" = ANY($3))
                FOR UPDATE"#,
-            &[&payroll_run_id, org_id, &auth.accessible_clinic_ids],
+            &[
+                &payroll_run_id,
+                org_id,
+                &auth.accessible_clinic_ids,
+                &can_use_all_clinics(auth.session.role_context()),
+            ],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -1753,6 +1828,7 @@ pub async fn approve_payroll_run(
             "Only DRAFT payroll runs can be approved.",
         ));
     }
+    require_payroll_separation(&tx, &auth, &payroll_run_id).await?;
     let net_amount = cents_to_f64(row.get::<_, i64>(2));
 
     tx.execute(
@@ -1834,9 +1910,14 @@ pub async fn mark_payroll_run_paid(
                FROM "PayrollRun"
                WHERE "id" = $1
                  AND "organizationId" = $2
-                 AND ("clinicId" IS NULL OR "clinicId" = ANY($3))
+                 AND (("clinicId" IS NULL AND $4) OR "clinicId" = ANY($3))
                FOR UPDATE"#,
-            &[&payroll_run_id, org_id, &auth.accessible_clinic_ids],
+            &[
+                &payroll_run_id,
+                org_id,
+                &auth.accessible_clinic_ids,
+                &can_use_all_clinics(auth.session.role_context()),
+            ],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -1847,6 +1928,7 @@ pub async fn mark_payroll_run_paid(
             "Only APPROVED payroll runs can be marked paid.",
         ));
     }
+    require_payroll_separation(&tx, &auth, &payroll_run_id).await?;
     let net_amount = cents_to_f64(row.get::<_, i64>(2));
 
     tx.execute(
@@ -1928,9 +2010,14 @@ pub async fn void_payroll_run(
                FROM "PayrollRun"
                WHERE "id" = $1
                  AND "organizationId" = $2
-                 AND ("clinicId" IS NULL OR "clinicId" = ANY($3))
+                 AND (("clinicId" IS NULL AND $4) OR "clinicId" = ANY($3))
                FOR UPDATE"#,
-            &[&payroll_run_id, org_id, &auth.accessible_clinic_ids],
+            &[
+                &payroll_run_id,
+                org_id,
+                &auth.accessible_clinic_ids,
+                &can_use_all_clinics(auth.session.role_context()),
+            ],
         )
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -2412,29 +2499,45 @@ pub(crate) async fn ensure_staff_profiles(
         let first_clinic_id: Option<String> = row.get(3);
         let clinic_id = first_clinic_id.or_else(|| auth.session.active_clinic_id.clone());
 
-        count += 1;
         let profile_id = generate_id("sp_")?;
-        let employee_code = format!("NV{count:06}");
         let title = role_title(&role_str);
 
-        tx.execute(
-            r#"INSERT INTO "StaffProfile"
+        // Another request may create the same profile, or the next employee code
+        // may already be taken; only the second case needs another number.
+        loop {
+            count += 1;
+            let employee_code = format!("NV{count:06}");
+            let created = tx
+                .execute(
+                    r#"INSERT INTO "StaffProfile"
                 ("id", "organizationId", "userId", "clinicId", "employeeCode",
                  "title", "department", "contractType", "active", "createdAt", "updatedAt")
                VALUES ($1, $2, $3, $4, $5, $6, 'Clinic operations', 'FULL_TIME', $7, $8, $8)
-               ON CONFLICT ("userId") DO NOTHING"#,
-            &[
-                &profile_id,
-                org_id,
-                &uid,
-                &clinic_id,
-                &employee_code,
-                &title,
-                &active,
-                &now_p,
-            ],
-        )
-        .await?;
+               ON CONFLICT DO NOTHING"#,
+                    &[
+                        &profile_id,
+                        org_id,
+                        &uid,
+                        &clinic_id,
+                        &employee_code,
+                        &title,
+                        &active,
+                        &now_p,
+                    ],
+                )
+                .await?;
+            if created > 0
+                || tx
+                    .query_opt(
+                        r#"SELECT 1 FROM "StaffProfile" WHERE "userId" = $1"#,
+                        &[&uid],
+                    )
+                    .await?
+                    .is_some()
+            {
+                break;
+            }
+        }
     }
 
     Ok(())

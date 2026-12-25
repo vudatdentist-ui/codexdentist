@@ -1,8 +1,10 @@
+use crate::retry::RetryableConflict;
 use axum::Json;
 use axum::http::StatusCode;
 use axum::http::header::CACHE_CONTROL;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use tokio_postgres::error::SqlState;
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
@@ -18,6 +20,8 @@ pub enum ApiError {
     PasswordChangeRequired,
     WorkspaceExpired,
     ServiceUnavailable,
+    /// PostgreSQL rolled the transaction back because of a concurrent one.
+    TransactionConflict,
     Internal,
 }
 
@@ -44,7 +48,7 @@ impl ApiError {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            Self::ServiceUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::ServiceUnavailable | Self::TransactionConflict => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -60,7 +64,7 @@ impl ApiError {
             Self::RateLimited => "rate_limited",
             Self::PasswordChangeRequired => "password_change_required",
             Self::WorkspaceExpired => "workspace_expired",
-            Self::ServiceUnavailable => "service_unavailable",
+            Self::ServiceUnavailable | Self::TransactionConflict => "service_unavailable",
             Self::Internal => "internal_error",
         }
     }
@@ -76,6 +80,9 @@ impl ApiError {
             Self::PasswordChangeRequired => "Password change is required before signing in.",
             Self::WorkspaceExpired => "This workspace has expired.",
             Self::ServiceUnavailable => "Service is temporarily unavailable.",
+            Self::TransactionConflict => {
+                "Another change was being saved at the same time. Please try again."
+            }
             Self::Internal => "An unexpected error occurred.",
         }
     }
@@ -85,6 +92,11 @@ impl From<tokio_postgres::Error> for ApiError {
     fn from(error: tokio_postgres::Error) -> Self {
         if let Some(code) = error.code() {
             eprintln!("postgres_error sqlstate={}", code.code());
+            if *code == SqlState::T_R_SERIALIZATION_FAILURE
+                || *code == SqlState::T_R_DEADLOCK_DETECTED
+            {
+                return Self::TransactionConflict;
+            }
         } else {
             eprintln!("postgres_error kind=connection_or_protocol");
         }
@@ -105,12 +117,16 @@ impl IntoResponse for ApiError {
             error: self.error_code(),
             message: self.safe_message(),
         };
-        (
+        let mut response = (
             self.status_code(),
             [(CACHE_CONTROL, "no-store")],
             Json(body),
         )
-            .into_response()
+            .into_response();
+        if self == Self::TransactionConflict {
+            response.extensions_mut().insert(RetryableConflict);
+        }
+        response
     }
 }
 

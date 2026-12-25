@@ -134,9 +134,8 @@ export async function getStaffPayrollWorkspace(
                 in: clinicIds,
               },
             },
-            {
-              clinicId: null,
-            },
+            // Organization-wide runs list every clinic's pay; staff still see their own line.
+            ...(selfScope || canUseAllClinics(session) ? [{ clinicId: null }] : []),
           ],
           ...(selfScope
             ? {
@@ -312,6 +311,7 @@ export async function getStaffPayrollWorkspace(
     return {
       source: "database",
       canMutate: selfScope ? session.role !== "PATIENT" : hasAnyRole(session, mutableStaffRoles),
+      canManageAllClinics: canUseAllClinics(session),
       message:
         staffProfiles.length === 0
           ? "Chưa có dữ liệu trong phạm vi hiện tại."
@@ -329,6 +329,7 @@ export async function getStaffPayrollWorkspace(
     return {
       source: "demo",
       canMutate: false,
+      canManageAllClinics: false,
       message:
         "Chưa tải được dữ liệu. Vui lòng thử lại sau.",
       staff: [],
@@ -492,21 +493,31 @@ export async function ensureStaffProfiles(
       continue;
     }
 
-    count += 1;
-
-    await prisma.staffProfile.upsert({
-      where: { userId: user.id },
-      update: {},
-      create: {
-        organizationId: session.organizationId,
-        userId: user.id,
-        clinicId: user.clinics[0]?.clinicId ?? session.activeClinicId ?? null,
-        employeeCode: `NV${String(count).padStart(6, "0")}`,
-        title: roleTitle(user.role as AppRole),
-        department: "Clinic operations",
-        active: user.active,
-      },
-    });
+    // Two people can open payroll at once. Skipping duplicates is atomic, unlike
+    // upsert; a taken employee code moves on to the next number.
+    for (;;) {
+      count += 1;
+      const created = await prisma.staffProfile.createMany({
+        data: [
+          {
+            organizationId: session.organizationId,
+            userId: user.id,
+            clinicId: user.clinics[0]?.clinicId ?? session.activeClinicId ?? null,
+            employeeCode: `NV${String(count).padStart(6, "0")}`,
+            title: roleTitle(user.role as AppRole),
+            department: "Clinic operations",
+            active: user.active,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      if (
+        created.count > 0 ||
+        (await prisma.staffProfile.count({ where: { userId: user.id } })) > 0
+      ) {
+        break;
+      }
+    }
   }
 }
 

@@ -3,6 +3,9 @@ use crate::db::{
     AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::notification_delivery::{
+    CredentialDelivery, deliver_credential_now, password_link, render_password_email,
+};
 use crate::permissions::{
     ActionKey, AppRole, ViewKey, can_use_all_clinics, effective_roles, has_any_role,
 };
@@ -854,6 +857,7 @@ struct PasswordSetupInput<'a> {
     email: &'a str,
     full_name: &'a str,
     clinic_id: Option<&'a str>,
+    app_base_url: &'a str,
     is_production: bool,
 }
 
@@ -1560,7 +1564,7 @@ pub async fn create_organization(
     )
     .await?;
 
-    create_password_setup_artifacts_tx(
+    let setup_delivery = create_password_setup_artifacts_tx(
         &tx,
         PasswordSetupInput {
             organization_id: &org_id,
@@ -1569,6 +1573,7 @@ pub async fn create_organization(
             email: &owner_email,
             full_name: &owner_full_name,
             clinic_id: None,
+            app_base_url: &state.config.app_base_url,
             is_production: state.config.is_production,
         },
     )
@@ -1595,13 +1600,15 @@ pub async fn create_organization(
     .await?;
 
     tx.commit().await?;
+    drop(db);
+    let delivery_status = deliver_credential_now(&state, setup_delivery).await;
 
     Ok((
         StatusCode::CREATED,
         Json(ActionMutationResponse {
             ok: true,
             id: org_id,
-            status: None,
+            status: Some(delivery_status.to_owned()),
             active: Some(true),
             domain: Some(domain),
             setup_email: Some(owner_email),
@@ -1751,7 +1758,7 @@ pub async fn create_staff(
     )
     .await?;
 
-    create_password_setup_artifacts_tx(
+    let setup_delivery = create_password_setup_artifacts_tx(
         &tx,
         PasswordSetupInput {
             organization_id: &target_org_id,
@@ -1760,6 +1767,7 @@ pub async fn create_staff(
             email: &email,
             full_name: &full_name,
             clinic_id: Some(clinic_id.as_str()),
+            app_base_url: &state.config.app_base_url,
             is_production: state.config.is_production,
         },
     )
@@ -1787,13 +1795,15 @@ pub async fn create_staff(
     .await?;
 
     tx.commit().await?;
+    drop(db);
+    let delivery_status = deliver_credential_now(&state, setup_delivery).await;
 
     Ok((
         StatusCode::CREATED,
         Json(ActionMutationResponse {
             ok: true,
             id: user_id,
-            status: None,
+            status: Some(delivery_status.to_owned()),
             active: Some(true),
             domain: None,
             setup_email: Some(email),
@@ -1827,7 +1837,6 @@ pub async fn create_staff_password_setup_link(
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
-    let now_p = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
@@ -1845,7 +1854,7 @@ pub async fn create_staff_password_setup_link(
         .or_else(|| auth.session.active_clinic_id.clone())
         .or_else(|| auth.accessible_clinic_ids.first().cloned());
 
-    create_password_setup_artifacts_tx(
+    let setup_delivery = create_password_setup_artifacts_tx(
         &tx,
         PasswordSetupInput {
             organization_id: org_id,
@@ -1854,18 +1863,14 @@ pub async fn create_staff_password_setup_link(
             email: &target.email,
             full_name: &target.full_name,
             clinic_id: clinic_id.as_deref(),
+            app_base_url: &state.config.app_base_url,
             is_production: state.config.is_production,
         },
     )
     .await?;
 
-    tx.execute(
-        r#"UPDATE "User"
-           SET "mustChangePassword" = true, "updatedAt" = $1
-           WHERE "id" = $2 AND "organizationId" = $3"#,
-        &[&now_p, &target.id, org_id],
-    )
-    .await?;
+    // An existing password keeps working until the new one is set, so an email
+    // that never arrives cannot lock the person out.
 
     write_audit_log(
         &tx,
@@ -1882,13 +1887,15 @@ pub async fn create_staff_password_setup_link(
     .await?;
 
     tx.commit().await?;
+    drop(db);
+    let delivery_status = deliver_credential_now(&state, setup_delivery).await;
 
     Ok((
         StatusCode::OK,
         Json(ActionMutationResponse {
             ok: true,
             id: target.id,
-            status: None,
+            status: Some(delivery_status.to_owned()),
             active: None,
             domain: None,
             setup_email: Some(target.email),
@@ -2462,6 +2469,7 @@ pub async fn create_chain(
 
     let mut resolved_owner_id: Option<String> = None;
     let mut setup_email_out: Option<String> = None;
+    let mut setup_delivery: Option<CredentialDelivery> = None;
 
     if owner_mode == "existing"
         && let Some(ref candidate_id) = owner_user_id
@@ -2515,7 +2523,7 @@ pub async fn create_chain(
             .as_deref()
             .or_else(|| auth.accessible_clinic_ids.first().map(String::as_str));
 
-        create_password_setup_artifacts_tx(
+        let delivery = create_password_setup_artifacts_tx(
             &tx,
             PasswordSetupInput {
                 organization_id: org_id,
@@ -2524,11 +2532,13 @@ pub async fn create_chain(
                 email: o_email,
                 full_name,
                 clinic_id: clinic_for_notif,
+                app_base_url: &state.config.app_base_url,
                 is_production: state.config.is_production,
             },
         )
         .await?;
 
+        setup_delivery = Some(delivery);
         resolved_owner_id = Some(new_uid);
         setup_email_out = Some(o_email.clone());
     }
@@ -2577,13 +2587,18 @@ pub async fn create_chain(
     .await?;
 
     tx.commit().await?;
+    drop(db);
+    let delivery_status = match setup_delivery {
+        Some(delivery) => Some(deliver_credential_now(&state, delivery).await.to_owned()),
+        None => None,
+    };
 
     Ok((
         StatusCode::CREATED,
         Json(ActionMutationResponse {
             ok: true,
             id: chain_id,
-            status: None,
+            status: delivery_status,
             active: Some(true),
             domain: None,
             setup_email: setup_email_out,
@@ -3108,7 +3123,7 @@ pub async fn update_staff_profile(
 
     let user_row = if manages_all_clinics {
         tx.query_opt(
-            r#"SELECT u."id", sp."employeeCode"
+            r#"SELECT u."id", sp."employeeCode", round(sp."baseSalary" * 100)::bigint
                FROM "User" u
                LEFT JOIN "StaffProfile" sp ON sp."userId" = u."id"
                WHERE u."id" = $1 AND u."organizationId" = $2"#,
@@ -3117,7 +3132,7 @@ pub async fn update_staff_profile(
         .await?
     } else {
         tx.query_opt(
-            r#"SELECT u."id", sp."employeeCode"
+            r#"SELECT u."id", sp."employeeCode", round(sp."baseSalary" * 100)::bigint
                FROM "User" u
                LEFT JOIN "StaffProfile" sp ON sp."userId" = u."id"
                WHERE u."id" = $1
@@ -3131,6 +3146,23 @@ pub async fn update_staff_profile(
         .await?
     }
     .ok_or(ApiError::NotFound)?;
+
+    if user_id != auth.session.user_id {
+        let target = find_scoped_user(&tx, &auth, &user_id)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        assert_can_edit_staff_profile(&auth, is_super_admin, &target)?;
+    } else if !effective_roles(auth.session.role_context()).contains(&AppRole::Owner) {
+        // The form always submits the salary, so compare instead of refusing it.
+        let current: Option<i64> = user_row.get(2);
+        let submitted = base_salary
+            .as_deref()
+            .and_then(|value| value.parse::<f64>().ok())
+            .map(|value| (value * 100.0).round() as i64);
+        if current.unwrap_or(0) != submitted.unwrap_or(0) {
+            return Err(ApiError::Forbidden);
+        }
+    }
 
     let existing_code: Option<String> = user_row.get(1);
     let employee_code = employee_code_in
@@ -5035,6 +5067,19 @@ fn assert_can_manage_staff_target(
     Ok(())
 }
 
+/// Profiles carry salary. Peers cannot edit each other, except that Owners may
+/// maintain one another's profiles.
+fn assert_can_edit_staff_profile(
+    auth: &AuthContext,
+    is_super_admin: bool,
+    target: &ScopedUser,
+) -> ApiResult<()> {
+    if effective_roles(auth.session.role_context()).contains(&AppRole::Owner) {
+        return Ok(());
+    }
+    assert_can_manage_staff_target(auth, is_super_admin, target)
+}
+
 fn user_has_role(target: &ScopedUser, role: AppRole) -> bool {
     target.role == role || target.role_assignments.iter().any(|(_, r)| *r == role)
 }
@@ -5283,7 +5328,7 @@ async fn hash_random_initial_password() -> ApiResult<String> {
 async fn create_password_setup_artifacts_tx(
     tx: &Transaction<'_>,
     input: PasswordSetupInput<'_>,
-) -> ApiResult<()> {
+) -> ApiResult<CredentialDelivery> {
     let mut raw_token = [0u8; 32];
     getrandom::fill(&mut raw_token)
         .map_err(|err| ApiError::from_internal("reset_token_rng", err))?;
@@ -5354,7 +5399,22 @@ async fn create_password_setup_artifacts_tx(
     )
     .await?;
 
-    Ok(())
+    // Only the redacted body above is stored; the link lives in memory until sent.
+    Ok(CredentialDelivery {
+        notification_id: notif_id,
+        organization_id: input.organization_id.to_owned(),
+        clinic_id: input.clinic_id.map(str::to_owned),
+        user_id: input.user_id.to_owned(),
+        recipient: input.email.to_owned(),
+        subject,
+        body: render_password_email(
+            input.full_name,
+            &password_link(input.app_base_url, &token),
+            now + ttl,
+            true,
+        ),
+        template_key: "STAFF_PASSWORD_SETUP",
+    })
 }
 
 async fn seed_default_accounting_categories(

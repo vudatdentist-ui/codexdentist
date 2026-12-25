@@ -119,6 +119,7 @@ export type LeaveRequestSummary = {
 export type StaffPayrollWorkspace = {
   source: "database" | "demo";
   canMutate: boolean;
+  canManageAllClinics: boolean;
   message: string | null;
   staff: PayrollStaffSummary[];
   accruals: CompensationAccrualSummary[];

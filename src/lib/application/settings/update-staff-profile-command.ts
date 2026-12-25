@@ -2,12 +2,12 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { databaseActorId } from "@/lib/form-validation";
 import { isUploadedPatientFile, storeStaffProfileUpload, } from "@/lib/patient-file-storage";
-import { canUseAllClinics, } from "@/lib/permissions";
+import { canUseAllClinics, effectiveRoles, } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { accessibleClinicIds } from "@/lib/tenant-scope";
 import type { AppSession } from "@/lib/session";
 import { failCommand } from "@/lib/application/command-failure";
-import { canWriteSettings, defaultEmployeeCode, findActiveScopedClinic, } from "@/lib/application/settings/support";
+import { assertCanManageStaffTarget, canWriteSettings, defaultEmployeeCode, findActiveScopedClinic, findScopedUser, } from "@/lib/application/settings/support";
 export async function updateStaffProfileCommand(input: {
     userId: string;
     session: AppSession;
@@ -72,10 +72,25 @@ export async function updateStaffProfileCommand(input: {
             staffProfile: {
                 select: {
                     employeeCode: true,
+                    baseSalary: true,
                 },
             },
         },
     });
+    if (user && !effectiveRoles(session).includes("OWNER")) {
+        if (user.id === session.userId) {
+            if (Number(user.staffProfile?.baseSalary ?? 0) !== Number(baseSalary || 0)) {
+                failCommand("settings-profile-salary-denied");
+            }
+        }
+        else {
+            const target = await findScopedUser(session, user.id);
+            if (!target) {
+                failCommand("settings-user-not-found");
+            }
+            assertCanManageStaffTarget(session, target);
+        }
+    }
     if (!user) {
         notice = "settings-user-not-found";
     }

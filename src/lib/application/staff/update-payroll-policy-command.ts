@@ -1,12 +1,11 @@
 import "server-only";
-import { accessibleClinicIds as allowedClinicIdsFor } from "@/lib/tenant-scope";
 import { Prisma } from "@prisma/client";
 import { canPerformAction } from "@/lib/actions/permissions";
 import { databaseActorId, } from "@/lib/form-validation";
 import { prisma } from "@/lib/prisma";
 import type { AppSession } from "@/lib/session";
 import { failCommand } from "@/lib/application/command-failure";
-import { nullableJson, } from "@/lib/application/staff/support";
+import { assertPayrollScope, nullableJson, } from "@/lib/application/staff/support";
 export async function updatePayrollPolicyCommand(input: {
     session: AppSession;
     roleOverrides: false | Prisma.InputJsonObject | null;
@@ -23,10 +22,7 @@ export async function updatePayrollPolicyCommand(input: {
         failCommand("staff-denied");
     }
     const scopedClinicId = clinicIdInput && clinicIdInput !== "all" ? clinicIdInput : null;
-    const allowedClinicIds = allowedClinicIdsFor(session);
-    if (scopedClinicId && !allowedClinicIds.includes(scopedClinicId)) {
-        failCommand("staff-denied");
-    }
+    assertPayrollScope(session, scopedClinicId);
     if (roleOverrides === false || staffOverrides === false) {
         failCommand("staff-payroll-policy-bad-json");
     }
