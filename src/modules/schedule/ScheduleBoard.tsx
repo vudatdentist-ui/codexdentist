@@ -6,14 +6,14 @@ import { patientCodeFor } from "@/lib/patient-presentation";
 
 import { OperationalDialog } from "@/components/ui/WorkspaceControls";
 
-import { CalendarDays, Inbox, Search, Stethoscope, X } from "lucide-react";
+import { CalendarDays, Inbox, Search, SlidersHorizontal, Stethoscope, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cancelAppointmentAction, createAppointmentAction, rescheduleAppointmentAction, updateAppointmentStatusAction, updateChairOperationalStatusAction, updateProviderOperationalStatusAction } from "@/app/(app)/schedule/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
+import { EmptyState, PanelHeader, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import { type Appointment, type Clinic, type Patient } from "@/lib/data";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 
@@ -226,6 +226,7 @@ export function ScheduleBoard({
           dateTo: "Đến ngày",
           dispatchTitle: "Danh sách lịch hẹn",
           doctorBoard: "Bác sĩ / trợ thủ",
+          filters: "Bộ lọc",
           inChairWithSeat: "Vào ghế",
           late: "Trễ hẹn",
           noShow: "No-show",
@@ -272,6 +273,7 @@ export function ScheduleBoard({
           dateTo: "To",
           dispatchTitle: "Appointment list",
           doctorBoard: "Doctors / assistants",
+          filters: "Filters",
           inChairWithSeat: "Seat patient",
           late: "Late",
           noShow: "No-show",
@@ -354,6 +356,7 @@ export function ScheduleBoard({
   const [clinicFilter, setClinicFilter] = useState(requestedClinicFilter);
   const [providerFilter, setProviderFilter] = useState(requestedProviderFilter);
   const [statusFilter, setStatusFilter] = useState(requestedStatusFilter);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [createAppointmentModalOpen, setCreateAppointmentModalOpen] = useState(false);
   const initialCreatePatient =
     formPatients.find((patient) => patient.id === requestedPatientId) ?? null;
@@ -384,14 +387,25 @@ export function ScheduleBoard({
     selectedStartDate <= selectedEndDate ? selectedStartDate : selectedEndDate;
   const scheduleEndDate =
     selectedStartDate <= selectedEndDate ? selectedEndDate : selectedStartDate;
+  const displayDate = (value: string) => value.split("-").reverse().join("/");
   const scheduleRangeLabel =
     scheduleStartDate === scheduleEndDate
-      ? scheduleStartDate
-      : `${scheduleStartDate} - ${scheduleEndDate}`;
+      ? displayDate(scheduleStartDate)
+      : `${displayDate(scheduleStartDate)} - ${displayDate(scheduleEndDate)}`;
+  // A linked date can differ from the last clicked preset; never highlight a range that is not shown.
+  const presetRange = scheduleRangePreset === "custom" ? null : schedulePresetRange(scheduleRangePreset, today);
+  const activeRangePreset =
+    presetRange?.start === selectedStartDate && presetRange.end === selectedEndDate
+      ? scheduleRangePreset
+      : "custom";
+  const activeFilterCount = [clinicFilter, providerFilter, statusFilter].filter(
+    (value) => value !== "all",
+  ).length;
   const applyScheduleRangePreset = (preset: (typeof scheduleRangePresets)[number]["key"]) => {
     setScheduleRangePreset(preset);
 
     if (preset === "custom") {
+      setFiltersOpen(true);
       return;
     }
 
@@ -531,25 +545,13 @@ export function ScheduleBoard({
 
   return (
     <section className="view-stack">
-      <div className="schedule-command-bar">
-        <div>
-          <h2>{labels.dispatchTitle}</h2>
-        </div>
-        <div className="schedule-metrics three">
-          <MetricCard label={labels.booked} value={String(dayAppointments.length)} tone="blue" />
-          <MetricCard label={labels.waiting} value={String(arrivedAppointments.length)} tone="amber" />
-          <MetricCard label={labels.busy} value={String(inChairAppointments.length)} tone="teal" />
-        </div>
-
-      </div>
-
       {(scheduleWorkspace?.message || notice) && (
         <div className={notice ? "schedule-alert action" : "schedule-alert"}>
           {notice ?? workspaceMessageText(scheduleWorkspace?.message, language)}
         </div>
       )}
 
-      <div className="service-action-row">
+      <div className="service-action-row schedule-toolbar">
         <button
           className="primary-button"
           type="button"
@@ -559,6 +561,11 @@ export function ScheduleBoard({
           <CalendarDays size={16} />
           {text.createBooking}
         </button>
+        <dl className="schedule-summary">
+          <div><dt>{labels.booked}</dt><dd>{dayAppointments.length}</dd></div>
+          <div><dt>{labels.waiting}</dt><dd>{arrivedAppointments.length}</dd></div>
+          <div><dt>{labels.busy}</dt><dd>{inChairAppointments.length}</dd></div>
+        </dl>
       </div>
 
       {createAppointmentModalOpen && (
@@ -706,44 +713,12 @@ export function ScheduleBoard({
         </OperationalDialog>
       )}
 
-      <section className="schedule-filters panel">
-        <label>
-          {text.clinic}
-          <select value={clinicFilter} onChange={(event) => setClinicFilter(event.target.value)}>
-            <option value="all">{labels.allClinics}</option>
-            {activeVisibleClinics.map((clinic) => (
-              <option value={clinic.id} key={clinic.id}>
-                {clinic.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {labels.dateFrom}
-          <input
-            type="date"
-            value={selectedStartDate}
-            onChange={(event) => {
-              setSelectedStartDate(event.target.value);
-              setScheduleRangePreset("custom");
-            }}
-          />
-        </label>
-        <label>
-          {labels.dateTo}
-          <input
-            type="date"
-            value={selectedEndDate}
-            onChange={(event) => {
-              setSelectedEndDate(event.target.value);
-              setScheduleRangePreset("custom");
-            }}
-          />
-        </label>
-        <div className="schedule-range-presets" aria-label={labels.quickRange}>
+      <div className="schedule-filter-bar">
+        <div className="schedule-range-presets" role="group" aria-label={labels.quickRange}>
           {scheduleRangePresets.map((preset) => (
             <button
-              className={scheduleRangePreset === preset.key ? "active" : ""}
+              className={activeRangePreset === preset.key ? "active" : ""}
+              aria-pressed={activeRangePreset === preset.key}
               key={preset.key}
               type="button"
               onClick={() => applyScheduleRangePreset(preset.key)}
@@ -752,29 +727,71 @@ export function ScheduleBoard({
             </button>
           ))}
         </div>
-        <label>
-          {text.provider}
-          <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
-            <option value="all">{labels.allProviders}</option>
-            {filteredProviders.map((provider) => (
-              <option value={provider.id} key={provider.id}>
-                {provider.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {labels.status}
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-            <option value="all">{labels.allStatuses}</option>
-            {["Requested", "Confirmed", "Arrived", "In chair", "Completed", "No-show", "Cancelled"].map((status) => (
-              <option value={status} key={status}>
-                {displayStatus(status, language)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
+        <details className="schedule-filter-details" open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}>
+          <summary>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            {labels.filters}
+            {activeFilterCount > 0 ? <b>{activeFilterCount}</b> : null}
+          </summary>
+          <div className="schedule-filters panel">
+            <label>
+              {text.clinic}
+              <select value={clinicFilter} onChange={(event) => setClinicFilter(event.target.value)}>
+                <option value="all">{labels.allClinics}</option>
+                {activeVisibleClinics.map((clinic) => (
+                  <option value={clinic.id} key={clinic.id}>
+                    {clinic.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {labels.dateFrom}
+              <input
+                type="date"
+                value={selectedStartDate}
+                onChange={(event) => {
+                  setSelectedStartDate(event.target.value);
+                  setScheduleRangePreset("custom");
+                }}
+              />
+            </label>
+            <label>
+              {labels.dateTo}
+              <input
+                type="date"
+                value={selectedEndDate}
+                onChange={(event) => {
+                  setSelectedEndDate(event.target.value);
+                  setScheduleRangePreset("custom");
+                }}
+              />
+            </label>
+            <label>
+              {text.provider}
+              <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+                <option value="all">{labels.allProviders}</option>
+                {filteredProviders.map((provider) => (
+                  <option value={provider.id} key={provider.id}>
+                    {provider.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {labels.status}
+              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                <option value="all">{labels.allStatuses}</option>
+                {["Requested", "Confirmed", "Arrived", "In chair", "Completed", "No-show", "Cancelled"].map((status) => (
+                  <option value={status} key={status}>
+                    {displayStatus(status, language)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </details>
+      </div>
 
       <section className="schedule-ops-layout">
         <section className="panel schedule-table-panel">

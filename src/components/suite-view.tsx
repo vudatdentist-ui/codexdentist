@@ -13,7 +13,10 @@ export function DentalSuiteView(model: Pick<DentalSuiteModel, "language" | "t" |
       <AppSidebar activeView={activeView} language={language} permittedViews={permittedViews}/>
 
       <main className="workspace">
-        <AppTopbar activeLanguage={language} alertsLabel="Alerts" allChainsLabel={t.allChains} chainOptions={chainOptions} chainScopeId={chainScopeId} chainScopeLabel={t.chainScope} currentPath={viewRoutes[activeView]} eyebrow={t.topbarEyebrow} inboxLabel={t.inbox} languageLabel={t.language} notificationWorkspace={taskInboxWorkspace} onChainScopeChange={(value) => {
+        <AppTopbar assistant={session.role !== "PATIENT" && activeView !== "patient-app" &&
+          <AiNativeAssistant key={[session.organizationId, session.userId, session.activeClinicId, activeView, language].join(":")}
+            vi={language === "vi"} permittedViews={permittedViews} dashboardWorkspace={dashboardWorkspace}
+            taskInboxWorkspace={taskInboxWorkspace} />} activeLanguage={language} alertsLabel="Alerts" allChainsLabel={t.allChains} chainOptions={chainOptions} chainScopeId={chainScopeId} chainScopeLabel={t.chainScope} currentPath={viewRoutes[activeView]} eyebrow={t.topbarEyebrow} inboxLabel={t.inbox} languageLabel={t.language} notificationWorkspace={taskInboxWorkspace} onChainScopeChange={(value) => {
             setChainScopeId(value);
             setPatientFilterId("all");
         }} onLanguageChange={setLanguage} organizationName={session.organizationName} roleLabel={t.roles[session.role]} signOutLabel={t.signOut} title={titleFor(activeView, language)} userName={session.fullName}>
@@ -71,11 +74,6 @@ export function DentalSuiteView(model: Pick<DentalSuiteModel, "language" | "t" |
               </>)}
           </div>)}
         </AppTopbar>
-        {session.role !== "PATIENT" && activeView !== "patient-app" &&
-          <AiNativeAssistant key={[session.organizationId, session.userId, session.activeClinicId, activeView, language].join(":")}
-            vi={language === "vi"} permittedViews={permittedViews} dashboardWorkspace={dashboardWorkspace}
-            taskInboxWorkspace={taskInboxWorkspace} />}
-
         {activeView === "dashboard" && (<Dashboard collection={collection} production={production} todayVisits={todayVisits} utilization={utilization} visibleClinics={visibleClinics} visibleAppointments={patientScopedAppointments} taskInboxWorkspace={taskInboxWorkspace} dashboardWorkspace={dashboardWorkspace}/>)}
         {activeView === "schedule" && (<ScheduleBoard scheduleWorkspace={scheduleWorkspace} visibleAppointments={scheduleScopedAppointments} visibleClinics={visibleClinics}/>)}
         {activeView === "patients" && (<PatientsPanel patientWorkspace={patientWorkspace} role={session.role} text={workspaceText[language].patients} visibleClinics={visibleClinics} visiblePatients={visiblePatients}/>)}

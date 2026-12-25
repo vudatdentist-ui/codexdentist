@@ -163,6 +163,12 @@ export function defaultViewForRole(source: RoleSource): ViewKey {
   return accessibleViews(source)[0] ?? "schedule";
 }
 
+/** Where to send someone from a page they may not open; null when no view is available to them. */
+export function permittedHomeView(source: RoleSource): ViewKey | null {
+  const view = defaultViewForRole(source);
+  return canAccessView(source, view) ? view : null;
+}
+
 export function canUseAllClinics(source: RoleSource) {
   return hasAnyRole(typeof source === "string" ? source : { ...source, activeClinicId: null }, ["OWNER", "AREA_MANAGER"]);
 }

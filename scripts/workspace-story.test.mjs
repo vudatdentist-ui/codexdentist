@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { workspaceStories, workspaceNavigation, visibleWorkspaceNavigation, normalizeWorkspaceSearch, viewFromPath } from '../src/workspaces/workspace-story.ts';
+import { workspaceStories, workspaceNavigation, visibleWorkspaceNavigation, everydayWorkspaceViews, workspaceShortcuts, normalizeWorkspaceSearch, viewFromPath } from '../src/workspaces/workspace-story.ts';
 import { summarizeClinicDay } from '../src/workspaces/clinic-day.ts';
-import { accessibleViews, viewRoutes } from '../src/lib/permissions.ts';
+import { accessibleViews, canAccessView, permittedHomeView, viewRoutes } from '../src/lib/permissions.ts';
 import { headingText } from './qa-heading.mjs';
 
 test('every route has complete bilingual functional titles without changing route keys', () => {
@@ -57,6 +57,32 @@ test('package scripts reference existing repository files', () => {
       assert.ok(existsSync(new URL(match[0], root)), `${name}: ${match[0]}`);
     }
   }
+});
+
+test('everyday menu and phone shortcuts are short, ordered and never exceed permissions', () => {
+  for (const role of ['OWNER','AREA_MANAGER','CLINIC_MANAGER','DENTIST','HYGIENIST','FRONT_DESK','BILLING','PATIENT']) {
+    const allowed = new Set(accessibleViews(role));
+    const everyday = everydayWorkspaceViews(allowed);
+    assert.ok(everyday.length > 0 && everyday.length <= 8, role);
+    assert.equal(new Set(everyday).size, everyday.length);
+    for (const view of everyday) assert.ok(allowed.has(view), `${role}: ${view}`);
+    const shortcuts = workspaceShortcuts(allowed, 'vi');
+    assert.ok(shortcuts.length <= 4, 'The fifth phone slot is reserved for the full menu');
+    for (const { view, label } of shortcuts) assert.ok(allowed.has(view) && label.trim());
+  }
+  const views = role => workspaceShortcuts(new Set(accessibleViews(role)), 'vi').map(item => item.view);
+  assert.deepEqual(views('FRONT_DESK'), ['schedule', 'patients', 'journey', 'billing']);
+  assert.deepEqual(views('DENTIST'), ['schedule', 'patients', 'journey', 'lab']);
+  assert.deepEqual(views('PATIENT'), ['patient-app']);
+  assert.deepEqual(workspaceShortcuts(new Set(), 'en'), []);
+});
+
+test('the access-denied page only ever offers a destination the account may open', () => {
+  for (const role of ['OWNER','AREA_MANAGER','CLINIC_MANAGER','DENTIST','HYGIENIST','FRONT_DESK','BILLING','PATIENT']) {
+    const home = permittedHomeView(role);
+    assert.ok(home && canAccessView(role, home), role);
+  }
+  assert.equal(permittedHomeView('FRONT_DESK'), 'schedule');
 });
 
 test('route smoke reads the visible h1 text including escaped symbols, not body labels', () => {

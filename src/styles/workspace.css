@@ -45,29 +45,38 @@
 .story-nav-link svg { flex: 0 0 20px; color: #536851; }
 .story-nav-link:hover { background: #e5e8dc; }
 .story-nav-link.is-current { border-left-color: #94603f; background: #e0e7d9; font-weight: 650; }
+.workspace-nav-more { display: flex; align-items: center; gap: 11px; min-height: 41px; padding: 8px 12px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.workspace-nav-more:hover { background: #e5e8dc; color: var(--ink); }
+.workspace-nav-more svg { flex: 0 0 20px; }
+.workspace-nav-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.workspace-shortcuts { display: none; }
 .workspace-menu-button { display: none; }
 .workspace-skip { position: fixed; z-index: 100; left: 12px; top: -100px; background: var(--teal-strong); color: white; padding: 12px 16px; }
 .workspace-skip:focus { top: 12px; }
-.app-shell .story-topbar { position: relative; inset: auto; z-index: 35; margin: 0 0 28px; padding: 0; background: transparent; border: 0; gap: 0; }
-.workspace-utility-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 72px; border-bottom: 1px solid var(--line); }
-.workspace-organization { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.workspace-utility-bar .topbar-actions { flex-wrap: nowrap; }
+.app-shell .story-topbar { position: relative; inset: auto; z-index: 35; margin: 0 0 20px; padding: 0; background: transparent; border: 0; gap: 0; }
+/* One header row: where I am, find a patient, my tools. Narrower screens stack the same areas. */
+.workspace-utility-bar { position: relative; display: grid; grid-template: "org controls actions" auto "title controls actions" auto / auto minmax(0, 1fr) auto; align-items: center; column-gap: 24px; min-height: 76px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.workspace-organization { grid-area: org; color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.workspace-utility-bar .topbar-actions { grid-area: actions; flex-wrap: nowrap; }
 .workspace-utility-bar .icon-button { width: 40px; height: 40px; background: transparent; border-color: transparent; position: relative; }
 .workspace-account { position: relative; }
 .workspace-account summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; font-size: 12px; list-style: none; padding: 6px; }
 .workspace-account summary::-webkit-details-marker { display: none; }
-.workspace-account summary span { max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workspace-account summary span { max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-account-menu { display: grid; gap: 10px; position: absolute; right: 0; top: calc(100% + 8px); z-index: 45; width: min(280px, 85vw); padding: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-raised); font-size: 13px; overflow-wrap: anywhere; }
 .workspace-account-menu span { color: var(--muted); }
 .workspace-account-menu form { margin-top: 8px; }
-.workspace-page-heading { padding: 26px 0 18px; }
+.workspace-page-heading { grid-area: title; min-width: 0; }
 .workspace-chapter { margin: 0 0 12px; display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; line-height: 1.5; }
 .workspace-chapter > span { color: #725137; }
-.app-shell .workspace-page-heading h1 { margin: 0; color: var(--ink); font-family: var(--font-editorial), Georgia, serif; font-style: normal; font-size: clamp(27px, 2.8vw, 36px); font-weight: 400; line-height: 1.4; letter-spacing: -.5px; text-wrap: balance; }
+.app-shell .workspace-page-heading h1 { margin: 0; color: var(--ink); font-family: var(--font-editorial), Georgia, serif; font-style: normal; font-size: 26px; font-weight: 400; line-height: 1.35; letter-spacing: -.5px; text-wrap: balance; }
 .workspace-purpose { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 80ch; }
-.workspace-context-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.workspace-context-controls { grid-area: controls; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .workspace-context-controls:empty { display: none; }
-.workspace-context-controls .topbar-controls { width: auto; flex: 1; }
+.workspace-context-controls .topbar-controls { width: auto; flex: 0 1 560px; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
+.workspace-context-controls .patient-search-combobox { flex: 1 1 260px; min-width: 0; max-width: 380px; }
+.workspace-context-controls .search-field { min-width: 0; }
+.workspace-context-controls :is(.topbar-clear-search, .journey-patient-menu-trigger) { flex: 0 0 auto; width: auto; }
 .workspace-context-controls .topbar-chain-field { max-width: 280px; }
 .app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented, .search-field, .select-field, .metric-card, .panel, .surface-card, .table-row, .clinic-row, .timeline-item, .invoice-row, .permission-row, .patient-summary div, .record-tile, .audit-box, .appointment-card, .journey-billing-item, .service-catalog-card, .inventory-category-card, .inventory-equipment-card, .pharmacy-medication-card, .staff-row, .mobile-card, .portal-row) { box-shadow: none; }
 .app-shell :is(.primary-button, .secondary-button), .workspace-dialog :is(.primary-button, .secondary-button) { min-height: 44px; font-size: 13px; font-weight: 600; padding: 10px 14px; text-decoration: none; }
@@ -122,11 +131,11 @@
 .day-opening { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .day-context { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
 .day-context small { font-size: 11px; }
-.ai-native-assistant { margin: 0 0 20px; padding: 0 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
-.ai-native-assistant summary { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-size: 13px; cursor: pointer; color: var(--teal-strong); }
-.ai-native-assistant summary span { font-size: 11px; color: #913d38; }
-.ai-native-assistant summary::after { content: "+"; margin-left: auto; font-size: 19px; }
-.ai-native-assistant[open] summary::after { content: "−"; }
+.ai-native-assistant > summary { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 4px; list-style: none; cursor: pointer; color: var(--teal-strong); }
+.ai-native-assistant > summary::-webkit-details-marker { display: none; }
+.ai-native-assistant > summary:hover, .ai-native-assistant[open] > summary { background: #e0e7d9; }
+.ai-native-label, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ai-native-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 45; width: min(480px, 100%); max-height: min(640px, calc(100dvh - 120px)); overflow-y: auto; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow-raised); }
 .ai-native-assistant-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0 0 12px; }
 .ai-native-assistant input[type=search] { width: 100%; min-width: 0; border: 1px solid var(--line-strong); padding: 10px; font: inherit; font-size: 14px; border-radius: 4px; }
 .ai-native-topics, .ai-native-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
@@ -217,22 +226,32 @@
 @media (min-width: 1800px) {
   .app-shell .workspace { max-width: 1570px; width: 100%; margin: 0 auto; }
 }
+@media (max-width: 1400px) {
+  .workspace-utility-bar { grid-template: "org actions" auto "title actions" auto "controls controls" auto / minmax(0, 1fr) auto; }
+  .workspace-context-controls, .workspace-context-controls .topbar-controls { justify-content: flex-start; }
+  .workspace-context-controls:not(:empty) { margin-top: 10px; }
+}
 @media (max-width: 1100px) {
   .app-shell { display: block; }
   .app-shell .story-sidebar { height: auto; min-height: 72px; width: 100%; padding: 16px 24px; position: relative; flex-direction: row; justify-content: space-between; align-items: center; gap: 16px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); }
   .workspace-desktop-navigation { display: none; }
   .workspace-menu-button { display: flex; align-items: center; gap: 8px; background: transparent; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 4px; min-height: 42px; padding: 8px 12px; font-size: 12px; }
   .app-shell .workspace { padding-inline: 24px; }
-  .workspace-page-heading { padding-top: 25px; }
-  .app-shell .workspace-page-heading h1 { font-size: 34px; }
   .app-shell .patient-layout { grid-template-columns: minmax(280px, .8fr) minmax(0, 1.2fr); }
 }
 @media (max-width: 760px) {
   .day-work-grid, .day-review-grid, .app-shell .patient-layout { grid-template-columns: 1fr; }
   .app-shell .panel { padding: 20px; }
   .day-work-grid { gap: 24px; }
-  .app-shell .workspace-page-heading h1 { font-size: 31px; }
-  .workspace-utility-bar { min-height: 60px; }
+  .workspace-utility-bar { grid-template: "org actions" auto "title title" auto "controls controls" auto / minmax(0, 1fr) auto; column-gap: 12px; min-height: 0; padding: 6px 0 12px; }
+  .app-shell .workspace-page-heading h1 { font-size: 24px; }
+  /* Phones navigate from the bottom edge, so the brand row gives its space back to the work. */
+  .app-shell .story-sidebar { display: contents; }
+  .workspace-brand, .workspace-menu-button { display: none; }
+  .workspace-shortcuts { position: fixed; z-index: 40; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); background: #efeee5; border-top: 1px solid var(--line-strong); }
+  .workspace-shortcuts > * { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; min-width: 0; padding: 4px 2px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; line-height: 1.3; text-align: center; text-decoration: none; }
+  .workspace-shortcuts > [aria-current="page"] { background: #e0e7d9; color: var(--teal-strong); font-weight: 600; }
+  body:has(.workspace-shortcuts) .pwa-install-banner { bottom: calc(61px + env(safe-area-inset-bottom)); }
   .workspace-account summary span { display: none; }
   .workspace-utility-bar .topbar-actions { gap: 4px; }
   .workspace-organization { font-size: 11px; }
@@ -245,17 +264,13 @@
   .app-shell .language-switch button { min-width: 36px; }
 }
 @media (max-width: 480px) {
-  .app-shell .story-sidebar { padding: 14px 16px; }
-  .workspace-brand strong { font-size: 20px; }
-  .workspace-brand span { font-size: 9px; }
-  .workspace-menu-button span { display: none; }
-  .app-shell .workspace { padding: 0 16px 92px; }
-  .workspace-page-heading { padding: 24px 0 18px; }
-  .app-shell .workspace-page-heading h1 { font-size: 29px; }
+  .app-shell .workspace { padding: 0 16px calc(92px + env(safe-area-inset-bottom)); }
   .workspace-purpose { font-size: 12px; }
-  .workspace-context-controls { align-items: stretch; }
   .workspace-context-controls .topbar-chain-field { width: 100%; max-width: none; }
   .workspace-context-controls .topbar-controls { flex-basis: 100%; }
+  /* A selected patient adds a clear button; let it drop below instead of squeezing the name. */
+  .workspace-context-controls .topbar-controls { flex-wrap: wrap; gap: 8px; }
+  .workspace-context-controls .patient-search-combobox { flex-basis: 200px; max-width: none; }
   .day-opening { align-items: flex-start; flex-direction: column; }
   .day-pulse { padding-bottom: 20px; }
   .day-pulse > div { padding-inline: 12px; }
@@ -276,14 +291,14 @@
 }
 /* Legacy mobile portal rules must not remove the shared navigation or account controls. */
 @media (max-width: 620px) {
-  body:has(.mobile-app-view) .app-shell .story-sidebar { display: flex; }
-  body:has(.mobile-app-view) .app-shell .workspace { padding: 0 16px 92px; }
-  body:has(.mobile-app-view) .app-shell .story-topbar { position: relative; margin: 0 0 24px; padding: 0; }
+  body:has(.mobile-app-view) .app-shell .story-sidebar { display: contents; }
+  body:has(.mobile-app-view) .app-shell .workspace { padding: 0 16px calc(92px + env(safe-area-inset-bottom)); }
+  body:has(.mobile-app-view) .app-shell .story-topbar { position: relative; margin: 0 0 16px; padding: 0; }
   body:has(.mobile-app-view) .app-shell .topbar-actions { display: flex; }
   body:has(.mobile-app-view) .app-shell .topbar-controls :is(.select-field, .search-field, .topbar-clear-search) { display: flex; }
 }
 @media print {
-  .story-sidebar, .workspace-utility-bar, .workspace-context-controls { display: none !important; }
+  .story-sidebar, .workspace-organization, .topbar-actions, .workspace-context-controls { display: none !important; }
   .app-shell { display: block; }
   .app-shell .workspace { padding: 0; }
   .app-shell .story-topbar { position: static; }
@@ -347,3 +362,37 @@ body { font-family: var(--font-body), system-ui, sans-serif; font-synthesis: non
   .app-shell .workspace :is(input, select, textarea):not([type="hidden"]),
   .operational-dialog :is(input, select, textarea):not([type="hidden"]) { font-size: 16px; }
 }
+
+/* Schedule: the day's list starts as high on the page as possible; secondary filters fold away. */
+.app-shell .schedule-toolbar { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 12px 28px; }
+.schedule-summary { display: flex; gap: 24px; margin: 0; }
+.schedule-summary > div { display: flex; align-items: baseline; gap: 8px; }
+.schedule-summary dt { color: var(--muted); font-size: 13px; }
+.schedule-summary dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.schedule-filter-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; margin-block: -8px; }
+.app-shell .schedule-range-presets { grid-column: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+.app-shell .schedule-range-presets button { flex: 0 0 auto; min-height: 40px; padding: 0 12px; border-radius: 4px; font-weight: 500; white-space: nowrap; }
+.app-shell .schedule-range-presets button.active { background: var(--teal); border-color: var(--teal); color: white; }
+/* Fit the list panel beside the availability column and on tablets without hidden sideways scrolling. */
+@media (min-width: 761px) {
+  .app-shell .schedule-row { min-width: 0; grid-template-columns: 56px minmax(120px, 1.35fr) minmax(96px, 0.85fr) minmax(64px, 0.55fr) 112px minmax(104px, 0.95fr); }
+}
+.schedule-filter-details { display: contents; }
+.schedule-filter-details > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
+.schedule-filter-details > summary::-webkit-details-marker { display: none; }
+.schedule-filter-details > summary b { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--teal); color: white; font-size: 11px; line-height: 20px; text-align: center; }
+.schedule-filter-details::details-content { grid-column: 1 / -1; }
+.schedule-filter-details[open]::details-content { margin-top: 12px; }
+@media (max-width: 760px) {
+  .app-shell .schedule-toolbar { flex-direction: row; gap: 10px 14px; }
+  .app-shell .schedule-toolbar .primary-button { width: auto; padding-inline: 12px; }
+  .schedule-summary { gap: 14px; }
+  .schedule-summary > div { gap: 5px; }
+  .schedule-summary dt { font-size: 12px; }
+  .schedule-summary dd { font-size: 16px; }
+}
+
+.app-shell.access-denied { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 520px); place-content: center; padding: 24px; }
+.access-denied h1 { margin: 0 0 12px; font-family: var(--font-editorial), Georgia, serif; font-size: 26px; font-weight: 400; line-height: 1.35; }
+.access-denied p { margin: 0 0 24px; color: var(--muted); }
+.access-denied-actions { display: flex; flex-wrap: wrap; gap: 12px; }

@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { ArrowRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { createWorkItemAction } from "@/app/(app)/dashboard/actions";
+import { useDismissableDetails } from "@/shared/ui/dismissable-details";
 import { buildAiNativeBriefing, inferTopic, type AssistantInput } from "@/lib/ai-native";
 
 function ConfirmTask({ vi }: { vi: boolean }) {
@@ -16,6 +17,7 @@ function ConfirmTask({ vi }: { vi: boolean }) {
 
 export function AiNativeAssistant(input: AssistantInput) {
   const { vi, taskInboxWorkspace: inbox, permittedViews } = input;
+  const details = useDismissableDetails();
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<string | null>(null);
   const [clinic, setClinic] = useState("");
@@ -29,10 +31,11 @@ export function AiNativeAssistant(input: AssistantInput) {
   const text = (v: string, e: string) => vi ? v : e;
   const priorities = { high: text("Cao", "High"), medium: text("Trung bình", "Medium"), low: text("Thấp", "Low") };
 
-  return <details className="ai-native-assistant">
-    <summary><Sparkles size={17} aria-hidden="true" />{text("Trợ lý vận hành", "Operations assistant")}
-      {highPriorityCount > 0 && <span>{highPriorityCount} {text("ưu tiên cao", "high priority")}</span>}
+  return <details className="ai-native-assistant" ref={details}>
+    <summary><Sparkles size={18} aria-hidden="true" /><span className="ai-native-label">{text("Trợ lý vận hành", "Operations assistant")}</span>
+      {highPriorityCount > 0 && <span className="notification-badge"><span aria-hidden="true">{highPriorityCount}</span><span className="visually-hidden">{highPriorityCount} {text("ưu tiên cao", "high priority")}</span></span>}
     </summary>
+    <div className="ai-native-panel">
     <p className="ai-native-assistant-note">{text(
       "Tất cả phòng khám bạn được truy cập · Hộp việc hiển thị tối đa 60 mục. Câu hỏi được xử lý trên thiết bị.",
       "All accessible clinics · Inbox preview limited to 60 items. Questions stay on this device.")}</p>
@@ -80,5 +83,6 @@ export function AiNativeAssistant(input: AssistantInput) {
       <button type="button" className="secondary-button" onClick={() => setDraft(null)}>{text("Hủy bản nháp", "Discard draft")}</button>
       <ConfirmTask vi={vi} />
     </form>}
+    </div>
   </details>;
 }

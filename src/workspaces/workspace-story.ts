@@ -44,6 +44,34 @@ export const workspaceNavigation: ReadonlyArray<{ chapter: WorkspaceChapter; vie
   { chapter: "practice", views: ["services", "inventory", "sterilization", "accounting", "reports", "settings"] },
   { chapter: "team", views: ["staff", "learning", "community"] },
 ];
+// Everyday destinations per kind of work, in the order they are used. They decide what
+// the menu shows first and never grant access: every list is intersected with permissions.
+const everydayViews = {
+  manager: ["dashboard", "schedule", "patients", "journey", "billing", "reports", "settings", "staff"],
+  clinical: ["schedule", "patients", "journey", "lab", "pharmacy", "forms", "employee-app"],
+  frontDesk: ["schedule", "patients", "journey", "billing", "crm", "forms", "employee-app"],
+  billing: ["patients", "journey", "billing", "services", "employee-app"],
+  patient: ["patient-app"],
+} satisfies Record<string, readonly ViewKey[]>;
+
+export function everydayWorkspaceViews(permitted: ReadonlySet<ViewKey>): ViewKey[] {
+  const work = permitted.has("dashboard") ? "manager"
+    : permitted.has("pharmacy") ? "clinical"
+      : permitted.has("schedule") ? "frontDesk"
+        : permitted.has("billing") ? "billing" : "patient";
+  return everydayViews[work].filter(view => permitted.has(view));
+}
+
+const shortcutLabels: Partial<Record<ViewKey, Copy>> = {
+  patients: c("Hồ sơ", "Patients"), journey: c("Điều trị", "Care"),
+  "employee-app": c("Ca làm", "Shift"), "patient-app": c("Của tôi", "My care"),
+  schedule: c("Lịch hẹn", "Schedule"),
+};
+/** Up to four phone shortcuts; the fifth slot always opens the complete menu. */
+export function workspaceShortcuts(permitted: ReadonlySet<ViewKey>, language: StoryLanguage) {
+  return everydayWorkspaceViews(permitted).slice(0, 4)
+    .map(view => ({ view, label: (shortcutLabels[view] ?? workspaceStories[view].label)[language] }));
+}
 export function viewFromPath(path: string): ViewKey | undefined {
   const segment = path.split(/[?#]/, 1)[0].split("/").filter(Boolean)[0];
   return segment && Object.hasOwn(workspaceStories, segment) ? segment as ViewKey : undefined;
