@@ -232,27 +232,61 @@ only this exact read-only public mount. A foreign path, key, writable bind or
 volume is rejected. Keep ordinary TLS validation enabled. The independent
 root-owned go-live helper has this reviewed extension installed.
 
-### Hostinger migration observed 2026-10-21
+### Current Hostinger deployment (Rust, manual)
 
-The public domain currently points through Cloudflare to the Hostinger VPS at
-`187.127.116.53`. The running app is the `codexdentist` service in
-`/opt/namecheap-migration/compose.yml`, outside Coolify's managed projects.
-The Namecheap procedure below describes the previous deployment target; verify
-the active target before deploying a GitHub release there.
-The historical Namecheap deploy workflow now requires the repository variable
-`ENABLE_NAMECHEAP_DEPLOY=true`; leave it unset for the current VPS target.
-Hostinger image replacement is a separate operation and must preserve the
-existing Compose environment, networks, database, and rollback image.
+Verified on the VPS on 2026-12-25. Cloudflare sends `codexdentist.com` to the
+Hostinger VPS, where `coolify-proxy` (Traefik) forwards to one standalone Rust
+container, `codexdentist-standalone-live`. It is not a Compose service or a
+Coolify project. **Merging to `main` does not deploy**: the pull timer described
+under the retired deployer is no longer installed. The historical Namecheap workflow
+also stays off; leave `ENABLE_NAMECHEAP_DEPLOY` unset.
 
-### Current Hostinger deployment
+| Item | Value |
+| --- | --- |
+| Source checkout | `/opt/codexdentist-deploy/rust-api-dc7b2ad/src` |
+| Image | `codexdentist-standalone:<label>-<full SHA>` from `deploy/Dockerfile.rust-standalone` |
+| Route | `/data/coolify/proxy/dynamic/codexdentist-rust.yaml`, by container IP on `coolify` |
+| Networks | `coolify`, `namecheap-migration_data`, `codexdentist-owned-mail_gateway` |
+| Mounts | `codexdentist-private-patient-files` at `/data/patient-files`; the mail gateway public certificate, read-only |
 
-The reviewed pull deployer is `scripts/deploy-hostinger.py`, installed as a
-root-owned copy at `/opt/codexdentist-deploy/deploy-hostinger.py`. Its systemd
-service/timer templates are beside it in `scripts/`. The timer checks every
-30 minutes after the previous run finishes. It uses public GitHub reads, requires
-successful **push CI for the exact current main SHA**, and grants no GitHub or
-inbound webhook access to the VPS. The installed deployer never updates itself;
-review and explicitly install changes to deployment policy.
+An operator releases one exact commit at a time:
+
+1. Require successful push CI (`CI` and `Rust API CI`) for that SHA on `main`.
+2. Compare `prisma/migrations` with the running revision. Starting the container
+   never migrates. With new migrations, stop and follow the migration rules below;
+   apply them with the image's `--migrate` only after a verified backup.
+3. Check out the SHA in a clean tree, build the image and keep the build log.
+4. Start `codexdentist-data-backup.service` and require
+   `backupRestoreVerified` in a fresh `last-periodic-sealed-backup.json`.
+5. Create a candidate with the live container's exact environment, user, restart
+   policy, networks and mounts. Copy the environment in memory; never print it.
+6. From the proxy network, require a healthy container, `/api/v1/readiness` with
+   `runtime=rust` and the expected migration count, and `/login` with HSTS.
+7. Save the route file, point it at the candidate's IP and verify the public site.
+8. Rename the old container to `codexdentist-rollback-<short SHA>` and stop it,
+   then rename the candidate to `codexdentist-standalone-live`. The nightly backup
+   depends on that name. Verify the public site again.
+
+If step 7 or 8 fails, start the old container if it stopped, point the route at
+the IP it has now (a restart can change it, so do not copy the saved file blindly),
+restore its live name, verify the public site, and only then investigate. Do not restore an old dump over newer writes. Keep the previous image
+and container, and avoid the 19:15-20:20 UTC backup window. Because the route
+holds an IP, check it whenever Docker restarts or recreates the live container.
+
+```sh
+docker ps --filter name=codexdentist-standalone-live
+docker inspect -f '{{.Config.Image}} {{(index .NetworkSettings.Networks "coolify").IPAddress}}' codexdentist-standalone-live
+grep url: /data/coolify/proxy/dynamic/codexdentist-rust.yaml
+curl -fsS https://codexdentist.com/api/v1/readiness
+```
+
+### Retired Compose deployer and migration rules
+
+`scripts/deploy-hostinger.py` and its systemd templates deployed the former Next.js
+Compose service from `Dockerfile`. They are not installed on the VPS; do not
+install or run them against the Rust service. The backup, restore and migration
+rules below still apply to every release. Compose, port 3100 and
+`needs-attention.json` details describe only the retired deployer.
 
 Restore readiness must use PostgreSQL TCP on `127.0.0.1`, as must the following
 restore and permission probes. The image's temporary initdb server accepts Unix
@@ -319,17 +353,7 @@ Inspect the backup, migration state, service logs and health before resolving th
 marker. A failed rollback must remain unresolved. Never remove a marker merely
 to force a retry.
 
-```sh
-systemctl status codexdentist-deploy.timer
-journalctl -u codexdentist-deploy.service -n 80 --no-pager
-python3 /opt/codexdentist-deploy/deploy-hostinger.py --check
-systemctl start codexdentist-deploy.service
-```
-
-The first deployment from an unlabelled legacy image must be performed manually
-with the same backup/restore, migration, candidate and rollback checks. Automatic
-deployment refuses to infer its source revision. Run `python3
-scripts/deploy-hostinger.test.py` after deployment-policy changes. Before storing
+Run `python3 scripts/deploy-hostinger.test.py` after changing that script. Before storing
 real clinic records, copy backups to a separately protected destination and test
 R2 object recovery as well as PostgreSQL restoration.
 
