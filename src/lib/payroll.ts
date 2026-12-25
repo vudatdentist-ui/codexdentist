@@ -493,21 +493,31 @@ export async function ensureStaffProfiles(
       continue;
     }
 
-    count += 1;
-
-    await prisma.staffProfile.upsert({
-      where: { userId: user.id },
-      update: {},
-      create: {
-        organizationId: session.organizationId,
-        userId: user.id,
-        clinicId: user.clinics[0]?.clinicId ?? session.activeClinicId ?? null,
-        employeeCode: `NV${String(count).padStart(6, "0")}`,
-        title: roleTitle(user.role as AppRole),
-        department: "Clinic operations",
-        active: user.active,
-      },
-    });
+    // Two people can open payroll at once. Skipping duplicates is atomic, unlike
+    // upsert; a taken employee code moves on to the next number.
+    for (;;) {
+      count += 1;
+      const created = await prisma.staffProfile.createMany({
+        data: [
+          {
+            organizationId: session.organizationId,
+            userId: user.id,
+            clinicId: user.clinics[0]?.clinicId ?? session.activeClinicId ?? null,
+            employeeCode: `NV${String(count).padStart(6, "0")}`,
+            title: roleTitle(user.role as AppRole),
+            department: "Clinic operations",
+            active: user.active,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      if (
+        created.count > 0 ||
+        (await prisma.staffProfile.count({ where: { userId: user.id } })) > 0
+      ) {
+        break;
+      }
+    }
   }
 }
 

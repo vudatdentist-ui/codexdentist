@@ -2499,29 +2499,45 @@ pub(crate) async fn ensure_staff_profiles(
         let first_clinic_id: Option<String> = row.get(3);
         let clinic_id = first_clinic_id.or_else(|| auth.session.active_clinic_id.clone());
 
-        count += 1;
         let profile_id = generate_id("sp_")?;
-        let employee_code = format!("NV{count:06}");
         let title = role_title(&role_str);
 
-        tx.execute(
-            r#"INSERT INTO "StaffProfile"
+        // Another request may create the same profile, or the next employee code
+        // may already be taken; only the second case needs another number.
+        loop {
+            count += 1;
+            let employee_code = format!("NV{count:06}");
+            let created = tx
+                .execute(
+                    r#"INSERT INTO "StaffProfile"
                 ("id", "organizationId", "userId", "clinicId", "employeeCode",
                  "title", "department", "contractType", "active", "createdAt", "updatedAt")
                VALUES ($1, $2, $3, $4, $5, $6, 'Clinic operations', 'FULL_TIME', $7, $8, $8)
-               ON CONFLICT ("userId") DO NOTHING"#,
-            &[
-                &profile_id,
-                org_id,
-                &uid,
-                &clinic_id,
-                &employee_code,
-                &title,
-                &active,
-                &now_p,
-            ],
-        )
-        .await?;
+               ON CONFLICT DO NOTHING"#,
+                    &[
+                        &profile_id,
+                        org_id,
+                        &uid,
+                        &clinic_id,
+                        &employee_code,
+                        &title,
+                        &active,
+                        &now_p,
+                    ],
+                )
+                .await?;
+            if created > 0
+                || tx
+                    .query_opt(
+                        r#"SELECT 1 FROM "StaffProfile" WHERE "userId" = $1"#,
+                        &[&uid],
+                    )
+                    .await?
+                    .is_some()
+            {
+                break;
+            }
+        }
     }
 
     Ok(())

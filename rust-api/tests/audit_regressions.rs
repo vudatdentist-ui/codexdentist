@@ -540,6 +540,52 @@ async fn concurrent_invoices_all_succeed_with_distinct_numbers() {
 }
 
 #[tokio::test]
+async fn simultaneous_payroll_reads_create_missing_profiles_once() {
+    let server = server_or_skip!();
+    let clinic = unique("prof");
+    server.add_clinic(&clinic).await;
+    let tag = unique("new");
+    for index in 0..4 {
+        let id = format!("{tag}-{index}");
+        server.add_user(&id, "HYGIENIST", &[&clinic], 0).await;
+        server
+            .sql(&format!(
+                r#"DELETE FROM "StaffProfile" WHERE "id"='sp-audit-{id}'"#
+            ))
+            .await;
+    }
+    // The next generated employee code is already in use by someone else.
+    server
+        .sql(&format!(
+            r#"INSERT INTO "StaffProfile" ("id","organizationId","userId","clinicId","employeeCode","contractType","active","createdAt","updatedAt")
+               SELECT 'taken-{tag}','org_nhavista','audit-{tag}-3','{clinic}',
+                      'NV' || lpad((count(*) + 2)::text, 6, '0'),'FULL_TIME',true,now(),now()
+               FROM "StaffProfile" WHERE "organizationId"='org_nhavista'
+               ON CONFLICT DO NOTHING;"#
+        ))
+        .await;
+    let owner = server.signed_in("owner@nhavista.vn").await;
+    let reads: Vec<_> = (0..6)
+        .map(|_| {
+            let request = server
+                .http
+                .get(format!("{}/workspaces/staff", server.base))
+                .header(COOKIE, &owner);
+            tokio::spawn(async move { request.send().await.unwrap().status().as_u16() })
+        })
+        .collect();
+    for read in reads {
+        assert_eq!(read.await.unwrap(), 200);
+    }
+    let profiles = server
+        .text(&format!(
+            r#"SELECT count(*)::text FROM "StaffProfile" WHERE "userId" LIKE 'audit-{tag}-%'"#
+        ))
+        .await;
+    assert_eq!(profiles, "4");
+}
+
+#[tokio::test]
 async fn uploads_are_staged_and_r2_objects_stay_readable_and_purgeable() {
     let server = server_or_skip!();
     let owner = server.signed_in("owner@nhavista.vn").await;

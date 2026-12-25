@@ -145,12 +145,23 @@ async function main() {
     await notifications.processNotificationNow(credential.id, { subject: "Reset", body: "Synthetic fresh link" });
     assert.equal(deliveries, 2, "fresh credential content can be sent once");
     console.log("ok real database notification claims and credential delivery");
+
+    const { ensureStaffProfiles } = load("src/lib/payroll.ts", {
+      "server-only": {}, "@/lib/permissions": permissions, "@/lib/tenant-scope": scope,
+      "@/lib/prisma": { prisma }, "@/lib/staff-presentation": load("src/lib/staff-presentation.ts"),
+      "@/lib/runtime-guards": {},
+    });
+    await Promise.all([1, 2, 3, 4].map(() => ensureStaffProfiles(session)));
+    assert.equal(await prisma.staffProfile.count({ where: { organizationId: orgId } }), providers.length,
+      "simultaneous payroll reads create each missing profile once");
+    console.log("ok real database simultaneous staff profile creation");
   } finally {
     // All deletes are restricted to this test's newly generated organization.
     await prisma.auditLog.deleteMany({ where: { organizationId: orgId } });
     await prisma.notification.deleteMany({ where: { organizationId: orgId } });
     await prisma.appointment.deleteMany({ where: { clinic: { organizationId: orgId } } });
     await prisma.patient.deleteMany({ where: { organizationId: orgId } });
+    await prisma.staffProfile.deleteMany({ where: { organizationId: orgId } });
     await prisma.userClinic.deleteMany({ where: { user: { organizationId: orgId } } });
     await prisma.user.deleteMany({ where: { organizationId: orgId } });
     await prisma.chair.deleteMany({ where: { clinic: { organizationId: orgId } } });
