@@ -11,7 +11,7 @@ import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
 import { Button, IconButton, useDismissableDetails, WorkspaceDialog } from "@/shared/ui";
 import { WorkspaceIcon } from "@/workspaces/WorkspaceIcon";
 import { readBrowserStorage, writeBrowserStorage } from "@/shared/browser/storage";
-import { everydayWorkspaceViews, visibleWorkspaceNavigation, viewFromPath, workspaceShortcuts, workspaceChapters, workspaceStories, type StoryLanguage } from "@/workspaces/workspace-story";
+import { everydayWorkspaceViews, menuViewFor, visibleWorkspaceNavigation, viewFromPath, workspaceShortcuts, workspaceChapters, workspaceStories, type StoryLanguage } from "@/workspaces/workspace-story";
 
 const fullMenuStorageKey = "codexdentist.fullMenu";
 
@@ -23,10 +23,10 @@ export function AppSidebar({ activeView, language, permittedViews }: {
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const vi = language === "vi";
-  const selected = activeView === "clinical" || activeView === "treatment" ? "journey" : activeView;
+  const selected = menuViewFor(activeView, permittedViews);
   const everyday = new Set(everydayWorkspaceViews(permittedViews));
   const allGroups = visibleWorkspaceNavigation(permittedViews, language, query);
-  const hiddenCount = [...permittedViews].filter(view => view !== "clinical" && view !== "treatment" && view !== selected && !everyday.has(view)).length;
+  const hiddenCount = [...permittedViews].filter(view => menuViewFor(view, permittedViews) === view && view !== selected && !everyday.has(view)).length;
   const label = vi ? "Không gian làm việc" : "Workspace navigation";
   useEffect(() => { setShowAll(readBrowserStorage("local", fullMenuStorageKey) === "1"); }, []);
   useEffect(() => {
@@ -78,17 +78,19 @@ type TopbarProps = {
   children?: ReactNode; currentPath: string; eyebrow: string; inboxLabel: string; languageLabel: string;
   notificationWorkspace?: TaskInboxWorkspace | null;
   onChainScopeChange: (value: string) => void; onLanguageChange: (language: StoryLanguage) => void;
-  organizationName: string; roleLabel: string; signOutLabel: string; title: string; userName: string;
+  organizationName: string; roleLabel: string; signOutLabel: string; title: string;
+  /** Names the page after another entry, for a clinic-wide screen opened inside a record. */
+  titleView?: ViewKey; userName: string;
 };
 export function AppTopbar({ activeLanguage, allChainsLabel, assistant, chainOptions, chainScopeId, chainScopeLabel,
   children, currentPath, languageLabel, notificationWorkspace, onChainScopeChange, onLanguageChange,
-  organizationName, roleLabel, signOutLabel, title, userName }: TopbarProps) {
+  organizationName, roleLabel, signOutLabel, title, titleView, userName }: TopbarProps) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const account = useDismissableDetails();
   const { readIds, markRead } = useNotificationReadState();
   const unreadCount = (notificationWorkspace?.items ?? []).filter(item => !readIds.has(item.id)).length;
   const vi = activeLanguage === "vi";
-  const view = viewFromPath(currentPath);
+  const view = titleView ?? viewFromPath(currentPath);
   const story = view ? workspaceStories[view] : undefined;
   const notificationLabel = vi ? "Thông báo và công việc" : "Notifications and tasks";
   useEffect(() => { document.documentElement.lang = activeLanguage; }, [activeLanguage]);

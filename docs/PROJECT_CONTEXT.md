@@ -168,9 +168,10 @@ tables, empty states, tabs and dialogs from its entry point, and their look live
 `src/styles/components.css`; add a missing component there instead of styling a new one
 inside a screen.
 
-`src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`
-and `/billing`: name, medical alerts and amount due stay in view above the section tabs. Tabs follow the
-permitted views, chart anchors stay stable for saved links, and chart sections stay mounted so drafts survive.
+`src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`,
+`/billing`, and on `/pharmacy` and `/forms` when opened with a `patientId`: name, medical alerts and amount due stay
+in view above the section tabs. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);
+the cashier's worklist is the second tab of the patient list. Tabs follow the permitted views, chart anchors stay stable for saved links, and chart sections stay mounted so drafts survive.
 
 Legacy `src/components`, `src/modules`, and broad `src/lib` code are migration territory. Do not perform a rewrite solely to make paths look clean. Move code when a bounded use-case is being changed and can be verified behind the gates below.
 

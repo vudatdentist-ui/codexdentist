@@ -74,7 +74,6 @@ function buildPrescriptionItems(formData: FormData) {
 
 export async function createMedicationAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/createMedicationAction", formData, {
-    basePath: "/pharmacy",
     successNotice: "pharmacy-medication-saved",
     errorNotice: "pharmacy-database",
   });
@@ -89,7 +88,6 @@ export async function createPrescriptionTemplateAction(formData: FormData) {
       instructions: optStr(fd.get("instructions")),
       items: buildPrescriptionItems(fd),
     }),
-    basePath: "/pharmacy",
     successNotice: "pharmacy-template-saved",
     errorNotice: "pharmacy-database",
   });
@@ -101,7 +99,6 @@ export async function createPrescriptionAction(formData: FormData) {
       ...formDataToPayload(fd),
       items: buildPrescriptionItems(fd),
     }),
-    basePath: "/pharmacy",
     successNotice: "pharmacy-prescription-created",
     errorNotice: "pharmacy-database",
   });
@@ -109,7 +106,6 @@ export async function createPrescriptionAction(formData: FormData) {
 
 export async function signPrescriptionAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/signPrescriptionAction", formData, {
-    basePath: "/pharmacy",
     successNotice: "pharmacy-prescription-signed",
     errorNotice: "pharmacy-database",
   });
@@ -117,7 +113,6 @@ export async function signPrescriptionAction(formData: FormData) {
 
 export async function markPrescriptionPrintedAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/markPrescriptionPrintedAction", formData, {
-    basePath: "/pharmacy",
     successNotice: "pharmacy-prescription-printed",
     errorNotice: "pharmacy-database",
   });
@@ -125,7 +120,6 @@ export async function markPrescriptionPrintedAction(formData: FormData) {
 
 export async function dispensePrescriptionAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/dispensePrescriptionAction", formData, {
-    basePath: "/pharmacy",
     successNotice: "pharmacy-prescription-dispensed",
     errorNotice: "pharmacy-database",
   });
@@ -133,7 +127,6 @@ export async function dispensePrescriptionAction(formData: FormData) {
 
 export async function cancelPrescriptionAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/cancelPrescriptionAction", formData, {
-    basePath: "/pharmacy",
     successNotice: "pharmacy-prescription-cancelled",
     errorNotice: "pharmacy-database",
   });

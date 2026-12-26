@@ -283,101 +283,11 @@
   padding: 6px 10px;
 }
 
-.journey-service-table {
-  display: grid;
-  gap: 8px;
-  max-width: 100%;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.journey-service-row {
-  display: grid;
-  grid-template-columns:
-    minmax(136px, 0.9fr)
-    minmax(92px, 0.8fr)
-    minmax(180px, 1.3fr)
-    minmax(180px, 1.3fr)
-    minmax(150px, 0.9fr)
-    minmax(120px, 0.8fr)
-    minmax(110px, 0.8fr)
-    minmax(120px, 0.8fr)
-    minmax(150px, 1fr);
-  gap: 10px;
-  align-items: center;
-  min-width: 1330px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f9fbfb;
-  padding: 10px;
-}
-
-.journey-service-row.with-actions {
-  grid-template-columns:
-    minmax(136px, 0.9fr)
-    minmax(92px, 0.8fr)
-    minmax(180px, 1.3fr)
-    minmax(180px, 1.3fr)
-    minmax(150px, 0.9fr)
-    minmax(120px, 0.8fr)
-    minmax(110px, 0.8fr)
-    minmax(120px, 0.8fr)
-    minmax(150px, 1fr)
-    minmax(52px, 0.35fr);
-  min-width: 1390px;
-}
-
-.journey-service-row.head {
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.journey-service-row input,
-.journey-service-row select {
-  min-height: 36px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 10px;
-}
-
-.journey-service-paid {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.journey-service-paid strong,
-.journey-service-paid small {
-  display: block;
-}
-
-.journey-service-paid strong {
-  color: var(--ink);
-  font-size: 13px;
-}
-
 .journey-service-progress {
   display: grid;
   gap: 6px;
   grid-column: 1 / -1;
   margin-top: 2px;
-}
-
-.journey-service-progress-meta {
-  align-items: center;
-  color: var(--muted);
-  display: flex;
-  font-size: 12px;
-  font-weight: 800;
-  justify-content: space-between;
-}
-
-.journey-service-progress-meta strong {
-  color: var(--ink);
-  font-size: 12px;
 }
 
 .journey-service-progress-track {
@@ -397,52 +307,6 @@
 
 .journey-service-progress.cancelled .journey-service-progress-fill {
   background: #fb7185;
-}
-
-.journey-service-name {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.journey-service-name small {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.service-progress-cell,
-.service-progress-cell select,
-.journey-service-input-cell,
-.journey-service-input-cell input {
-  width: 100%;
-}
-
-.service-progress-cell select,
-.journey-service-input-cell input {
-  min-width: 0;
-}
-
-.journey-service-discount-form {
-  display: block;
-  width: 100%;
-}
-
-.journey-service-discount-form input[type="text"] {
-  min-width: 0;
-  width: 100%;
-}
-
-.journey-service-action-cell,
-.journey-service-action-cell form {
-  align-items: center;
-  display: flex;
-  justify-content: center;
-}
-
-.journey-service-action-cell .icon-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
 }
 
 .progress-modal {

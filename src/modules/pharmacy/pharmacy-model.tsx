@@ -15,10 +15,13 @@ import { getText } from "./pharmacy-labels";
 export function usePharmacyModel({
   patientWorkspace,
   pharmacyWorkspace,
+  recordPatientId = "",
   visibleClinicIds,
 }: {
   patientWorkspace?: PatientWorkspace | null;
   pharmacyWorkspace?: PharmacyWorkspace | null;
+  /** Set when the panel is a section of one patient's record. */
+  recordPatientId?: string;
   visibleClinicIds: Set<string>;
 }) {
   const { language } = useAppLanguage();
@@ -37,7 +40,7 @@ export function usePharmacyModel({
       medicalAlerts: patient.flags,
     })) ??
     []
-  ).filter((patient) => visibleClinicIds.has(patient.clinicId));
+  ).filter((patient) => visibleClinicIds.has(patient.clinicId) && (!recordPatientId || patient.id === recordPatientId));
   const medications = (pharmacyWorkspace?.medications ?? []).filter(
     (medication) => medication.active,
   );
@@ -45,7 +48,7 @@ export function usePharmacyModel({
     (template) => template.active,
   );
   const prescriptions = (pharmacyWorkspace?.prescriptions ?? []).filter((prescription) =>
-    visibleClinicIds.has(prescription.clinicId),
+    visibleClinicIds.has(prescription.clinicId) && (!recordPatientId || prescription.patientId === recordPatientId),
   );
   const canMutate = pharmacyWorkspace?.canMutate ?? false;
   const [pharmacyModal, setPharmacyModal] = useState<
@@ -158,7 +161,7 @@ export function usePharmacyModel({
   };
   const resetPrescriptionForm = () => {
     setPrescriptionPatientQuery("");
-    setSelectedPrescriptionPatientId("");
+    setSelectedPrescriptionPatientId(recordPatientId);
     setSelectedPrescriptionTemplateId("");
     setPrescriptionDiagnosis("");
     setPrescriptionNotes("");
@@ -180,7 +183,7 @@ export function usePharmacyModel({
   const canSubmitPrescription =
     canMutate && Boolean(selectedPrescriptionPatient) && hasValidPrescriptionRow;
 
-  return { activeMedicationSearchRowId, activePharmacySection, applyMedicationToPrescriptionRow, applyPrescriptionTemplate, canMutate, canSubmitPrescription, editingMedication, editingTemplate, language, medicationGroups, medications, notice, patients, pharmacyModal, pharmacyWorkspace, prescriptionDiagnosis, prescriptionNotes, prescriptionPatientQuery, prescriptionPatientSearchMatches, prescriptionRows, prescriptions, printPatientId, printingTemplate, resetPrescriptionForm, selectedPrescriptionPatient, selectedPrescriptionTemplate, selectedPrescriptionTemplateId, setActiveMedicationSearchRowId, setActivePharmacySection, setEditingMedicationId, setEditingTemplateId, setPharmacyModal, setPrescriptionDiagnosis, setPrescriptionNotes, setPrescriptionPatientQuery, setPrescriptionRow, setPrescriptionRows, setPrintPatientId, setPrintingTemplateId, setSelectedPrescriptionPatientId, setSelectedPrescriptionTemplateId, setViewingPrescriptionId, templates, text, viewingPrescription };
+  return { activeMedicationSearchRowId, activePharmacySection, applyMedicationToPrescriptionRow, applyPrescriptionTemplate, canMutate, canSubmitPrescription, editingMedication, editingTemplate, language, medicationGroups, medications, notice, patients, pharmacyModal, pharmacyWorkspace, prescriptionDiagnosis, prescriptionNotes, prescriptionPatientQuery, prescriptionPatientSearchMatches, prescriptionRows, prescriptions, printPatientId, recordPatientId, printingTemplate, resetPrescriptionForm, selectedPrescriptionPatient, selectedPrescriptionTemplate, selectedPrescriptionTemplateId, setActiveMedicationSearchRowId, setActivePharmacySection, setEditingMedicationId, setEditingTemplateId, setPharmacyModal, setPrescriptionDiagnosis, setPrescriptionNotes, setPrescriptionPatientQuery, setPrescriptionRow, setPrescriptionRows, setPrintPatientId, setPrintingTemplateId, setSelectedPrescriptionPatientId, setSelectedPrescriptionTemplateId, setViewingPrescriptionId, templates, text, viewingPrescription };
 }
 
 export type PharmacyModel = ReturnType<typeof usePharmacyModel>;

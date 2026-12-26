@@ -245,7 +245,7 @@ try {
     assert.equal(await page.locator('.timeline-comment-form:visible').count(), 0);
     await page.goBack(); await form.waitFor();
     assert.equal(await form.locator('textarea[name=body]').inputValue(), body);
-    await openChartTab('chart-services');
+    await openChartTab('chart-odontogram');
     const progress = page.locator('.service-progress-cell select').first();
     const alternative = await progress.locator('option').evaluateAll(options => options.find(option => option.value !== option.parentElement.value)?.value);
     assert.ok(alternative);
@@ -281,7 +281,7 @@ try {
     const form = page.locator('.timeline-comment-form:visible'); await form.waitFor();
     await form.locator('textarea[name=body]').fill('Synthetic unsent draft for A only');
     await form.locator('input[type=file]').setInputFiles({ name: 'patient-A-only.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic, never submitted') });
-    await openChartTab('chart-services');
+    await openChartTab('chart-odontogram');
     const progress = page.locator('.service-progress-cell select').first();
     await progress.waitFor();
     const alternative = await progress.locator('option').evaluateAll(options => options.find(option => option.value !== option.parentElement.value)?.value);

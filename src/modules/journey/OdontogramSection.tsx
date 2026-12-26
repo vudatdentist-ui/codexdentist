@@ -6,10 +6,13 @@ import { Button, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { archTargets, treatmentTargetLabel, serviceCatalogOptionName, } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
-export function OdontogramSection(model: Pick<PatientJourneyPanelModel, "jt" | "selectedPatientKey" | "odontogramReady" | "selectedArchTargets" | "toggleArchTarget" | "language" | "selectedServiceTargets" | "journeyServiceDatabaseReady" | "selectedLibraryService" | "setSelectedTeeth" | "odontogramDiagnosis" | "setOdontogramDiagnosis" | "selectedServiceId" | "setSelectedServiceId" | "serviceOptions" | "addServicesFromOdontogram" | "selectedOdontogram" | "updateSelectedToothTargets" | "selectedTeeth" | "selectedToothTargets">) {
-    const { jt, selectedPatientKey, odontogramReady, selectedArchTargets, toggleArchTarget, language, selectedServiceTargets, journeyServiceDatabaseReady, selectedLibraryService, setSelectedTeeth, odontogramDiagnosis, setOdontogramDiagnosis, selectedServiceId, setSelectedServiceId, serviceOptions, addServicesFromOdontogram, selectedOdontogram, updateSelectedToothTargets, selectedToothTargets } = model;
+export function OdontogramSection(model: Pick<PatientJourneyPanelModel, "jt" | "treatmentServices" | "selectedPatientKey" | "odontogramReady" | "selectedArchTargets" | "toggleArchTarget" | "language" | "selectedServiceTargets" | "journeyServiceDatabaseReady" | "selectedLibraryService" | "setSelectedTeeth" | "odontogramDiagnosis" | "setOdontogramDiagnosis" | "selectedServiceId" | "setSelectedServiceId" | "serviceOptions" | "addServicesFromOdontogram" | "selectedOdontogram" | "updateSelectedToothTargets" | "selectedTeeth" | "selectedToothTargets">) {
+    const { jt, treatmentServices, selectedPatientKey, odontogramReady, selectedArchTargets, toggleArchTarget, language, selectedServiceTargets, journeyServiceDatabaseReady, selectedLibraryService, setSelectedTeeth, odontogramDiagnosis, setOdontogramDiagnosis, selectedServiceId, setSelectedServiceId, serviceOptions, addServicesFromOdontogram, selectedOdontogram, updateSelectedToothTargets, selectedToothTargets } = model;
     return (<section className="panel journey-odontogram-panel" id="chart-odontogram">
-            <PanelHeader icon={Activity} title={jt.odontogram.title}/>
+            <PanelHeader icon={Activity} title={jt.odontogram.title} action={treatmentServices.length > 0 ? (<a className="journey-services-link" href="#chart-services" onClick={(event) => {
+                    event.preventDefault();
+                    document.getElementById("chart-services")?.scrollIntoView({ behavior: "smooth" });
+                }}>{jt.services.title} ({treatmentServices.length}) ↓</a>) : undefined}/>
             <PatientOdontogramEditor key={selectedPatientKey} canEdit={odontogramReady} chartFooter={<div className="odontogram-workbench">
                   <div className="odontogram-target-toolbar">
                     <div className="odontogram-target-actions">

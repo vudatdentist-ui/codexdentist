@@ -6,6 +6,7 @@ import { reportApplicationError } from "@/lib/error-reporting";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { withOpenRecord } from "@/lib/open-record";
 import { requireViewSession } from "@/lib/auth";
 import {
   databaseActorId,
@@ -25,14 +26,14 @@ export async function createMedicationAction(formData: FormData) {
   const session = await requireViewSession("pharmacy");
 
   if (!canMutatePharmacy(session)) {
-    redirect("/pharmacy?notice=pharmacy-denied");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-denied"));
   }
 
   const code = requiredString(formData.get("code")).toUpperCase();
   const genericName = requiredString(formData.get("genericName"));
 
   if (!code || !genericName) {
-    redirect("/pharmacy?notice=pharmacy-missing");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-missing"));
   }
 
   try {
@@ -74,18 +75,18 @@ export async function createMedicationAction(formData: FormData) {
     await writePharmacyAuditLog(session, "medication.upserted", "MedicationCatalogItem", code);
   } catch (error) {
     reportApplicationError("app/(app)/pharmacy/actions", error);
-    redirect("/pharmacy?notice=pharmacy-database");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-database"));
   }
 
   revalidatePharmacyViews();
-  redirect("/pharmacy?notice=pharmacy-medication-saved");
+  redirect(await withOpenRecord("/pharmacy?notice=pharmacy-medication-saved"));
 }
 
 export async function createPrescriptionTemplateAction(formData: FormData) {
   const session = await requireViewSession("pharmacy");
 
   if (!canMutatePharmacy(session)) {
-    redirect("/pharmacy?notice=pharmacy-denied");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-denied"));
   }
 
   const code = requiredString(formData.get("code")).toUpperCase();
@@ -93,7 +94,7 @@ export async function createPrescriptionTemplateAction(formData: FormData) {
   const items = await templateItemsFromForm(session, formData);
 
   if (!code || !name || items.length === 0) {
-    redirect("/pharmacy?notice=pharmacy-missing");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-missing"));
   }
 
   try {
@@ -158,18 +159,18 @@ export async function createPrescriptionTemplateAction(formData: FormData) {
     });
   } catch (error) {
     reportApplicationError("app/(app)/pharmacy/actions", error);
-    redirect("/pharmacy?notice=pharmacy-database");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-database"));
   }
 
   revalidatePharmacyViews();
-  redirect("/pharmacy?notice=pharmacy-template-saved");
+  redirect(await withOpenRecord("/pharmacy?notice=pharmacy-template-saved"));
 }
 
 export async function createPrescriptionAction(formData: FormData) {
   const session = await requireViewSession("pharmacy");
 
   if (!canMutatePharmacy(session)) {
-    redirect("/pharmacy?notice=pharmacy-denied");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-denied"));
   }
 
   const patientId = requiredString(formData.get("patientId"));
@@ -177,7 +178,7 @@ export async function createPrescriptionAction(formData: FormData) {
   const intent = optionalString(formData.get("intent"));
 
   if (!patientId) {
-    redirect("/pharmacy?notice=pharmacy-patient-missing");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-patient-missing"));
   }
 
   try {
@@ -196,7 +197,7 @@ export async function createPrescriptionAction(formData: FormData) {
     });
 
     if (!patient) {
-      redirect("/pharmacy?notice=pharmacy-patient-missing");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-patient-missing"));
     }
 
     const template = templateId
@@ -233,10 +234,10 @@ export async function createPrescriptionAction(formData: FormData) {
     const prescriptionItems = await manualPrescriptionItems(session, formData);
 
     if (prescriptionItems.length === 0) {
-      redirect("/pharmacy?notice=pharmacy-item-missing");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-item-missing"));
     }
 
-    ensureNoDuplicatePrescriptionItems(prescriptionItems);
+    await ensureNoDuplicatePrescriptionItems(prescriptionItems);
 
     const prescriptionNo = await nextPrescriptionNo(session.organizationId);
     const shouldSignNow = intent === "sign";
@@ -290,22 +291,22 @@ export async function createPrescriptionAction(formData: FormData) {
       throw error;
     }
 
-    redirect("/pharmacy?notice=pharmacy-database");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-database"));
   }
 
   revalidatePharmacyViews();
-  redirect(
+  redirect(await withOpenRecord(
     intent === "sign"
       ? "/pharmacy?notice=pharmacy-prescription-signed"
       : "/pharmacy?notice=pharmacy-prescription-created",
-  );
+  ));
 }
 
 export async function signPrescriptionAction(formData: FormData) {
   const session = await requireViewSession("pharmacy");
 
   if (!canMutatePharmacy(session)) {
-    redirect("/pharmacy?notice=pharmacy-denied");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-denied"));
   }
 
   const prescriptionId = requiredString(formData.get("prescriptionId"));
@@ -314,11 +315,11 @@ export async function signPrescriptionAction(formData: FormData) {
     const prescription = await scopedPrescription(session, prescriptionId);
 
     if (!prescription) {
-      redirect("/pharmacy?notice=pharmacy-prescription-missing");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-prescription-missing"));
     }
 
     if (prescription.status !== "DRAFT") {
-      redirect("/pharmacy?notice=pharmacy-prescription-not-draft");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-prescription-not-draft"));
     }
 
     await prisma.prescription.update({
@@ -346,18 +347,18 @@ export async function signPrescriptionAction(formData: FormData) {
       throw error;
     }
 
-    redirect("/pharmacy?notice=pharmacy-database");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-database"));
   }
 
   revalidatePharmacyViews();
-  redirect("/pharmacy?notice=pharmacy-prescription-signed");
+  redirect(await withOpenRecord("/pharmacy?notice=pharmacy-prescription-signed"));
 }
 
 export async function markPrescriptionPrintedAction(formData: FormData) {
   const session = await requireViewSession("pharmacy");
 
   if (!canMutatePharmacy(session)) {
-    redirect("/pharmacy?notice=pharmacy-denied");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-denied"));
   }
 
   const prescriptionId = requiredString(formData.get("prescriptionId"));
@@ -366,11 +367,11 @@ export async function markPrescriptionPrintedAction(formData: FormData) {
     const prescription = await scopedPrescription(session, prescriptionId);
 
     if (!prescription) {
-      redirect("/pharmacy?notice=pharmacy-prescription-missing");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-prescription-missing"));
     }
 
     if (prescription.status !== "SIGNED") {
-      redirect("/pharmacy?notice=pharmacy-prescription-unsigned");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-prescription-unsigned"));
     }
 
     await prisma.prescription.update({
@@ -397,11 +398,11 @@ export async function markPrescriptionPrintedAction(formData: FormData) {
       throw error;
     }
 
-    redirect("/pharmacy?notice=pharmacy-database");
+    redirect(await withOpenRecord("/pharmacy?notice=pharmacy-database"));
   }
 
   revalidatePharmacyViews();
-  redirect("/pharmacy?notice=pharmacy-prescription-printed");
+  redirect(await withOpenRecord("/pharmacy?notice=pharmacy-prescription-printed"));
 }
 
 async function manualPrescriptionItems(session: AppSession, formData: FormData) {
@@ -489,7 +490,7 @@ async function manualPrescriptionItems(session: AppSession, formData: FormData) 
       "";
 
     if (!drugName || !sig) {
-      redirect("/pharmacy?notice=pharmacy-item-invalid");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-item-invalid"));
     }
 
     items.push({
@@ -666,7 +667,7 @@ function composePrescriptionSig({
   return durationDays ? `Dùng trong ${durationDays} ngày.` : parts;
 }
 
-function ensureNoDuplicatePrescriptionItems(
+async function ensureNoDuplicatePrescriptionItems(
   items: Array<{
     medicationId: string | null;
     drugName: string;
@@ -683,7 +684,7 @@ function ensureNoDuplicatePrescriptionItems(
     }
 
     if (seen.has(key)) {
-      redirect("/pharmacy?notice=pharmacy-item-duplicate");
+      redirect(await withOpenRecord("/pharmacy?notice=pharmacy-item-duplicate"));
     }
 
     seen.add(key);

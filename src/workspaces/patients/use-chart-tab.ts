@@ -28,12 +28,19 @@ function lastOpenTab(): PatientRecordTab | null {
 /** The chart section named in the address; it stays put when a save returns without one. */
 export function useChartTab() {
   const [tab, setTab] = useState(defaultChartTab);
+  const [landing, setLanding] = useState<{ anchor: string } | null>(null);
+  useEffect(() => {
+    if (landing) document.getElementById(landing.anchor)?.scrollIntoView();
+  }, [landing]);
   useEffect(() => {
     const follow = () => {
       const next = chartTabFromHash(window.location.hash);
       if (!next) return;
       setTab(next);
       rememberTab(next);
+      // The browser looked for the section while its tab was still closed.
+      const anchor = window.location.hash.slice(1);
+      if (!chartTabs.some((item) => item.anchor === anchor)) setLanding({ anchor });
     };
     const returned = chartTabFromHash(window.location.hash) ? null : lastOpenTab();
     if (returned) setTab(returned);

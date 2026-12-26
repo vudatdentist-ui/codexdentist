@@ -259,8 +259,8 @@ try {
     await page.waitForURL(url => url.pathname === '/journey' && url.searchParams.get('patientId') === id);
     await page.locator('.patient-chart').waitFor({state:'visible'});
     await settled();
-    assert.equal(await page.locator('h1').innerText(),'Care journey');
-    assert.equal(await page.locator('.workspace-desktop-navigation [aria-current=page]').getAttribute('href'),'/journey');
+    assert.equal(await page.locator('h1').innerText(),'Patients');
+    assert.equal(await page.locator('.workspace-desktop-navigation [aria-current=page]').getAttribute('href'),'/patients');
     assert.equal(new URL(page.url()).searchParams.get('patientId'),id);
     await shot('desktop-journey-selected');
     await writeFile(`${output}/odontogram-dom.html`, await page.locator('.patient-odontogram-editor').evaluate(node => node.outerHTML));
@@ -283,37 +283,54 @@ try {
     for (const width of [1440, 390]) {
       await page.setViewportSize({width,height:900});
       const headers = [];
-      for (const route of ['patients','journey','billing']) {
+      for (const route of ['patients','journey','pharmacy','forms','billing']) {
         await page.goto(`${base}/${route}?patientId=${id}`); await settled();
         const header = page.locator('.patient-record-header');
         assert.equal(await header.count(), 1);
         assert.equal(await header.locator('[aria-current=page]').count(), 1);
+        assert.equal(await page.locator('.workspace-desktop-navigation [aria-current=page]').getAttribute('href'), '/patients', `${route} belongs to the patient entry`);
         headers.push([await header.locator('h2').innerText(), await header.locator('.patient-record-alerts').innerText(), await header.locator('.patient-record-due strong').innerText()]);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `${route} must not scroll sideways at ${width}px`);
         const box = await header.boundingBox();
         assert.ok(box.width <= width && box.height < 200, `The record header must stay compact at ${width}px: ${JSON.stringify(box)}`);
       }
-      assert.deepEqual(headers[1], headers[0]); assert.deepEqual(headers[2], headers[0]);
+      for (const header of headers) assert.deepEqual(header, headers[0]);
       assert.match(headers[0][1], /allergy/i);
     }
     await page.setViewportSize({width:1440,height:900});
     await page.goto(`${base}/journey?patientId=${id}#chart-services`); await settled();
     const sections = ['chart-admin','chart-note','chart-odontogram','chart-services','chart-timeline'];
     const shown = async () => { const open = []; for (const section of sections) if (await page.locator(`#${section}`).isVisible()) open.push(section); return open; };
-    assert.deepEqual(await shown(), ['chart-services'], 'A saved section link opens that section');
+    const together = ['chart-odontogram','chart-services'];
+    assert.deepEqual(await shown(), together, 'A saved section link opens the tab that holds it');
+    // A short list cannot be scrolled to the top, but then all of it is in view.
+    const landed = await page.locator('#chart-services').evaluate(node => { const box = node.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, height: innerHeight }; });
+    assert.ok(landed.top > 40 && (landed.top < 200 || landed.bottom <= landed.height), `The link must land on the services: ${JSON.stringify(landed)}`);
+    for (const width of [1440, 1280, 1024, 390]) {
+      await page.setViewportSize({width,height:900});
+      const clipped = await page.locator('#chart-services .data-table').evaluate(table => {
+        const panel = table.closest('.panel').getBoundingClientRect();
+        return [...table.querySelectorAll('tbody :is(th, td, select, input:not([type=hidden]), button)')].filter(node => {
+          const box = node.getBoundingClientRect();
+          return box.width && (box.right > panel.right + 1 || box.left < panel.left - 1);
+        }).length;
+      });
+      assert.equal(clipped, 0, `Every service column must be visible at ${width}px`);
+    }
+    await page.setViewportSize({width:1440,height:900});
     const tab = anchor => page.locator(`.record-section-nav a[href="#${anchor}"]`);
     await tab('chart-note').click();
     assert.deepEqual(await shown(), ['chart-note']);
     const note = page.locator('#chart-note textarea[name=medicalHistory]');
     await note.fill('Synthetic unsaved exam note');
     await tab('chart-odontogram').click();
-    assert.deepEqual(await shown(), ['chart-odontogram']);
+    assert.deepEqual(await shown(), together, 'The tooth chart and the services share one tab');
     await page.goBack();
     assert.deepEqual(await shown(), ['chart-note'], 'Back returns to the previous section');
     assert.equal(await note.inputValue(), 'Synthetic unsaved exam note');
-    await tab('chart-services').click();
+    await tab('chart-odontogram').click();
     await page.goto(`${base}/journey?patientId=${id}&notice=journey-comment-created`); await settled();
-    assert.deepEqual(await shown(), ['chart-services'], 'A save returns to the section it was made from');
+    assert.deepEqual(await shown(), together, 'A save returns to the section it was made from');
     await page.goto(`${base}/journey?patientId=patient-gia-han&notice=journey-comment-created`); await settled();
     assert.deepEqual(await shown(), ['chart-note'], 'Another patient starts at the first section');
     await page.goto(`${base}/journey?patientId=${id}#chart-note`); await settled();
@@ -326,6 +343,51 @@ try {
     page.once('dialog', dialog => dialog.accept());
     await billingTab.click();
     await page.waitForURL(url => url.pathname === '/billing' && url.searchParams.get('patientId') === id);
+  });
+  await test('Patient list, payments list, prescriptions and forms are reachable without separate menu entries', async () => {
+    const id = 'patient-minh-anh';
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(`${base}/patients`); await settled();
+    const menu = page.locator('.workspace-desktop-navigation');
+    for (const href of ['/journey','/billing']) assert.equal(await menu.locator(`a[href="${href}"]`).count(), 0);
+    await page.locator('.patient-directory-tabs a[href="/billing"]').click();
+    await page.waitForURL(url => url.pathname === '/billing');
+    await page.locator('.billing-patient-worklist').waitFor();
+    assert.equal(await page.locator('.patient-directory-tabs [aria-current=page]').getAttribute('href'), '/billing');
+    const records = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    const code = `QA-FORM-${randomUUID()}`;
+    try {
+    const { organizationId } = await records.patient.findUniqueOrThrow({ where: { id }, select: { organizationId: true } });
+    await records.formTemplate.create({ data: { organizationId, code, name: 'Synthetic consent', type: 'CONSENT', version: '1.0', body: 'Synthetic', schema: {} } });
+    for (const [route, open] of [['pharmacy','.service-action-row .primary-button'], ['forms','.toolbar-actions .primary-button']]) {
+      await page.goto(`${base}/${route}?patientId=${id}`); await settled();
+      await page.locator(open).click();
+      assert.equal(await page.locator('dialog[open] input[name=patientId]').inputValue(), id, `${route} starts with the open patient`);
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator('.metric-grid').count(), 0, 'Clinic-wide figures stay on the clinic-wide page');
+      await page.goto(`${base}/${route}?patientId=unknown-patient`); await settled();
+      assert.equal(await page.locator('.patient-record-header').count(), 0);
+      assert.equal(await page.locator(open).count(), 0, 'An unknown patient opens nothing');
+      await page.goto(`${base}/${route}`); await settled();
+      assert.equal(await page.locator('.metric-grid').count(), 1);
+      assert.equal(await menu.locator('[aria-current=page]').getAttribute('href'), `/${route}`);
+    }
+    await page.goto(`${base}/forms?patientId=${id}`); await settled();
+    await page.locator('.toolbar-actions .primary-button').click();
+    const send = page.locator('dialog[open] form');
+    const template = await records.formTemplate.findFirstOrThrow({ where: { code }, select: { id: true } });
+    await send.locator('select[name=templateId]').selectOption(template.id);
+    await send.locator('button[type=submit]').click();
+    await page.locator('.invoice-list', { hasText: 'Synthetic consent' }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('patientId'), id, 'Saving keeps the record open');
+    assert.equal(await page.locator('.patient-record-header').count(), 1);
+    await page.goto(`${base}/forms?patientId=patient-gia-han`); await settled();
+    assert.ok(!(await page.locator('.invoice-list').innerText()).includes('Synthetic consent'), 'A record lists only its own forms');
+    } finally {
+      await records.patientForm.deleteMany({ where: { template: { code } } });
+      await records.formTemplate.deleteMany({ where: { code } });
+      await records.$disconnect();
+    }
   });
   await test('Management lists are searchable tables and no management tab spills off a phone', async () => {
     const stock = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
@@ -428,7 +490,7 @@ try {
       await deskPage.getByRole('button', {name:'Danh sách', exact:true}).click();
       await deskPage.setViewportSize({width:390,height:844});
       const shortcuts = deskPage.locator('.workspace-shortcuts');
-      assert.deepEqual(await shortcuts.locator('a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['/schedule','/patients','/journey','/billing']);
+      assert.deepEqual(await shortcuts.locator('a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['/schedule','/patients','/crm','/forms']);
       assert.equal(await shortcuts.locator('[aria-current=page]').getAttribute('href'), '/schedule');
       await shortcuts.locator('a[href="/patients"]').click();
       await deskPage.waitForURL(url => url.pathname === '/patients');

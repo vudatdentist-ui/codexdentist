@@ -6,6 +6,7 @@ import { reportApplicationError } from "@/lib/error-reporting";
 import type { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { withOpenRecord } from "@/lib/open-record";
 import { requireViewSession } from "@/lib/auth";
 import {
   databaseActorId,
@@ -32,7 +33,7 @@ export async function createFormTemplateAction(formData: FormData) {
   const session = await requireViewSession("forms");
 
   if (!canMutateForms(session)) {
-    redirect("/forms?notice=forms-denied");
+    redirect(await withOpenRecord("/forms?notice=forms-denied"));
   }
 
   const type = requiredString(formData.get("type"));
@@ -41,7 +42,7 @@ export async function createFormTemplateAction(formData: FormData) {
   const version = requiredString(formData.get("version")) || "1.0";
 
   if (!isFormType(type) || !code || !name) {
-    redirect("/forms?notice=forms-missing");
+    redirect(await withOpenRecord("/forms?notice=forms-missing"));
   }
 
   try {
@@ -102,18 +103,18 @@ export async function createFormTemplateAction(formData: FormData) {
     });
   } catch (error) {
     reportApplicationError("app/(app)/forms/actions", error);
-    redirect("/forms?notice=forms-database");
+    redirect(await withOpenRecord("/forms?notice=forms-database"));
   }
 
   revalidateFormsViews();
-  redirect("/forms?notice=forms-template-saved");
+  redirect(await withOpenRecord("/forms?notice=forms-template-saved"));
 }
 
 export async function assignPatientFormAction(formData: FormData) {
   const session = await requireViewSession("forms");
 
   if (!canMutateForms(session)) {
-    redirect("/forms?notice=forms-denied");
+    redirect(await withOpenRecord("/forms?notice=forms-denied"));
   }
 
   const patientId = requiredString(formData.get("patientId"));
@@ -121,7 +122,7 @@ export async function assignPatientFormAction(formData: FormData) {
   const expiresAt = parseDateInVietnam(formData.get("expiresAt"));
 
   if (!patientId || !templateId || expiresAt === "invalid") {
-    redirect("/forms?notice=forms-missing");
+    redirect(await withOpenRecord("/forms?notice=forms-missing"));
   }
 
   try {
@@ -162,7 +163,7 @@ export async function assignPatientFormAction(formData: FormData) {
     ]);
 
     if (!patient || !template) {
-      redirect("/forms?notice=forms-missing");
+      redirect(await withOpenRecord("/forms?notice=forms-missing"));
     }
 
     const formNo = await nextPatientFormNo(session.organizationId);
@@ -193,18 +194,18 @@ export async function assignPatientFormAction(formData: FormData) {
       throw error;
     }
 
-    redirect("/forms?notice=forms-database");
+    redirect(await withOpenRecord("/forms?notice=forms-database"));
   }
 
   revalidateFormsViews();
-  redirect("/forms?notice=forms-assigned");
+  redirect(await withOpenRecord("/forms?notice=forms-assigned"));
 }
 
 export async function completePatientFormAction(formData: FormData) {
   const session = await requireViewSession("forms");
 
   if (!canMutateForms(session)) {
-    redirect("/forms?notice=forms-denied");
+    redirect(await withOpenRecord("/forms?notice=forms-denied"));
   }
 
   const patientFormId = requiredString(formData.get("patientFormId"));
@@ -212,7 +213,7 @@ export async function completePatientFormAction(formData: FormData) {
   const signatureUrl = optionalString(formData.get("signatureUrl"));
 
   if (!patientFormId || !notes) {
-    redirect("/forms?notice=forms-missing");
+    redirect(await withOpenRecord("/forms?notice=forms-missing"));
   }
 
   try {
@@ -221,15 +222,15 @@ export async function completePatientFormAction(formData: FormData) {
       const patientForm = await scopedPatientForm(session, patientFormId, tx);
 
       if (!patientForm) {
-        redirect("/forms?notice=forms-missing");
+        redirect(await withOpenRecord("/forms?notice=forms-missing"));
       }
 
       if (patientForm.status === "VOID" || patientForm.status === "COMPLETED") {
-        redirect("/forms?notice=forms-not-open");
+        redirect(await withOpenRecord("/forms?notice=forms-not-open"));
       }
 
       if (patientForm.template.requiresSignature && !signatureUrl) {
-        redirect("/forms?notice=forms-signature-missing");
+        redirect(await withOpenRecord("/forms?notice=forms-signature-missing"));
       }
       await tx.patientForm.update({
         where: {
@@ -257,25 +258,25 @@ export async function completePatientFormAction(formData: FormData) {
       throw error;
     }
 
-    redirect("/forms?notice=forms-database");
+    redirect(await withOpenRecord("/forms?notice=forms-database"));
   }
 
   revalidateFormsViews();
-  redirect("/forms?notice=forms-completed");
+  redirect(await withOpenRecord("/forms?notice=forms-completed"));
 }
 
 export async function voidPatientFormAction(formData: FormData) {
   const session = await requireViewSession("forms");
 
   if (!canMutateForms(session)) {
-    redirect("/forms?notice=forms-denied");
+    redirect(await withOpenRecord("/forms?notice=forms-denied"));
   }
 
   const patientFormId = requiredString(formData.get("patientFormId"));
   const voidReason = requiredString(formData.get("voidReason"));
 
   if (!patientFormId || !voidReason) {
-    redirect("/forms?notice=forms-void-reason-missing");
+    redirect(await withOpenRecord("/forms?notice=forms-void-reason-missing"));
   }
 
   try {
@@ -284,11 +285,11 @@ export async function voidPatientFormAction(formData: FormData) {
       const patientForm = await scopedPatientForm(session, patientFormId, tx);
 
       if (!patientForm) {
-        redirect("/forms?notice=forms-missing");
+        redirect(await withOpenRecord("/forms?notice=forms-missing"));
       }
 
       if (patientForm.status === "VOID") {
-        redirect("/forms?notice=forms-not-open");
+        redirect(await withOpenRecord("/forms?notice=forms-not-open"));
       }
 
       await tx.patientForm.update({
@@ -311,11 +312,11 @@ export async function voidPatientFormAction(formData: FormData) {
       throw error;
     }
 
-    redirect("/forms?notice=forms-database");
+    redirect(await withOpenRecord("/forms?notice=forms-database"));
   }
 
   revalidateFormsViews();
-  redirect("/forms?notice=forms-voided");
+  redirect(await withOpenRecord("/forms?notice=forms-voided"));
 }
 
 async function scopedPatientForm(session: AppSession, patientFormId: string, db: Prisma.TransactionClient | typeof prisma = prisma) {

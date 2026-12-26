@@ -215,9 +215,13 @@ test('record tabs list only permitted sections and keep the original chart ancho
   const { chartTabFromHash, patientRecordTabs } = load('src/workspaces/patients/patient-record-tabs.ts');
   const hrefs = (views, onChart) => Array.from(patientRecordTabs('a&b', new Set(views), onChart), tab => tab.href);
   assert.deepEqual(hrefs(['patients', 'journey', 'billing'], false), ['/patients?patientId=a%26b', '/journey?patientId=a%26b#chart-note',
-    '/journey?patientId=a%26b#chart-odontogram', '/journey?patientId=a%26b#chart-services', '/billing?patientId=a%26b', '/journey?patientId=a%26b#chart-timeline']);
-  assert.deepEqual(hrefs(['journey'], true), ['#chart-admin', '#chart-note', '#chart-odontogram', '#chart-services', '#chart-timeline']);
+    '/journey?patientId=a%26b#chart-odontogram', '/billing?patientId=a%26b', '/journey?patientId=a%26b#chart-timeline']);
+  assert.deepEqual(hrefs(['journey'], true), ['#chart-admin', '#chart-note', '#chart-odontogram', '#chart-timeline']);
+  assert.deepEqual(hrefs(['patients', 'journey', 'pharmacy', 'forms', 'billing'], false).slice(3), ['/pharmacy?patientId=a%26b', '/forms?patientId=a%26b', '/billing?patientId=a%26b', '/journey?patientId=a%26b#chart-timeline']);
   assert.deepEqual(hrefs(['patients', 'billing'], false), ['/patients?patientId=a%26b', '/billing?patientId=a%26b']);
   assert.equal(chartTabFromHash('#chart-comment'), 'files');
+  assert.equal(chartTabFromHash('#chart-odontogram'), 'treatment');
+  assert.equal(chartTabFromHash('#chart-services'), 'treatment');
+  assert.equal(chartTabFromHash('#constructor'), null);
   assert.equal(chartTabFromHash('#unknown'), null);
 });

@@ -90,10 +90,13 @@ function ProtectedFormFile({ url, label }: { url: string; label: string }) {
 export function FormsPanel({
   formsWorkspace,
   patientWorkspace,
+  recordPatientId = "",
   visibleClinicIds,
 }: {
   formsWorkspace?: FormsWorkspace | null;
   patientWorkspace?: PatientWorkspace | null;
+  /** Set when the panel is a section of one patient's record. */
+  recordPatientId?: string;
   visibleClinicIds: Set<string>;
 }) {
   const { language } = useAppLanguage();
@@ -108,10 +111,10 @@ export function FormsPanel({
       clinicId: patient.clinicId,
     })) ??
     []
-  ).filter((patient) => visibleClinicIds.has(patient.clinicId));
+  ).filter((patient) => visibleClinicIds.has(patient.clinicId) && (!recordPatientId || patient.id === recordPatientId));
   const templates = (formsWorkspace?.templates ?? []).filter((template) => template.active);
   const patientForms = (formsWorkspace?.patientForms ?? []).filter(
-    (form) => !form.clinicId || visibleClinicIds.has(form.clinicId),
+    (form) => (!form.clinicId || visibleClinicIds.has(form.clinicId)) && (!recordPatientId || form.patientId === recordPatientId),
   );
   const canMutate = formsWorkspace?.canMutate ?? false;
   const [formsModal, setFormsModal] = useState<"assign" | "template" | null>(null);
@@ -281,7 +284,7 @@ export function FormsPanel({
         };
   const openAssignFormModal = () => {
     setAssignPatientQuery("");
-    setAssignPatientId("");
+    setAssignPatientId(recordPatientId);
     setAssignTemplateId(templates[0]?.id ?? "");
     setFormsModal("assign");
   };
@@ -313,7 +316,7 @@ export function FormsPanel({
         </div>
       )}
 
-      <div className="metric-grid">
+      {recordPatientId ? null : <div className="metric-grid">
         <MetricCard label={text.templates} value={String(templates.length)} tone="blue" />
         <MetricCard label={text.forms} value={String(patientForms.length)} tone="teal" />
         <MetricCard
@@ -326,7 +329,7 @@ export function FormsPanel({
           value={String(patientForms.filter((form) => form.status === "SENT").length)}
           tone="violet"
         />
-      </div>
+      </div>}
 
       <div className="toolbar-actions">
         <Button
@@ -337,16 +340,16 @@ export function FormsPanel({
           <ShieldCheck size={16} />
           {text.assign}
         </Button>
-        <Button
+        {recordPatientId ? null : <Button
           disabled={!canMutate}
           onClick={() => setFormsModal("template")}
         >
           <FileText size={16} />
           {text.createTemplate}
-        </Button>
+        </Button>}
       </div>
 
-      <nav className="forms-section-tabs" aria-label={text.heading}>
+      {recordPatientId ? null : <nav className="forms-section-tabs" aria-label={text.heading}>
         {formsSectionTabs.map((tab) => (
           <button
             className={formsSection === tab.key ? "active" : ""}
@@ -358,7 +361,7 @@ export function FormsPanel({
             <span>{tab.count}</span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {formsModal === "assign" && (
         <OperationalDialog label={text.assign} onClose={() => setFormsModal(null)}>

@@ -16,7 +16,7 @@ import { usePharmacyModel } from "./pharmacy-model";
 
 export function PharmacyPanel(props: Parameters<typeof usePharmacyModel>[0]) {
   const model = usePharmacyModel(props);
-  const { activePharmacySection, canMutate, language, medications, notice, patients, pharmacyWorkspace, prescriptions, resetPrescriptionForm, setActivePharmacySection, setPharmacyModal, templates, text } = model;
+  const { activePharmacySection, canMutate, language, medications, notice, patients, pharmacyWorkspace, prescriptions, recordPatientId, resetPrescriptionForm, setActivePharmacySection, setPharmacyModal, templates, text } = model;
 
   return (
     <section className="view-stack">
@@ -35,7 +35,7 @@ export function PharmacyPanel(props: Parameters<typeof usePharmacyModel>[0]) {
           {notice ?? workspaceMessageText(pharmacyWorkspace?.message, language)}
         </div>
       )}
-      <div className="metric-grid">
+      {recordPatientId ? null : <><div className="metric-grid">
         <MetricCard label={text.medicationList} value={String(medications.length)} tone="blue" />
         <MetricCard label={text.metricTemplates} value={String(templates.length)} tone="teal" />
         <MetricCard label={text.prescriptionList} value={String(prescriptions.length)} tone="green" />
@@ -66,7 +66,7 @@ export function PharmacyPanel(props: Parameters<typeof usePharmacyModel>[0]) {
             {section.label}
           </button>
         ))}
-      </WorkspaceTabs>
+      </WorkspaceTabs></>}
       <div className="service-action-row">
         {activePharmacySection === "prescriptions" ? (
           <Button

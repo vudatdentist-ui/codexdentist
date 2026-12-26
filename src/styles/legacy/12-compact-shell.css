@@ -882,7 +882,6 @@ a:focus-visible {
   .staff-roster-grid,
   .vitals-grid,
   .odontogram-workbench,
-  .journey-service-row,
   .journey-timeline article,
   .portal-row,
   .invoice-meta-grid,
@@ -985,41 +984,6 @@ a:focus-visible {
 
   .odontogram-stage-difference > span {
     text-align: left;
-  }
-
-  .journey-service-row {
-    align-items: stretch;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    min-width: 0;
-  }
-
-  .journey-service-row.head {
-    display: none;
-  }
-
-  .journey-service-row:not(.head) > [data-label] {
-    align-content: start;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    display: grid;
-    gap: 5px;
-    min-width: 0;
-    padding: 8px;
-  }
-
-  .journey-service-row:not(.head) > [data-label]::before {
-    color: var(--muted);
-    content: attr(data-label);
-    font-size: 11px;
-    font-weight: 900;
-    line-height: 1.2;
-  }
-
-  .journey-service-row:not(.head) > .journey-service-name,
-  .journey-service-row:not(.head) > .service-progress-cell,
-  .journey-service-row:not(.head) > .journey-service-progress {
-    grid-column: 1 / -1;
   }
 
   .schedule-table {

@@ -94,20 +94,33 @@
 .patient-record-alerts li { padding: 3px 9px; border-radius: 4px; background: #fbe9e7; color: #9f1d1d; font-weight: 600; }
 .patient-record-alerts.is-empty { color: var(--muted); }
 .patient-record-due { display: grid; margin: 0 0 0 auto; text-align: right; font-size: 12px; color: var(--muted); }
+.patient-record-alerts + .patient-record-back { margin-left: auto; }
 .patient-record-due strong { font-size: 18px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .patient-record-due strong.is-owed { color: #9a4a06; }
 .record-section-nav { position: relative; display: flex; gap: 2px; overflow-x: auto; padding: 0 10px; border-top: 1px solid var(--line); scrollbar-width: none; }
-.record-section-nav a { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
-.record-section-nav a:hover { color: var(--ink); background: var(--surface-muted); }
-.record-section-nav a[aria-current] { color: var(--teal-strong); border-bottom-color: var(--teal); font-weight: 600; }
+.record-section-nav a, .patient-directory-tabs a { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.record-section-nav a:hover, .patient-directory-tabs a:hover { color: var(--ink); background: var(--surface-muted); }
+.record-section-nav a[aria-current], .patient-directory-tabs a[aria-current] { color: var(--teal-strong); border-bottom-color: var(--teal); font-weight: 600; }
 .record-section-nav b { padding: 0 6px; border-radius: 9px; background: var(--surface-tint); font-size: 11px; line-height: 18px; }
+.patient-directory-tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 /* Every section stays mounted: switching tabs never drops an unsaved draft. */
 .patient-chart-flow:not([data-tab="overview"]) #chart-admin,
 .patient-chart-flow:not([data-tab="exam"]) #chart-note,
-.patient-chart-flow:not([data-tab="teeth"]) #chart-odontogram,
-.patient-chart-flow:not([data-tab="treatment"]) #chart-services,
+.patient-chart-flow:not([data-tab="treatment"]) :is(#chart-odontogram, #chart-services),
 .patient-chart-flow:not([data-tab="files"]) #chart-timeline { display: none; }
 .patient-chart-flow:not(:is([data-tab="overview"], [data-tab="exam"])) .patient-chart-paired-blocks { display: none; }
+/* Services of the open record: the whole row fits, so nothing hides behind a sideways scroll. */
+.journey-services-panel td { font-variant-numeric: tabular-nums; }
+.journey-services-panel .end .cell-stack { justify-items: end; }
+.journey-services-panel .end { white-space: nowrap; }
+.app-shell .journey-services-panel :is(select, input) { width: 100%; min-width: 0; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; }
+.app-shell .journey-services-panel td.end input { width: 116px; text-align: right; }
+.service-progress-cell { display: grid; gap: 6px; min-width: 150px; max-width: 230px; }
+.service-progress-cell .journey-service-progress { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 12px; }
+.service-progress-cell .journey-service-progress-track { flex: 1; }
+@media (min-width: 1200px) { .service-progress-cell { min-width: 178px; } }
+.journey-services-panel .icon-button:disabled { cursor: not-allowed; opacity: .45; }
+.journey-services-link { color: var(--teal-strong); font-size: 13px; font-weight: 600; }
 @media (max-width: 760px) {
   .patient-dossier-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 12px 8px; }
   .app-shell .patient-dossier-heading h2 { font-size: 19px; }

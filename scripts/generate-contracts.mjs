@@ -338,7 +338,7 @@ function detectWorkspaceQueryParams(viewPageText, loaderName) {
     const open = viewPageText.indexOf("(", match.index);
     const close = findMatchingParen(viewPageText, open);
     const args = viewPageText.slice(open + 1, close);
-    if (args.includes("journeyScope") || args.includes("patientId")) params.add("patientId");
+    if (/journeyScope|recordScope|patientId/.test(args)) params.add("patientId");
     if (args.includes("periodMonth")) params.add("periodMonth");
     if (args.includes("clinicId")) params.add("clinicId");
     if (args.includes("from:") || args.includes("reportsFrom")) params.add("from");

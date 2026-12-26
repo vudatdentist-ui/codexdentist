@@ -17,6 +17,8 @@ const routes = [...new Set([...configuredRoutes, ...migrationRoutes])];
 const routeMarkers = Object.fromEntries(Object.entries(workspaceStories).map(([route, story]) => [route, Object.values(story.title)]));
 routeMarkers.clinical = routeMarkers.journey;
 routeMarkers.treatment = routeMarkers.journey;
+// Record screens share one title, so each also proves its own content.
+const routeContent = { journey: "patient-selection-notice", clinical: "patient-selection-notice", treatment: "patient-selection-notice", billing: "billing-patient-worklist", patients: "patient-layout" };
 // The opt-in patient-detail route retains its own migration contract.
 routeMarkers["patients/[patientId]"] = ["Patient 360", "Hồ sơ bệnh nhân 360"];
 const expectedHeaders = {
@@ -49,6 +51,7 @@ async function main() {
     const heading = headingText(html);
     const markerSurface = route.includes("[") ? html : heading;
     if (markers && !markers.some((marker) => markerSurface.includes(marker))) throw new Error(`/${resolvedRoute} did not include expected heading "${markers.join('" or "')}".`);
+    if (routeContent[route] && !html.includes(routeContent[route])) throw new Error(`/${resolvedRoute} did not render its own content.`);
     assertSecurityHeaders(response, `/${resolvedRoute}`);
     const contractLabel = resolvedRoute === route ? "" : ` (contract /${route})`;
     console.log(`ok /${resolvedRoute}${contractLabel}`);

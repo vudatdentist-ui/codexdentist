@@ -5,7 +5,8 @@ export type WorkspaceChapter = "day" | "care" | "practice" | "team";
 type Copy = Record<StoryLanguage, string>;
 type Story = { chapter: WorkspaceChapter; label: Copy; title: Copy };
 const c = (vi: string, en: string): Copy => ({ vi, en });
-const s = (chapter: WorkspaceChapter, label: Copy): Story => ({ chapter, label, title: label });
+const s = (chapter: WorkspaceChapter, label: Copy, title = label): Story => ({ chapter, label, title });
+const patients = c("Bệnh nhân", "Patients");
 
 export const workspaceChapters = {
   day: { title: c("Ngày làm việc", "The working day") },
@@ -17,11 +18,11 @@ export const workspaceChapters = {
 export const workspaceStories: Record<ViewKey, Story> = {
   dashboard: s("day", c("Hôm nay", "Today")),
   schedule: s("day", c("Lịch hẹn", "Appointments")),
-  patients: s("care", c("Hồ sơ bệnh nhân", "Patient records")),
-  journey: s("care", c("Hành trình điều trị", "Care journey")),
-  clinical: s("care", c("Khám tại ghế", "Chairside care")),
-  treatment: s("care", c("Kế hoạch điều trị", "Treatment plans")),
-  billing: s("care", c("Thanh toán", "Payments")),
+  patients: s("care", patients),
+  journey: s("care", c("Hành trình điều trị", "Care journey"), patients),
+  clinical: s("care", c("Khám tại ghế", "Chairside care"), patients),
+  treatment: s("care", c("Kế hoạch điều trị", "Treatment plans"), patients),
+  billing: s("care", c("Thanh toán", "Payments"), patients),
   crm: s("care", c("Chăm sóc sau hẹn", "Follow-up care")),
   "patient-app": s("care", c("Cổng bệnh nhân", "Patient portal")),
   accounting: s("practice", c("Sổ thu chi", "Practice accounts")),
@@ -44,13 +45,23 @@ export const workspaceNavigation: ReadonlyArray<{ chapter: WorkspaceChapter; vie
   { chapter: "practice", views: ["services", "inventory", "sterilization", "accounting", "reports", "settings"] },
   { chapter: "team", views: ["staff", "learning", "community"] },
 ];
+/** Screens of one patient's record: reached from the patient list, not from the menu. */
+export const patientRecordViews: readonly ViewKey[] = ["journey", "clinical", "treatment", "billing"];
+/** The menu entry a screen belongs to. */
+export function menuViewFor(view: ViewKey, permitted: ReadonlySet<ViewKey>): ViewKey {
+  if (!patientRecordViews.includes(view)) return view;
+  if (permitted.has("patients")) return "patients";
+  return view === "billing" ? view : "journey";
+}
+const searchWords: Partial<Record<ViewKey, Copy>> = { patients: c("Hồ sơ", "Records") };
+
 // Everyday destinations per kind of work, in the order they are used. They decide what
 // the menu shows first and never grant access: every list is intersected with permissions.
 const everydayViews = {
-  manager: ["dashboard", "schedule", "patients", "journey", "billing", "reports", "settings", "staff"],
-  clinical: ["schedule", "patients", "journey", "lab", "pharmacy", "forms", "employee-app"],
-  frontDesk: ["schedule", "patients", "journey", "billing", "crm", "forms", "employee-app"],
-  billing: ["patients", "journey", "billing", "services", "employee-app"],
+  manager: ["dashboard", "schedule", "patients", "reports", "settings", "staff"],
+  clinical: ["schedule", "patients", "lab", "pharmacy", "forms", "employee-app"],
+  frontDesk: ["schedule", "patients", "crm", "forms", "employee-app"],
+  billing: ["patients", "services", "employee-app"],
   patient: ["patient-app"],
 } satisfies Record<string, readonly ViewKey[]>;
 
@@ -63,7 +74,7 @@ export function everydayWorkspaceViews(permitted: ReadonlySet<ViewKey>): ViewKey
 }
 
 const shortcutLabels: Partial<Record<ViewKey, Copy>> = {
-  patients: c("Hồ sơ", "Patients"), journey: c("Điều trị", "Care"),
+  crm: c("Sau hẹn", "Follow-up"), forms: c("Biểu mẫu", "Forms"), services: c("Dịch vụ", "Services"),
   "employee-app": c("Ca làm", "Shift"), "patient-app": c("Của tôi", "My care"),
   schedule: c("Lịch hẹn", "Schedule"),
 };
@@ -79,9 +90,12 @@ export function viewFromPath(path: string): ViewKey | undefined {
 export function normalizeWorkspaceSearch(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLowerCase().trim();
 }
+/** Browsing shows one entry per record; searching also finds its parts by name. */
 export function visibleWorkspaceNavigation(permitted: ReadonlySet<ViewKey>, language: StoryLanguage, query = "") {
   const search = normalizeWorkspaceSearch(query);
   return workspaceNavigation.map(group => ({ ...group,
-    views: group.views.filter(view => permitted.has(view) && normalizeWorkspaceSearch(workspaceStories[view].label[language]).includes(search)),
+    views: group.views.filter(view => permitted.has(view) && (search
+      ? normalizeWorkspaceSearch(`${workspaceStories[view].label[language]} ${searchWords[view]?.[language] ?? ""}`).includes(search)
+      : menuViewFor(view, permitted) === view)),
   })).filter(group => group.views.length > 0);
 }

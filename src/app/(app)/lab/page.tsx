@@ -21,7 +21,7 @@ export default async function LabPage() {
           <h2>Phiếu gửi và tiến độ labo</h2>
           <p className={styles.lede}>Theo dõi phiếu gửi labo theo đúng bệnh nhân, phòng khám và dịch vụ điều trị.</p>
         </div>
-        <a className={styles.backLink} href="/journey">Về Journey</a>
+        <a className={styles.backLink} href="/patients">Về danh sách bệnh nhân</a>
       </header>
       {canPerformAction(session, "lab.case.create") && <CreateLabCaseForm />}
       {cases.length === 0 ? (
