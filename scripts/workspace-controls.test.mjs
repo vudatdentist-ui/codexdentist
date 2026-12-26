@@ -29,8 +29,8 @@ test('operational modals cannot regress to unfocused div backdrops', () => {
     assert.ok(!source.includes('<SourceBadge'), `${path}: internal data-source labels are not product copy`);
     native += [...source.matchAll(/<OperationalDialog\b/g)].length;
   }
-  assert.equal(native, 34);
-  assert.match(text('src/modules/schedule/ScheduleBoard.tsx'), /<OperationalDialog label=\{title\}[^>]*[\s\S]*?action=\{rescheduleAppointmentAction\}/);
+  assert.equal(native, 35);
+  assert.match(text('src/modules/schedule/AppointmentControls.tsx'), /<OperationalDialog label=\{title\}[^>]*[\s\S]*?action=\{rescheduleAppointmentAction\}/);
 });
 test('font families use checksum-pinned complete self-hosted Vietnamese faces', () => {
   const assets = text('scripts/fetch-font-assets.mjs');

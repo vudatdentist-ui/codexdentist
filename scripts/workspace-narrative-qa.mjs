@@ -302,6 +302,35 @@ try {
         assert.ok(top < limit, `The schedule must start above ${limit}px at ${width}px, got ${top}`);
         await deskPage.screenshot({path:`${output}/front-desk-schedule-${width}.png`});
       }
+      await deskPage.setViewportSize({width:1440,height:900});
+      const listed = await deskPage.locator('.schedule-row:not(.schedule-row-head)').count();
+      assert.ok(listed > 0, 'The seeded day has appointments');
+      for (const [label, name] of [['Theo ghế','chair'],['Theo bác sĩ','provider']]) {
+        await deskPage.getByRole('button', {name:label, exact:true}).click();
+        assert.equal(await deskPage.locator('.schedule-block').count(), listed, `Every listed appointment has a place in the ${name} grid`);
+        await deskPage.screenshot({path:`${output}/front-desk-schedule-${name}.png`});
+      }
+      await deskPage.reload(); await deskPage.waitForLoadState('networkidle');
+      assert.equal(await deskPage.getByRole('button', {name:'Theo bác sĩ', exact:true}).getAttribute('aria-pressed'), 'true', 'The chosen view is remembered');
+      await deskPage.locator('.schedule-block').first().click();
+      await deskPage.locator('dialog[open] .schedule-detail-modal select').waitFor();
+      await deskPage.keyboard.press('Escape');
+      await deskPage.getByRole('button', {name:'Theo ghế', exact:true}).click();
+      await deskPage.getByRole('button', {name:'Khoảng sau', exact:true}).click();
+      await deskPage.locator('.filter-bar-toggle').first().click();
+      const clinic = deskPage.locator('.filter-bar-fields select').first();
+      await clinic.selectOption(await clinic.locator('option').nth(1).getAttribute('value'));
+      await deskPage.locator('.schedule-day-head button').first().click();
+      const booking = deskPage.locator('dialog[open] form');
+      await booking.waitFor();
+      assert.ok(await booking.locator('select[name=chairId]').inputValue(), 'Booking from a chair column keeps that chair');
+      assert.ok(await booking.locator('input[name=date]').inputValue() > new Date(Date.now()+7*3600000).toISOString().slice(0,10), 'Booking from the grid keeps the shown day');
+      await deskPage.keyboard.press('Escape');
+      await deskPage.getByRole('button', {name:'Tuần này', exact:true}).click();
+      assert.equal(await deskPage.locator('.schedule-week thead th').count(), 8);
+      await deskPage.screenshot({path:`${output}/front-desk-schedule-week.png`});
+      await deskPage.getByRole('button', {name:'Danh sách', exact:true}).click();
+      await deskPage.setViewportSize({width:390,height:844});
       const shortcuts = deskPage.locator('.workspace-shortcuts');
       assert.deepEqual(await shortcuts.locator('a').evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))), ['/schedule','/patients','/journey','/billing']);
       assert.equal(await shortcuts.locator('[aria-current=page]').getAttribute('href'), '/schedule');

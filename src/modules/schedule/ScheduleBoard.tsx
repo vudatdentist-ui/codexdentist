@@ -1,109 +1,25 @@
 "use client";
-import { normalizeSearchText } from "@/shared/search";
 
-import { patientCodeFor } from "@/lib/patient-presentation";
-
-
-import { Button, EmptyState, FilterBar, IconButton, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
-
-import { CalendarDays, Inbox, Search, Stethoscope, X } from "lucide-react";
-import Link from "next/link";
+import { CalendarDays, ChevronLeft, ChevronRight, Inbox, Search, Stethoscope, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { cancelAppointmentAction, createAppointmentAction, rescheduleAppointmentAction, updateAppointmentStatusAction, updateChairOperationalStatusAction, updateProviderOperationalStatusAction } from "@/app/(app)/schedule/actions";
+import { useEffect, useMemo, useState } from "react";
+import { createAppointmentAction } from "@/app/(app)/schedule/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { type Appointment, type Clinic, type Patient } from "@/lib/data";
+import type { Appointment, Clinic, Patient } from "@/lib/data";
+import { patientCodeFor } from "@/lib/patient-presentation";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
+import { normalizeSearchText } from "@/shared/search";
+import { Button, EmptyState, FilterBar, IconButton, OperationalDialog, PanelHeader } from "@/shared/ui";
+import { ScheduleAppointmentRow } from "./AppointmentControls";
+import { ChairStatusCard, ProviderStatusCard } from "./ResourceStatusCards";
+import { ScheduleGrid } from "./ScheduleGrid";
+import { dateInputRange, schedulePresetRange, shiftDateInput, vietnamDateInputFromIso } from "./schedule-dates";
+import { maxGridDays, type GridSlot, type ScheduleView } from "./schedule-grid-model";
+import { displayStatus, noticeText, scheduleLabels, scheduleText } from "./schedule-text";
 
-const scheduleText = {
-  vi: {
-    arrive: "Đã đến",
-    available: "Trống",
-    cancel: "Hủy",
-    chair: "Ghế",
-    clinic: "Phòng khám",
-    clinicId: "Phòng khám",
-    createBooking: "Tạo lịch hẹn",
-    date: "Ngày",
-    done: "Hoàn tất",
-    duration: "Phút",
-    patient: "Bệnh nhân",
-    provider: "Bác sĩ",
-    providerFilter: "Bác sĩ",
-    reason: "Lý do khám",
-    reasonPlaceholder: "Khám, lấy cao răng, tư vấn implant",
-    reschedule: "Dời lịch",
-    rescheduleTitle: "Dời lịch hẹn",
-    save: "Lưu lịch mới",
-    scheduleView: "Chế độ xem lịch",
-    start: "Bắt đầu",
-    statusFilter: "Trạng thái",
-    time: "Giờ",
-  },
-  en: {
-    arrive: "Arrive",
-    available: "Available",
-    cancel: "Cancel",
-    chair: "Chair",
-    clinic: "Clinic",
-    clinicId: "Clinic",
-    createBooking: "Create booking",
-    date: "Date",
-    done: "Done",
-    duration: "Minutes",
-    patient: "Patient",
-    provider: "Provider",
-    providerFilter: "Provider",
-    reason: "Reason",
-    reasonPlaceholder: "Exam, cleaning, implant consult",
-    reschedule: "Reschedule",
-    rescheduleTitle: "Reschedule appointment",
-    save: "Save new time",
-    scheduleView: "Schedule view",
-    start: "Start",
-    statusFilter: "Status",
-    time: "Time",
-  },
-};
-
-const statusText: Record<Language, Record<string, string>> = {
-  vi: {
-    Requested: "Cần xác nhận",
-    Confirmed: "Đã xác nhận",
-    Arrived: "Đã đến",
-    "In chair": "Đang trên ghế",
-    Completed: "Hoàn tất",
-    "No-show": "Không đến",
-    Cancelled: "Đã hủy",
-  },
-  en: {},
-};
-
-function displayStatus(status: string, language: Language) {
-  return statusText[language][status] ?? status;
-}
-
-function StatusPill({ status }: { status: string }) {
-  const { language } = useAppLanguage();
-  return <BaseStatusPill label={displayStatus(status, language)} status={status} />;
-}
-
-
-function noticeText(notice: string | null, language: Language) {
-  const notices: Record<string, Record<Language, string>> = {
-    "appointment-created": { vi: "Đã tạo lịch hẹn.", en: "Booking created." },
-    created: { vi: "Đã tạo lịch hẹn.", en: "Booking created." },
-    updated: { vi: "Đã cập nhật lịch hẹn.", en: "Appointment updated." },
-    "reschedule-conflict": { vi: "Lịch đã thay đổi, đã qua giờ hoặc trùng lịch bệnh nhân, bác sĩ hay ghế. Kiểm tra lại lịch trước khi dời.", en: "Appointment changed, in the past, or overlapping another booking. Check availability and try again." },
-    "bad-time": { vi: "Kiểm tra ngày, giờ và thời lượng hẹn.", en: "Check the appointment time and duration." },
-    "appointment-rescheduled": { vi: "Đã dời lịch hẹn.", en: "Appointment rescheduled." },
-    cancelled: { vi: "Đã hủy lịch hẹn.", en: "Appointment cancelled." },
-    conflict: { vi: "Ghế hoặc bác sĩ đã có lịch trong khung giờ này.", en: "Chair or provider is already booked." },
-    "database-unavailable": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },
-  };
-  return notice ? notices[notice]?.[language] ?? notice : null;
-}
+const scheduleViewKey = "codexdentist:schedule-view";
+const scheduleViews: ScheduleView[] = ["list", "chair", "provider"];
 
 function useNoticeText(notice: string | null) {
   const { language } = useAppLanguage();
@@ -202,102 +118,7 @@ export function ScheduleBoard({
   const { language } = useAppLanguage();
   const text = scheduleText[language];
   const searchParams = useSearchParams();
-  const labels =
-    language === "vi"
-      ? {
-          actions: "Thao tác",
-          allClinics: "Tất cả chi nhánh",
-          allProviders: "Tất cả bác sĩ",
-          allStatuses: "Tất cả trạng thái",
-          availabilityHint: "Mở khi cần điều phối ghế hoặc trạng thái bác sĩ.",
-          booked: "Lịch hẹn",
-          bookingDisabled: "Chọn bệnh nhân và đủ dữ liệu phòng khám/bác sĩ để tạo lịch.",
-          busyAction: "Bận",
-          busy: "Đang bận",
-          chairBoard: "Trạng thái ghế",
-          chairSummary: "ghế sẵn sàng",
-          chairReady: "Ghế đã sẵn sàng",
-          confirm: "Xác nhận",
-          confirmCancel: "Bạn chắc chắn muốn hủy lịch hẹn này?",
-          confirmNoShow: "Bạn chắc chắn muốn chuyển lịch hẹn này thành no-show?",
-          createTitle: "Tạo lịch nhanh",
-          dateFrom: "Từ ngày",
-          dateTo: "Đến ngày",
-          dispatchTitle: "Danh sách lịch hẹn",
-          doctorBoard: "Bác sĩ / trợ thủ",
-          filters: "Bộ lọc",
-          inChairWithSeat: "Vào ghế",
-          late: "Trễ hẹn",
-          noShow: "No-show",
-          noMatchingPatients: "Không có bệnh nhân phù hợp",
-          openBilling: "Thanh toán",
-          openChart: "Bệnh án",
-          patientSearchPlaceholder: "Tìm bệnh nhân theo tên, SĐT, mã hồ sơ...",
-          providerSummary: "nhân sự sẵn sàng",
-          presetCustom: "Tùy chọn",
-          presetLastMonth: "Tháng trước",
-          presetLastWeek: "Tuần trước",
-          presetThisMonth: "Tháng này",
-          presetThisWeek: "Tuần này",
-          presetToday: "Hôm nay",
-          quickRange: "Khoảng nhanh",
-          ready: "Sẵn sàng",
-          readyAction: "Sẵn sàng",
-          requested: "Cần xác nhận",
-          selectedDay: "Ngày làm việc",
-          selectChair: "Chọn ghế",
-          selectPatientRequired: "Chọn bệnh nhân từ danh sách gợi ý để bật nút tạo lịch.",
-          status: "Trạng thái",
-          timelineHint: "Mặc định xem hôm nay; có thể chọn khoảng ngày để rà lịch hẹn và điều phối bệnh nhân.",
-          waiting: "Đang chờ",
-        }
-      : {
-          actions: "Actions",
-          allClinics: "All clinics",
-          allProviders: "All providers",
-          allStatuses: "All statuses",
-          availabilityHint: "Open only when dispatching chairs or provider status.",
-          booked: "Booked",
-          bookingDisabled: "Select a patient and make sure clinic/provider data is available.",
-          busyAction: "Busy",
-          busy: "Busy",
-          chairBoard: "Chair status",
-          chairSummary: "chairs ready",
-          chairReady: "Chair ready",
-          confirm: "Confirm",
-          confirmCancel: "Are you sure you want to cancel this appointment?",
-          confirmNoShow: "Are you sure you want to mark this appointment as no-show?",
-          createTitle: "Quick booking",
-          dateFrom: "From",
-          dateTo: "To",
-          dispatchTitle: "Appointment list",
-          doctorBoard: "Doctors / assistants",
-          filters: "Filters",
-          inChairWithSeat: "Seat patient",
-          late: "Late",
-          noShow: "No-show",
-          noMatchingPatients: "No matching patients",
-          openBilling: "Billing",
-          openChart: "Chart",
-          patientSearchPlaceholder: "Search patient by name, phone, chart ID...",
-          providerSummary: "staff ready",
-          presetCustom: "Custom",
-          presetLastMonth: "Last month",
-          presetLastWeek: "Last week",
-          presetThisMonth: "This month",
-          presetThisWeek: "This week",
-          presetToday: "Today",
-          quickRange: "Quick range",
-          ready: "Ready",
-          readyAction: "Ready",
-          requested: "Needs confirmation",
-          selectedDay: "Work date",
-          selectChair: "Select chair",
-          selectPatientRequired: "Select a patient from the suggestions to enable booking.",
-          status: "Status",
-          timelineHint: "Defaults to today; choose a date range to review and dispatch appointments.",
-          waiting: "Waiting",
-        };
+  const labels = scheduleLabels[language];
   const activeVisibleClinics = useMemo(
     () => visibleClinics.filter(clinicIsActive),
     [visibleClinics],
@@ -356,7 +177,9 @@ export function ScheduleBoard({
   const [providerFilter, setProviderFilter] = useState(requestedProviderFilter);
   const [statusFilter, setStatusFilter] = useState(requestedStatusFilter);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [createAppointmentModalOpen, setCreateAppointmentModalOpen] = useState(false);
+  const [view, setView] = useState<ScheduleView>("list");
+  const [openAppointmentId, setOpenAppointmentId] = useState<string | null>(null);
+  const [createSlot, setCreateSlot] = useState<GridSlot | null>(null);
   const initialCreatePatient =
     formPatients.find((patient) => patient.id === requestedPatientId) ?? null;
   const [createPatientId, setCreatePatientId] = useState(initialCreatePatient?.id ?? "");
@@ -400,6 +223,20 @@ export function ScheduleBoard({
   const activeFilterCount = [clinicFilter, providerFilter, statusFilter].filter(
     (value) => value !== "all",
   ).length;
+  const rangeDays = dateInputRange(scheduleStartDate, scheduleEndDate).length;
+  const shiftRange = (direction: 1 | -1) => {
+    setSelectedStartDate(shiftDateInput(scheduleStartDate, direction * rangeDays));
+    setSelectedEndDate(shiftDateInput(scheduleEndDate, direction * rangeDays));
+  };
+  const chooseView = (next: ScheduleView) => {
+    setView(next);
+    try { window.localStorage.setItem(scheduleViewKey, next); } catch { /* Private browsing: the choice lasts for this visit. */ }
+  };
+  const openCreateDialog = (slot?: GridSlot) => {
+    const clinicId = slot?.clinicId ?? (clinicFilter !== "all" ? clinicFilter : createClinicId);
+    setCreateClinicId(clinicId);
+    setCreateSlot(slot ?? { date: scheduleStartDate, time: "09:00" });
+  };
   const applyScheduleRangePreset = (preset: (typeof scheduleRangePresets)[number]["key"]) => {
     setScheduleRangePreset(preset);
 
@@ -506,6 +343,11 @@ export function ScheduleBoard({
               : createFormProviders.length === 0
                 ? labels.bookingDisabled
                 : labels.bookingDisabled;
+  // Cancelled and missed visits free their chair, so the grid leaves them to the list unless they are asked for.
+  const gridAppointments = statusFilter === "all" ? activeDayAppointments : dayAppointments;
+  const gridView = view !== "list" && rangeDays <= maxGridDays ? view : null;
+  const openAppointment = visibleAppointments.find((appointment) => appointment.id === openAppointmentId);
+  const createChairs = formChairs?.filter((chair) => chair.clinicId === createClinicId) ?? [];
   const scheduleFilterContext = {
     clinicId: clinicFilter,
     date: scheduleStartDate,
@@ -542,6 +384,13 @@ export function ScheduleBoard({
     requestedStatusFilter,
   ]);
 
+  useEffect(() => {
+    try {
+      const saved = scheduleViews.find((item) => item === window.localStorage.getItem(scheduleViewKey));
+      if (saved) setView(saved);
+    } catch { /* Storage can be blocked; the list stays the default. */ }
+  }, []);
+
   return (
     <section className="view-stack">
       {(scheduleWorkspace?.message || notice) && (
@@ -554,7 +403,7 @@ export function ScheduleBoard({
         <Button
           variant="primary"
           disabled={!canMutate}
-          onClick={() => setCreateAppointmentModalOpen(true)}
+          onClick={() => openCreateDialog()}
         >
           <CalendarDays size={16} />
           {text.createBooking}
@@ -564,15 +413,20 @@ export function ScheduleBoard({
           <div><dt>{labels.waiting}</dt><dd>{arrivedAppointments.length}</dd></div>
           <div><dt>{labels.busy}</dt><dd>{inChairAppointments.length}</dd></div>
         </dl>
+        <div className="segmented schedule-view-switch" role="group" aria-label={text.scheduleView}>
+          {([["list", labels.viewList], ["chair", labels.viewChair], ["provider", labels.viewProvider]] as const).map(([key, label]) => (
+            <button aria-pressed={view === key} className={view === key ? "active" : ""} key={key} type="button" onClick={() => chooseView(key)}>{label}</button>
+          ))}
+        </div>
       </div>
 
-      {createAppointmentModalOpen && (
-        <OperationalDialog label={labels.createTitle} onClose={() => setCreateAppointmentModalOpen(false)}>
+      {createSlot && (
+        <OperationalDialog label={labels.createTitle} onClose={() => setCreateSlot(null)}>
           <form
             action={createAppointmentAction}
             className="progress-modal schedule-create-modal"
             onClick={(event) => event.stopPropagation()}
-            onSubmit={() => setCreateAppointmentModalOpen(false)}
+            onSubmit={() => setCreateSlot(null)}
           >
             <div className="progress-modal-header">
               <div>
@@ -580,7 +434,7 @@ export function ScheduleBoard({
               </div>
               <IconButton
                 small
-                onClick={() => setCreateAppointmentModalOpen(false)}
+                onClick={() => setCreateSlot(null)}
                 label={language === "vi" ? "Đóng" : "Close"}
               >
                 <X size={16} />
@@ -632,6 +486,7 @@ export function ScheduleBoard({
                 {text.provider}
                 <select
                   name="providerId"
+                  defaultValue={createSlot.providerId}
                   key={`provider-${createClinicId}`}
                   disabled={!canMutate || createFormProviders.length === 0}
                   required
@@ -648,8 +503,7 @@ export function ScheduleBoard({
                 <input
                   name="date"
                   type="date"
-                  value={selectedStartDate}
-                  onChange={(event) => setSelectedStartDate(event.target.value)}
+                  defaultValue={createSlot.date}
                   disabled={!canMutate}
                   required
                 />
@@ -659,7 +513,7 @@ export function ScheduleBoard({
                 <input
                   name="startTime"
                   type="time"
-                  defaultValue="09:00"
+                  defaultValue={createSlot.time}
                   disabled={!canMutate}
                   required
                 />
@@ -677,6 +531,13 @@ export function ScheduleBoard({
                   required
                 />
               </label>
+              <label>
+                {text.chair}
+                <select name="chairId" defaultValue={createSlot.chairId ?? ""} key={`chair-${createClinicId}`} disabled={!canMutate}>
+                  <option value="">{labels.noChair}</option>
+                  {createChairs.map((chair) => <option value={chair.id} key={chair.id}>{chair.name}</option>)}
+                </select>
+              </label>
               <label className="booking-reason">
                 {text.reason}
                 <input
@@ -690,7 +551,7 @@ export function ScheduleBoard({
             </div>
             <div className="progress-modal-actions">
               <Button
-                onClick={() => setCreateAppointmentModalOpen(false)}
+                onClick={() => setCreateSlot(null)}
               >
                 {language === "vi" ? "Hủy" : "Cancel"}
               </Button>
@@ -707,6 +568,26 @@ export function ScheduleBoard({
           </form>
         </OperationalDialog>
       )}
+
+      {openAppointment ? (
+        <OperationalDialog label={labels.detailTitle} onClose={() => setOpenAppointmentId(null)}>
+          <div className="progress-modal schedule-detail-modal" onClick={(event) => event.stopPropagation()} onSubmit={() => setOpenAppointmentId(null)}>
+            <div className="progress-modal-header">
+              <div><h3>{labels.detailTitle}</h3></div>
+              <IconButton small label={language === "vi" ? "Đóng" : "Close"} onClick={() => setOpenAppointmentId(null)}><X size={16} /></IconButton>
+            </div>
+            <ScheduleAppointmentRow
+              appointment={openAppointment}
+              chairs={filteredChairs}
+              canMutate={canMutate}
+              labels={labels}
+              language={language}
+              scheduleContext={scheduleFilterContext}
+              text={text}
+            />
+          </div>
+        </OperationalDialog>
+      ) : null}
 
       <FilterBar
         activeCount={activeFilterCount}
@@ -787,10 +668,33 @@ export function ScheduleBoard({
         </label>
       </FilterBar>
 
-      <section className="schedule-ops-layout">
+      <section className={gridView ? "schedule-ops-layout has-grid" : "schedule-ops-layout"}>
         <section className="panel schedule-table-panel">
-          <PanelHeader icon={CalendarDays} title={labels.dispatchTitle} action={scheduleRangeLabel} />
-          <div className="schedule-table">
+          <PanelHeader icon={CalendarDays} title={labels.booked} action={
+            <span className="schedule-range-nav">
+              <IconButton small label={labels.previousRange} onClick={() => shiftRange(-1)}><ChevronLeft size={16} /></IconButton>
+              <span aria-live="polite">{scheduleRangeLabel}</span>
+              <IconButton small label={labels.nextRange} onClick={() => shiftRange(1)}><ChevronRight size={16} /></IconButton>
+            </span>
+          } />
+          {view !== "list" && !gridView ? <p className="schedule-grid-hint">{labels.gridTooWide}</p> : null}
+          {gridView ? (
+            <ScheduleGrid
+              appointments={gridAppointments}
+              canBook={canMutate}
+              chairs={filteredChairs}
+              clinics={scheduleResourceClinics}
+              endDate={scheduleEndDate}
+              labels={labels}
+              language={language}
+              onBook={openCreateDialog}
+              onOpen={setOpenAppointmentId}
+              providers={providerFilter === "all" ? filteredProviders : filteredProviders.filter((provider) => provider.id === providerFilter)}
+              startDate={scheduleStartDate}
+              today={today}
+              view={gridView}
+            />
+          ) : <div className="schedule-table">
             <div className="schedule-row schedule-row-head">
               <span>{text.time}</span>
               <span>{text.patient}</span>
@@ -815,7 +719,7 @@ export function ScheduleBoard({
             ) : (
               <div className="schedule-empty-row">{text.available}</div>
             )}
-          </div>
+          </div>}
         </section>
 
         <aside className="schedule-side-stack">
@@ -909,575 +813,3 @@ export function ScheduleBoard({
     </section>
   );
 }
-
-function ScheduleAppointmentRow({
-  appointment,
-  chairs,
-  canMutate,
-  labels,
-  language,
-  scheduleContext,
-  text,
-}: {
-  appointment: Appointment;
-  chairs: ScheduleWorkspace["chairs"];
-  canMutate: boolean;
-  labels: Record<string, string>;
-  language: Language;
-  scheduleContext: ScheduleFilterContext;
-  text: (typeof scheduleText)[Language];
-}) {
-  const isLate =
-    appointment.startsAt &&
-    Date.parse(appointment.startsAt) < Date.now() &&
-    !["Arrived", "In chair", "Completed", "Cancelled", "No-show"].includes(
-      appointment.status,
-    );
-  const appointmentDate = appointment.startsAt
-    ? vietnamDateInputFromIso(appointment.startsAt)
-    : scheduleContext.date;
-  const isPastAppointmentDay = appointmentDate < currentVietnamDateInput();
-  const assignedChair = chairs.find((chair) => chair.id === appointment.chairId);
-  const canChangeAppointment = canMutate && !isPastAppointmentDay;
-  const pastLockedLabel =
-    language === "vi" ? "Đã qua ngày hẹn" : "Past appointment";
-
-  return (
-    <div className={`schedule-row appointment-${appointment.status.toLowerCase().replace(/[^a-z]+/g, "-")}`}>
-      <div>
-        <strong>{appointment.time}</strong>
-        <span>{appointment.duration}m</span>
-        {isLate ? <small className="appointment-warning">{labels.late}</small> : null}
-        {isPastAppointmentDay ? (
-          <small className="appointment-locked">{pastLockedLabel}</small>
-        ) : null}
-      </div>
-      <div>
-        <strong>{appointment.patient}</strong>
-        <span>{appointment.procedure}</span>
-      </div>
-      <div>
-        <strong>{appointment.provider}</strong>
-        <span>{text.provider}</span>
-      </div>
-      <div>
-        <strong>{appointment.room}</strong>
-        <span>{assignedChair ? assignedChair.operationalStatus === "BUSY" ? labels.busy : labels.ready : labels.selectChair}</span>
-      </div>
-      <div>
-        {canChangeAppointment ? (
-          <AppointmentStatusSelect
-            appointment={appointment}
-            chairs={chairs}
-            labels={labels}
-            language={language}
-            scheduleContext={scheduleContext}
-          />
-        ) : (
-          <StatusPill status={appointment.status} />
-        )}
-      </div>
-      <div className="appointment-actions schedule-row-actions">
-        <div className="appointment-quick-links">
-          <Link href={`/journey?patientId=${encodeURIComponent(appointment.patientId)}`}>
-            {labels.openChart}
-          </Link>
-          <Link href={`/billing?patientId=${encodeURIComponent(appointment.patientId)}`}>
-            {labels.openBilling}
-          </Link>
-        </div>
-        {!canChangeAppointment && canMutate ? (
-          <span className="appointment-action-note">{pastLockedLabel}</span>
-        ) : null}
-        {canChangeAppointment && appointment.startsAt && appointment.endsAt && ["Requested", "Confirmed"].includes(appointment.status) ? (
-          <RescheduleAppointmentButton
-            appointment={appointment}
-            label={text.reschedule}
-            title={text.rescheduleTitle}
-            saveLabel={text.save}
-            language={language}
-            scheduleContext={scheduleContext}
-          />
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function RescheduleAppointmentButton({
-  appointment,
-  label,
-  title,
-  saveLabel,
-  language,
-  scheduleContext,
-}: {
-  appointment: Appointment;
-  label: string;
-  title: string;
-  saveLabel: string;
-  language: Language;
-  scheduleContext: ScheduleFilterContext;
-}) {
-  const [open, setOpen] = useState(false);
-  if (!appointment.startsAt) return null;
-  const date = vietnamDateInputFromIso(appointment.startsAt);
-  const time = vietnamTimeInputFromIso(appointment.startsAt);
-  return (
-    <>
-      <Button onClick={() => setOpen(true)}>
-        {label}
-      </Button>
-      {open ? (
-        <OperationalDialog label={title} onClose={() => setOpen(false)}>
-          <form
-            action={rescheduleAppointmentAction}
-            className="progress-modal appointment-reschedule-modal"
-            onClick={(event) => event.stopPropagation()}
-            onSubmit={() => setOpen(false)}
-          >
-            <div className="progress-modal-header">
-              <div>
-                <span>{appointment.patient}</span>
-                <h3>{title}</h3>
-              </div>
-              <IconButton
-                small
-                onClick={() => setOpen(false)}
-                label={language === "vi" ? "Đóng" : "Close"}
-              >
-                <X size={16} />
-              </IconButton>
-            </div>
-            <input name="appointmentId" type="hidden" value={appointment.id} />
-            <input type="hidden" name="patientId" value={appointment.patientId} />
-            <input type="hidden" name="expectedStartsAt" value={appointment.startsAt} />
-            <input type="hidden" name="expectedEndsAt" value={appointment.endsAt} />
-            <div className="booking-form modal-form-grid">
-              <label>
-                {language === "vi" ? "Ngày mới" : "New date"}
-                <input name="date" type="date" min={currentVietnamDateInput()} defaultValue={date} required />
-              </label>
-              <label>
-                {language === "vi" ? "Giờ mới" : "New time"}
-                <input name="startTime" type="time" defaultValue={time} required />
-              </label>
-              <label>
-                {language === "vi" ? "Thời lượng (phút)" : "Duration (minutes)"}
-                <input name="duration" type="number" min="15" max="240" step="1" defaultValue={appointment.duration} required />
-              </label>
-            </div>
-            <input type="hidden" name="clinicId" value={appointment.clinicId} />
-            <input type="hidden" name="providerFilter" value={scheduleContext.providerFilter} />
-            <div className="progress-modal-actions">
-              <Button onClick={() => setOpen(false)}>
-                {language === "vi" ? "Hủy" : "Cancel"}
-              </Button>
-              <Button variant="primary" type="submit">{saveLabel}</Button>
-            </div>
-          </form>
-        </OperationalDialog>
-      ) : null}
-    </>
-  );
-}
-
-const appointmentStatusOptions = [
-  { value: "REQUESTED", status: "Requested" },
-  { value: "CONFIRMED", status: "Confirmed" },
-  { value: "ARRIVED", status: "Arrived" },
-  { value: "IN_CHAIR", status: "In chair" },
-  { value: "COMPLETED", status: "Completed" },
-  { value: "NO_SHOW", status: "No-show" },
-  { value: "CANCELLED", status: "Cancelled" },
-] as const;
-
-type AppointmentStatusValue = (typeof appointmentStatusOptions)[number]["value"];
-
-function appointmentStatusValue(status: Appointment["status"]) {
-  return appointmentStatusOptions.find((option) => option.status === status)?.value ?? "CONFIRMED";
-}
-
-function AppointmentStatusSelect({
-  appointment,
-  chairs,
-  labels,
-  language,
-  scheduleContext,
-}: {
-  appointment: Appointment;
-  chairs: ScheduleWorkspace["chairs"];
-  labels: Record<string, string>;
-  language: Language;
-  scheduleContext: ScheduleFilterContext;
-}) {
-  const currentStatus = appointmentStatusValue(appointment.status);
-  const [selectedStatus, setSelectedStatus] = useState(currentStatus);
-  const [chairModalOpen, setChairModalOpen] = useState(false);
-  const statusFormRef = useRef<HTMLFormElement>(null);
-  const cancelFormRef = useRef<HTMLFormElement>(null);
-  const modalChairs = chairs.filter(
-    (chair) =>
-      chair.clinicId === appointment.clinicId &&
-      (chair.operationalStatus !== "BUSY" || chair.id === appointment.chairId),
-  );
-
-  useEffect(() => {
-    setSelectedStatus(currentStatus);
-  }, [currentStatus]);
-
-  function submitStatus(status: AppointmentStatusValue) {
-    setSelectedStatus(status);
-    window.setTimeout(() => statusFormRef.current?.requestSubmit(), 0);
-  }
-
-  function handleStatusChange(value: AppointmentStatusValue) {
-    if (value === currentStatus) return;
-
-    if (value === "IN_CHAIR") {
-      setSelectedStatus(value);
-      setChairModalOpen(true);
-      return;
-    }
-
-    if (value === "NO_SHOW" && !window.confirm(labels.confirmNoShow)) {
-      setSelectedStatus(currentStatus);
-      return;
-    }
-
-    if (value === "CANCELLED") {
-      if (!window.confirm(labels.confirmCancel)) {
-        setSelectedStatus(currentStatus);
-        return;
-      }
-      setSelectedStatus(value);
-      window.setTimeout(() => cancelFormRef.current?.requestSubmit(), 0);
-      return;
-    }
-
-    submitStatus(value);
-  }
-
-  return (
-    <div className="appointment-status-control">
-      <form ref={statusFormRef} action={updateAppointmentStatusAction} hidden>
-        <input name="appointmentId" type="hidden" value={appointment.id} />
-        <input name="patientId" type="hidden" value={appointment.patientId} />
-        <input name="status" type="hidden" value={selectedStatus} />
-        <ScheduleFilterHiddenFields context={scheduleContext} />
-      </form>
-      <form ref={cancelFormRef} action={cancelAppointmentAction} hidden>
-        <input name="appointmentId" type="hidden" value={appointment.id} />
-        <input name="patientId" type="hidden" value={appointment.patientId} />
-        <ScheduleFilterHiddenFields context={scheduleContext} />
-      </form>
-      <select
-        aria-label={labels.status}
-        value={selectedStatus}
-        onChange={(event) => handleStatusChange(event.target.value as AppointmentStatusValue)}
-      >
-        {appointmentStatusOptions.map((option) => (
-          <option value={option.value} key={option.value}>
-            {displayStatus(option.status, language)}
-          </option>
-        ))}
-      </select>
-      {chairModalOpen ? (
-        <OperationalDialog label={labels.selectChair} onClose={() => {
-            setChairModalOpen(false);
-            setSelectedStatus(currentStatus);
-          }}>
-          <form
-            action={updateAppointmentStatusAction}
-            className="progress-modal appointment-chair-modal"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="progress-modal-header">
-              <div>
-                <span>{appointment.patient}</span>
-                <h3>{labels.selectChair}</h3>
-              </div>
-              <IconButton
-                small
-                onClick={() => {
-                  setChairModalOpen(false);
-                  setSelectedStatus(currentStatus);
-                }}
-                label={language === "vi" ? "Đóng" : "Close"}
-              >
-                <X size={16} />
-              </IconButton>
-            </div>
-            <input name="appointmentId" type="hidden" value={appointment.id} />
-            <input name="patientId" type="hidden" value={appointment.patientId} />
-            <input name="status" type="hidden" value="IN_CHAIR" />
-            <ScheduleFilterHiddenFields context={scheduleContext} />
-            <div className="appointment-chair-grid">
-              {modalChairs.length > 0 ? (
-                modalChairs.map((chair) => (
-                  <Button name="chairId" type="submit" value={chair.id} key={chair.id}>
-                    {chair.name}
-                  </Button>
-                ))
-              ) : (
-                <span className="appointment-action-note">{labels.selectChair}</span>
-              )}
-            </div>
-          </form>
-        </OperationalDialog>
-      ) : null}
-    </div>
-  );
-}
-
-function vietnamDateInputFromIso(value: string) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(value));
-}
-
-function vietnamTimeInputFromIso(value: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date(value));
-}
-
-function currentVietnamDateInput() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-function schedulePresetRange(
-  preset: "today" | "this-week" | "last-week" | "this-month" | "last-month",
-  today: string,
-) {
-  const current = dateInputToUtcDate(today);
-  const day = current.getUTCDay();
-  const mondayOffset = day === 0 ? -6 : 1 - day;
-  const thisWeekStart = addUtcDays(current, mondayOffset);
-  const thisWeekEnd = addUtcDays(thisWeekStart, 6);
-  const thisMonthStart = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1));
-  const thisMonthEnd = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0));
-
-  if (preset === "today") {
-    return { start: today, end: today };
-  }
-
-  if (preset === "this-week") {
-    return {
-      start: utcDateToDateInput(thisWeekStart),
-      end: utcDateToDateInput(thisWeekEnd),
-    };
-  }
-
-  if (preset === "last-week") {
-    return {
-      start: utcDateToDateInput(addUtcDays(thisWeekStart, -7)),
-      end: utcDateToDateInput(addUtcDays(thisWeekEnd, -7)),
-    };
-  }
-
-  if (preset === "this-month") {
-    return {
-      start: utcDateToDateInput(thisMonthStart),
-      end: utcDateToDateInput(thisMonthEnd),
-    };
-  }
-
-  return {
-    start: utcDateToDateInput(
-      new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() - 1, 1)),
-    ),
-    end: utcDateToDateInput(
-      new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 0)),
-    ),
-  };
-}
-
-function dateInputToUtcDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-
-  return new Date(Date.UTC(year, month - 1, day));
-}
-
-function addUtcDays(date: Date, days: number) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days));
-}
-
-function utcDateToDateInput(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
-
-type ScheduleFilterContext = {
-  clinicId: string;
-  date: string;
-  dateTo: string;
-  providerFilter: string;
-  statusFilter: string;
-};
-
-function ScheduleFilterHiddenFields({ context }: { context: ScheduleFilterContext }) {
-  return (
-    <>
-      <input name="clinicId" type="hidden" value={context.clinicId} />
-      <input name="date" type="hidden" value={context.date} />
-      <input name="dateTo" type="hidden" value={context.dateTo} />
-      <input name="providerFilter" type="hidden" value={context.providerFilter} />
-      <input name="statusFilter" type="hidden" value={context.statusFilter} />
-    </>
-  );
-}
-
-function ChairStatusCard({
-  chair,
-  appointment,
-  canMutate,
-  labels,
-  scheduleContext,
-}: {
-  chair: ScheduleWorkspace["chairs"][number];
-  appointment?: Appointment;
-  canMutate: boolean;
-  labels: Record<string, string>;
-  scheduleContext: ScheduleFilterContext;
-}) {
-  const isBusy = Boolean(appointment) || chair.operationalStatus === "BUSY";
-
-  return (
-    <article className={`chair-status-card ${isBusy ? "busy" : "ready"}`}>
-      <div>
-        <strong>{chair.name}</strong>
-        <span>{isBusy ? labels.busy : labels.ready}</span>
-      </div>
-      {appointment ? (
-        <small>{appointment.patient} · {appointment.provider}</small>
-      ) : null}
-      {canMutate ? (
-        <div className="status-toggle-actions">
-          <ChairOperationalStatusForm
-            appointment={appointment}
-            chair={chair}
-            label={labels.busyAction}
-            patientId={appointment?.patientId}
-            scheduleContext={scheduleContext}
-            status="BUSY"
-          />
-          <ChairOperationalStatusForm
-            appointment={appointment}
-            chair={chair}
-            label={appointment ? labels.chairReady : labels.readyAction}
-            patientId={appointment?.patientId}
-            scheduleContext={scheduleContext}
-            status="READY"
-          />
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-function ChairOperationalStatusForm({
-  appointment,
-  chair,
-  label,
-  patientId,
-  scheduleContext,
-  status,
-}: {
-  appointment?: Appointment;
-  chair: ScheduleWorkspace["chairs"][number];
-  label: string;
-  patientId?: string;
-  scheduleContext: ScheduleFilterContext;
-  status: "READY" | "BUSY";
-}) {
-  return (
-    <form action={updateChairOperationalStatusAction}>
-      <input name="chairId" type="hidden" value={chair.id} />
-      <input name="appointmentId" type="hidden" value={appointment?.id ?? ""} />
-      <input name="patientId" type="hidden" value={patientId ?? ""} />
-      <input name="operationalStatus" type="hidden" value={status} />
-      <ScheduleFilterHiddenFields context={scheduleContext} />
-      <button type="submit">{label}</button>
-    </form>
-  );
-}
-
-function ProviderStatusCard({
-  provider,
-  appointment,
-  busy,
-  canMutate,
-  labels,
-  scheduleContext,
-}: {
-  provider: ScheduleWorkspace["providers"][number];
-  appointment?: Appointment;
-  busy: boolean;
-  canMutate: boolean;
-  labels: Record<string, string>;
-  scheduleContext: ScheduleFilterContext;
-}) {
-  return (
-    <article className={`provider-status-card ${busy ? "busy" : "ready"}`}>
-      <div>
-        <strong>{provider.name}</strong>
-        <span>{busy ? labels.busy : labels.ready}</span>
-      </div>
-      <small>{appointment ? appointment.patient : provider.role}</small>
-      {canMutate ? (
-        <div className="status-toggle-actions">
-          <ProviderOperationalStatusForm
-            label={labels.busyAction}
-            patientId={appointment?.patientId}
-            provider={provider}
-            scheduleContext={scheduleContext}
-            status="BUSY"
-          />
-          <ProviderOperationalStatusForm
-            label={labels.readyAction}
-            patientId={appointment?.patientId}
-            provider={provider}
-            scheduleContext={scheduleContext}
-            status="READY"
-          />
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-function ProviderOperationalStatusForm({
-  label,
-  patientId,
-  provider,
-  scheduleContext,
-  status,
-}: {
-  label: string;
-  patientId?: string;
-  provider: ScheduleWorkspace["providers"][number];
-  scheduleContext: ScheduleFilterContext;
-  status: "READY" | "BUSY";
-}) {
-  return (
-    <form action={updateProviderOperationalStatusAction}>
-      <input name="providerId" type="hidden" value={provider.id} />
-      <input name="patientId" type="hidden" value={patientId ?? ""} />
-      <input name="operationalStatus" type="hidden" value={status} />
-      <ScheduleFilterHiddenFields context={scheduleContext} />
-      <button type="submit">{label}</button>
-    </form>
-  );
-}
-
