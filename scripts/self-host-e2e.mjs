@@ -1,7 +1,8 @@
 // The self-host installer from nothing: install, first clinic from another address on the
 // network, backup, loss, restore, update. Needs Docker and a checkout without .env.selfhost.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 
@@ -12,14 +13,15 @@ const port = process.env.CODEXDENTIST_PORT ?? "3000";
 process.env.TEST_BASE_URL = `http://${lan}:${port}`;
 const { act, action, call, tryLogin, workspace } = await import("./api-client.mjs");
 
-const run = (command, args) => {
-  const { status } = spawnSync(command, args, { stdio: "inherit" });
+// Not spawnSync: connections to a container these commands replace must be seen to close.
+const run = async (command, args) => {
+  const [status] = await once(spawn(command, args, { stdio: "inherit" }), "close");
   assert.equal(status, 0, `${command} ${args.join(" ")}`);
 };
 const cli = (...args) => run("node", ["scripts/codexdentist.mjs", ...args]);
 const compose = (...args) => run("docker", ["compose", "--env-file", ".env.selfhost", "-f", "compose.selfhost.yml", ...args]);
 
-cli("install");
+await cli("install");
 const password = "Self-Host-2026!";
 const setup = { organizationName: "Nha khoa Tự Cài", clinicName: "Cơ sở 1", city: "Hà Nội", address: "1 Phố Thử", ownerFullName: "Chủ Phòng Khám", ownerEmail: "owner@self-host.test", password, passwordConfirmation: password };
 assert.equal((await call("/setup")).status, 200);
@@ -42,19 +44,19 @@ const file = async () => (await call(`/patient-files/${fileId}`, { cookie })).te
 const stored = await file();
 assert.match(stored, /self-host/);
 
-cli("backup");
+await cli("backup");
 const backup = `backups/${readdirSync("backups").filter((name) => name.startsWith("codexdentist-")).sort().at(-1)}`;
 await act(cookie, "patients/createPatientAction", { fullName: "Sau bản sao lưu", phone: "0901234568", dateOfBirth: "1991-01-02", clinicId });
-compose("exec", "-T", "app", "sh", "-c", "find /data/patient-files -type f -delete");
+await compose("exec", "-T", "app", "sh", "-c", "find /data/patient-files -type f -delete");
 assert.equal((await patients()).length, 2);
-cli("restore", backup, "--confirm");
-cli("doctor");
+await cli("restore", backup, "--confirm");
+await cli("doctor");
 ({ cookie } = await tryLogin(setup.ownerEmail, password));
 assert.deepEqual((await patients()).map((row) => row.id), [patient.id], "exactly the saved patients are back");
 assert.equal(await file(), stored, "the saved file is back");
 
-cli("update");
-cli("start");
+await cli("update");
+await cli("start");
 ({ cookie } = await tryLogin(setup.ownerEmail, password));
 assert.equal(await file(), stored);
 assert.equal((await call("/api/v1/readiness")).status, 200);
