@@ -109,77 +109,34 @@ pub async fn learning_workspace(
     let role_ctx = auth.session.role_context();
 
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+    };
+    let clinics = load_clinics(&scope).await?;
+    let users = load_users(&scope).await?;
+    let contents = load_contents(&scope).await?;
+    let enrollments = load_enrollments(&scope).await?;
 
-    let clinic_rows = db
-        .query(
-            r#"SELECT "id", "name"
-               FROM "Clinic"
-               WHERE "organizationId" = $1
-                 AND "id" = ANY($2)
-               ORDER BY "name" ASC"#,
-            &[org_id, clinic_ids],
-        )
-        .await?;
+    Ok(Json(LearningWorkspace {
+        source: "database",
+        can_mutate: has_any_role(role_ctx, MUTABLE_LEARNING_ROLES),
+        can_self_update: has_any_role(role_ctx, SELF_LEARNING_ROLES),
+        message: None,
+        clinics,
+        users,
+        contents,
+        enrollments,
+    }))
+}
 
-    let clinics: Vec<LearningClinicOption> = clinic_rows
-        .into_iter()
-        .map(|row| LearningClinicOption {
-            id: row.get(0),
-            name: row.get(1),
-        })
-        .collect();
-
-    let user_rows = db
-        .query(
-            r#"SELECT u."id", u."fullName", u."role"::text, u."active"
-               FROM "User" u
-               WHERE u."organizationId" = $1
-                 AND u."active" = true
-                 AND u."role" <> 'PATIENT'::"UserRole"
-                 AND EXISTS (
-                     SELECT 1
-                     FROM "UserClinic" uc
-                     WHERE uc."userId" = u."id"
-                       AND uc."clinicId" = ANY($2)
-                 )
-               ORDER BY u."fullName" ASC"#,
-            &[org_id, clinic_ids],
-        )
-        .await?;
-
-    let user_ids: Vec<String> = user_rows.iter().map(|r| r.get(0)).collect();
-    let mut user_clinic_map: HashMap<String, Vec<String>> = HashMap::new();
-    if !user_ids.is_empty() {
-        let uc_rows = db
-            .query(
-                r#"SELECT "userId", "clinicId"
-                   FROM "UserClinic"
-                   WHERE "userId" = ANY($1)"#,
-                &[&user_ids],
-            )
-            .await?;
-        for row in uc_rows {
-            let uid: String = row.get(0);
-            let cid: String = row.get(1);
-            user_clinic_map.entry(uid).or_default().push(cid);
-        }
-    }
-
-    let users: Vec<LearningUserOption> = user_rows
-        .into_iter()
-        .map(|row| {
-            let id: String = row.get(0);
-            let cids = user_clinic_map.remove(&id).unwrap_or_default();
-            LearningUserOption {
-                id,
-                full_name: row.get(1),
-                role: row.get(2),
-                active: row.get(3),
-                clinic_ids: cids,
-            }
-        })
-        .collect();
-
+async fn load_contents(scope: &Scope<'_>) -> ApiResult<Vec<LearningContentSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let content_rows = db
         .query(
             r#"SELECT
@@ -286,7 +243,7 @@ pub async fn learning_workspace(
         }
     }
 
-    let contents: Vec<LearningContentSummary> = content_rows
+    Ok(content_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -314,8 +271,106 @@ pub async fn learning_workspace(
                 created_at: vietnam_datetime(created_at.assume_utc()),
             }
         })
-        .collect();
+        .collect())
+}
 
+/// Which records the screen shows.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+}
+
+async fn load_clinics(scope: &Scope<'_>) -> ApiResult<Vec<LearningClinicOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
+    let clinic_rows = db
+        .query(
+            r#"SELECT "id", "name"
+               FROM "Clinic"
+               WHERE "organizationId" = $1
+                 AND "id" = ANY($2)
+               ORDER BY "name" ASC"#,
+            &[org_id, clinic_ids],
+        )
+        .await?;
+
+    Ok(clinic_rows
+        .into_iter()
+        .map(|row| LearningClinicOption {
+            id: row.get(0),
+            name: row.get(1),
+        })
+        .collect())
+}
+
+async fn load_users(scope: &Scope<'_>) -> ApiResult<Vec<LearningUserOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
+    let user_rows = db
+        .query(
+            r#"SELECT u."id", u."fullName", u."role"::text, u."active"
+               FROM "User" u
+               WHERE u."organizationId" = $1
+                 AND u."active" = true
+                 AND u."role" <> 'PATIENT'::"UserRole"
+                 AND EXISTS (
+                     SELECT 1
+                     FROM "UserClinic" uc
+                     WHERE uc."userId" = u."id"
+                       AND uc."clinicId" = ANY($2)
+                 )
+               ORDER BY u."fullName" ASC"#,
+            &[org_id, clinic_ids],
+        )
+        .await?;
+
+    let user_ids: Vec<String> = user_rows.iter().map(|r| r.get(0)).collect();
+    let mut user_clinic_map: HashMap<String, Vec<String>> = HashMap::new();
+    if !user_ids.is_empty() {
+        let uc_rows = db
+            .query(
+                r#"SELECT "userId", "clinicId"
+                   FROM "UserClinic"
+                   WHERE "userId" = ANY($1)"#,
+                &[&user_ids],
+            )
+            .await?;
+        for row in uc_rows {
+            let uid: String = row.get(0);
+            let cid: String = row.get(1);
+            user_clinic_map.entry(uid).or_default().push(cid);
+        }
+    }
+
+    Ok(user_rows
+        .into_iter()
+        .map(|row| {
+            let id: String = row.get(0);
+            let cids = user_clinic_map.remove(&id).unwrap_or_default();
+            LearningUserOption {
+                id,
+                full_name: row.get(1),
+                role: row.get(2),
+                active: row.get(3),
+                clinic_ids: cids,
+            }
+        })
+        .collect())
+}
+
+async fn load_enrollments(scope: &Scope<'_>) -> ApiResult<Vec<LearningEnrollmentSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let enrollment_rows = db
         .query(
             r#"SELECT
@@ -345,7 +400,7 @@ pub async fn learning_workspace(
         )
         .await?;
 
-    let enrollments: Vec<LearningEnrollmentSummary> = enrollment_rows
+    Ok(enrollment_rows
         .into_iter()
         .map(|row| {
             let assigned_at: PrimitiveDateTime = row.get(10);
@@ -368,18 +423,7 @@ pub async fn learning_workspace(
                 score: row.get(13),
             }
         })
-        .collect();
-
-    Ok(Json(LearningWorkspace {
-        source: "database",
-        can_mutate: has_any_role(role_ctx, MUTABLE_LEARNING_ROLES),
-        can_self_update: has_any_role(role_ctx, SELF_LEARNING_ROLES),
-        message: None,
-        clinics,
-        users,
-        contents,
-        enrollments,
-    }))
+        .collect())
 }
 
 fn normalize_asset_kind(kind: &str) -> &'static str {

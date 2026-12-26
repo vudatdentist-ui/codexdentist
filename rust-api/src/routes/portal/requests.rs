@@ -1,6 +1,9 @@
 use super::access::resolve_strict_portal_patient_id;
 use crate::AppState;
-use crate::db::{AuditLogEntry, database_actor_id, generate_id, to_utc_primitive, write_audit_log};
+use crate::db::{
+    AuditLogEntry, begin_serializable, database_actor_id, generate_id, to_utc_primitive,
+    write_audit_log,
+};
 use crate::error::{ApiError, ApiResult};
 use crate::input::{MAX_ID_LEN, required_text};
 use crate::permissions::ViewKey;
@@ -12,7 +15,6 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{Duration, OffsetDateTime};
-use tokio_postgres::IsolationLevel;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,11 +80,7 @@ pub async fn confirm_portal_appointment(
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     let linked_patient_id = resolve_strict_portal_patient_id(&tx, &auth).await?;
 
@@ -180,11 +178,7 @@ pub async fn accept_portal_treatment(
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     let linked_patient_id = resolve_strict_portal_patient_id(&tx, &auth).await?;
 

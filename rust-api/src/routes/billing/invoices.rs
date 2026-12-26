@@ -1,8 +1,11 @@
+use super::ledger::{
+    Account, NewInvoice, find_invoice, insert_invoice, insert_payment, lock_invoice,
+};
 use crate::AppState;
 use crate::dates::end_of_day_or;
 use crate::db::{
-    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
-    write_audit_log,
+    AuditLogEntry, begin_serializable, database_actor_id, generate_id, lock_resources_ordered,
+    to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{MAX_ID_LEN, MAX_TEXT_LEN, optional_text, required_text};
@@ -16,7 +19,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{Duration, OffsetDateTime, PrimitiveDateTime};
-use tokio_postgres::{IsolationLevel, Transaction};
+use tokio_postgres::Transaction;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,11 +102,7 @@ pub async fn create_invoice(
     let due_date = to_utc_primitive(due_date_utc);
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     lock_resources_ordered(&tx, &[("patient", patient_id.as_str())]).await?;
 
@@ -121,45 +120,23 @@ pub async fn create_invoice(
         .ok_or(ApiError::NotFound)?;
     let clinic_id: String = patient.get(1);
 
-    let invoice_no = next_document_no(&tx, org_id, "INV", now).await?;
-    let invoice_id = generate_id("inv_")?;
-    let item_id = generate_id("invi_")?;
-
-    tx.execute(
-        r#"INSERT INTO "Invoice" (
-               "id", "organizationId", "clinicId", "patientId", "invoiceNo",
-               "status", "amount", "paidAmount", "dueDate", "createdAt", "updatedAt"
-           )
-           VALUES ($1, $2, $3, $4, $5, 'OPEN'::"InvoiceStatus", $6::bigint / 100.0, 0, $7, $8, $8)"#,
-        &[
-            &invoice_id,
-            org_id,
-            &clinic_id,
-            &patient_id,
-            &invoice_no,
-            &amount_cents,
-            &due_date,
-            &now,
-        ],
-    )
-    .await?;
-
-    tx.execute(
-        r#"INSERT INTO "InvoiceItem" (
-               "id", "organizationId", "clinicId", "patientId", "invoiceId",
-               "treatmentServiceId", "description", "quantity", "unitPrice", "amount",
-               "createdAt", "updatedAt"
-           )
-           VALUES ($1, $2, $3, $4, $5, NULL, 'Manual patient invoice', 1, $6::bigint / 100.0, $6::bigint / 100.0, $7, $7)"#,
-        &[
-            &item_id,
-            org_id,
-            &clinic_id,
-            &patient_id,
-            &invoice_id,
-            &amount_cents,
-            &now,
-        ],
+    let account = Account {
+        organization_id: org_id,
+        clinic_id: &clinic_id,
+        patient_id: &patient_id,
+    };
+    let invoice = insert_invoice(
+        &tx,
+        account,
+        NewInvoice {
+            status: "OPEN",
+            amount_cents,
+            paid_cents: 0,
+            due_date,
+            treatment_service_id: None,
+            description: "Manual patient invoice",
+        },
+        now,
     )
     .await?;
 
@@ -170,10 +147,10 @@ pub async fn create_invoice(
             actor_id: database_actor_id(&auth.session.user_id),
             action: "invoice.created",
             entity_type: "Invoice",
-            entity_id: Some(&invoice_id),
+            entity_id: Some(&invoice.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
-                "invoiceNo": invoice_no,
+                "invoiceNo": invoice.no,
                 "patientId": patient_id,
                 "amount": cents_to_f64(amount_cents),
                 "source": "manual",
@@ -188,8 +165,8 @@ pub async fn create_invoice(
         StatusCode::CREATED,
         Json(CreateInvoiceResponse {
             ok: true,
-            invoice_id,
-            invoice_no,
+            invoice_id: invoice.id,
+            invoice_no: invoice.no,
             patient_id,
             amount: cents_to_f64(amount_cents),
         }),
@@ -217,11 +194,7 @@ pub async fn issue_service_invoice(
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     let svc_lookup = tx
         .query_opt(
@@ -259,59 +232,29 @@ pub async fn issue_service_invoice(
         ));
     }
 
-    let invoice_no = next_document_no(&tx, org_id, "INV", now).await?;
-    let invoice_id = generate_id("inv_")?;
-    let item_id = generate_id("invi_")?;
-    let payment_id = generate_id("pay_")?;
-    let desc = service_invoice_description(
+    let account = Account {
+        organization_id: org_id,
+        clinic_id: &snapshot.clinic_id,
+        patient_id: &snapshot.patient_id,
+    };
+    let description = service_invoice_description(
         &snapshot.service_code,
         &snapshot.service_name,
         snapshot.target_summary.as_deref(),
         &snapshot.teeth,
     );
-
-    tx.execute(
-        r#"INSERT INTO "Invoice" (
-               "id", "organizationId", "clinicId", "patientId", "invoiceNo",
-               "status", "amount", "paidAmount", "dueDate", "createdAt", "updatedAt"
-           )
-           VALUES (
-               $1, $2, $3, $4, $5,
-               'PAID'::"InvoiceStatus", $6::bigint / 100.0, $6::bigint / 100.0, $7, $7, $7
-           )"#,
-        &[
-            &invoice_id,
-            org_id,
-            &snapshot.clinic_id,
-            &snapshot.patient_id,
-            &invoice_no,
-            &invoice_cents,
-            &now,
-        ],
-    )
-    .await?;
-
-    tx.execute(
-        r#"INSERT INTO "InvoiceItem" (
-               "id", "organizationId", "clinicId", "patientId", "invoiceId",
-               "treatmentServiceId", "description", "quantity", "unitPrice", "amount",
-               "createdAt", "updatedAt"
-           )
-           VALUES (
-               $1, $2, $3, $4, $5,
-               $6, $7, 1, $8::bigint / 100.0, $8::bigint / 100.0, $9, $9
-           )"#,
-        &[
-            &item_id,
-            org_id,
-            &snapshot.clinic_id,
-            &snapshot.patient_id,
-            &invoice_id,
-            &snapshot.id,
-            &desc,
-            &invoice_cents,
-            &now,
-        ],
+    let invoice = insert_invoice(
+        &tx,
+        account,
+        NewInvoice {
+            status: "PAID",
+            amount_cents: invoice_cents,
+            paid_cents: invoice_cents,
+            due_date: now,
+            treatment_service_id: Some(&snapshot.id),
+            description: &description,
+        },
+        now,
     )
     .await?;
 
@@ -325,8 +268,8 @@ pub async fn issue_service_invoice(
                  AND "organizationId" = $5
                  AND "invoiceId" IS NULL"#,
             &[
-                &invoice_id,
-                &item_id,
+                &invoice.id,
+                &invoice.item_id,
                 &now,
                 &snapshot.unlinked_allocation_ids,
                 org_id,
@@ -335,16 +278,13 @@ pub async fn issue_service_invoice(
         .await?;
     }
 
-    tx.execute(
-        r#"INSERT INTO "Payment" ("id", "invoiceId", "amount", "method", "reference", "paidAt")
-           VALUES ($1, $2, $3::bigint / 100.0, 'service_receipt', $4, $5)"#,
-        &[
-            &payment_id,
-            &invoice_id,
-            &invoice_cents,
-            &snapshot.service_code,
-            &now,
-        ],
+    insert_payment(
+        &tx,
+        &invoice.id,
+        invoice_cents,
+        "service_receipt",
+        Some(&snapshot.service_code),
+        now,
     )
     .await?;
 
@@ -355,10 +295,10 @@ pub async fn issue_service_invoice(
             actor_id: database_actor_id(&auth.session.user_id),
             action: "service.invoice_issued",
             entity_type: "Invoice",
-            entity_id: Some(&invoice_id),
+            entity_id: Some(&invoice.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
-                "invoiceNo": invoice_no,
+                "invoiceNo": invoice.no,
                 "treatmentServiceId": snapshot.id,
                 "serviceCode": snapshot.service_code,
                 "amount": cents_to_f64(invoice_cents),
@@ -373,8 +313,8 @@ pub async fn issue_service_invoice(
         StatusCode::CREATED,
         Json(IssueServiceInvoiceResponse {
             ok: true,
-            invoice_id,
-            invoice_no,
+            invoice_id: invoice.id,
+            invoice_no: invoice.no,
             patient_id: snapshot.patient_id,
             amount: cents_to_f64(invoice_cents),
         }),
@@ -406,64 +346,23 @@ pub async fn adjust_invoice_amount(
     )?;
 
     let org_id = &auth.session.organization_id;
-    let accessible_clinics = &auth.accessible_clinic_ids;
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
-    let lookup = tx
-        .query_opt(
-            r#"SELECT i."id", i."patientId"
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."invoiceNo" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2"#,
-            &[&invoice_no, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let invoice_id: String = lookup.get(0);
-    let patient_id: String = lookup.get(1);
-
+    let invoice = find_invoice(&tx, &auth, &invoice_no).await?;
     lock_resources_ordered(
         &tx,
         &[
-            ("patient", patient_id.as_str()),
-            ("invoice", invoice_id.as_str()),
+            ("patient", invoice.patient_id.as_str()),
+            ("invoice", invoice.id.as_str()),
         ],
     )
     .await?;
-
-    let inv_row = tx
-        .query_opt(
-            r#"SELECT
-                round(i."amount" * 100)::bigint,
-                round(i."paidAmount" * 100)::bigint,
-                i."status"::text
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."id" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2
-               FOR UPDATE OF i"#,
-            &[&invoice_id, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let previous_amount_cents: i64 = inv_row.get(0);
-    let paid_amount_cents: i64 = inv_row.get(1);
-    let inv_status: String = inv_row.get(2);
-
-    if inv_status == "VOID" {
+    let current = lock_invoice(&tx, &auth, &invoice.id).await?;
+    if current.status == "VOID" {
         return Err(ApiError::NotFound);
     }
 
@@ -474,7 +373,7 @@ pub async fn adjust_invoice_amount(
                WHERE "invoiceId" = $1
                ORDER BY "createdAt" ASC
                FOR UPDATE"#,
-            &[&invoice_id],
+            &[&invoice.id],
         )
         .await?;
     let has_payments_or_allocs: bool = tx
@@ -482,7 +381,7 @@ pub async fn adjust_invoice_amount(
             r#"SELECT
                 EXISTS(SELECT 1 FROM "Payment" WHERE "invoiceId" = $1)
                 OR EXISTS(SELECT 1 FROM "ReceiptAllocation" WHERE "invoiceId" = $1)"#,
-            &[&invoice_id],
+            &[&invoice.id],
         )
         .await?
         .get(0);
@@ -491,7 +390,7 @@ pub async fn adjust_invoice_amount(
     let single_unit_item =
         items.len() == 1 && first_item.is_some_and(|row| row.get::<_, i64>(1) == 100);
 
-    if !single_unit_item || paid_amount_cents != 0 || has_payments_or_allocs {
+    if !single_unit_item || current.paid_cents != 0 || has_payments_or_allocs {
         return Err(ApiError::Conflict(
             "Invoice amount cannot be adjusted after payments or allocations exist.",
         ));
@@ -511,7 +410,7 @@ pub async fn adjust_invoice_amount(
                "status" = 'OPEN'::"InvoiceStatus",
                "updatedAt" = $2
            WHERE "id" = $3"#,
-        &[&amount_cents, &now, &invoice_id],
+        &[&amount_cents, &now, &invoice.id],
     )
     .await?;
 
@@ -532,11 +431,11 @@ pub async fn adjust_invoice_amount(
             actor_id: database_actor_id(&auth.session.user_id),
             action: "invoice.amount_adjusted",
             entity_type: "Invoice",
-            entity_id: Some(&invoice_id),
+            entity_id: Some(&invoice.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
                 "invoiceNo": invoice_no,
-                "previousAmount": cents_to_f64(previous_amount_cents),
+                "previousAmount": cents_to_f64(current.amount_cents),
                 "amount": cents_to_f64(amount_cents),
                 "reason": reason,
             })),
@@ -549,8 +448,8 @@ pub async fn adjust_invoice_amount(
     Ok(Json(AdjustInvoiceAmountResponse {
         ok: true,
         invoice_no,
-        patient_id,
-        previous_amount: cents_to_f64(previous_amount_cents),
+        patient_id: invoice.patient_id,
+        previous_amount: cents_to_f64(current.amount_cents),
         amount: cents_to_f64(amount_cents),
     }))
 }

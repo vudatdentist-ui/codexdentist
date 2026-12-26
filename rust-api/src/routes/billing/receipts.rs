@@ -1,10 +1,12 @@
-use super::invoices::{
-    load_scoped_service_snapshot, next_document_no, service_invoice_description,
+use super::invoices::{load_scoped_service_snapshot, service_invoice_description};
+use super::ledger::{
+    Account, NewAllocation, NewInvoice, NewReceipt, find_invoice, insert_allocation,
+    insert_invoice, insert_payment, insert_receipt, invoice_status, lock_invoice, set_invoice_paid,
 };
 use crate::AppState;
 use crate::db::{
-    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
-    write_audit_log,
+    AuditLogEntry, begin_serializable, database_actor_id, generate_id, lock_resources_ordered,
+    to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{MAX_ID_LEN, MAX_TEXT_LEN, optional_text, required_text};
@@ -18,7 +20,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{OffsetDateTime, PrimitiveDateTime};
-use tokio_postgres::{IsolationLevel, Transaction};
+use tokio_postgres::Transaction;
 
 pub(super) const MAX_REF_LEN: usize = 150;
 
@@ -113,172 +115,87 @@ pub async fn record_payment(
     let method = parse_external_payment_method(payload.method.as_deref())?;
 
     let org_id = &auth.session.organization_id;
-    let accessible_clinics = &auth.accessible_clinic_ids;
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
-    // Lightweight lookup to discover lock keys, then re-read under deterministic advisory locks.
-    let lookup = tx
-        .query_opt(
-            r#"SELECT i."id", i."patientId"
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."invoiceNo" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2"#,
-            &[&invoice_no, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let invoice_id: String = lookup.get(0);
-    let patient_id: String = lookup.get(1);
+    let invoice = find_invoice(&tx, &auth, &invoice_no).await?;
 
     lock_resources_ordered(
         &tx,
         &[
-            ("patient", patient_id.as_str()),
-            ("invoice", invoice_id.as_str()),
+            ("patient", invoice.patient_id.as_str()),
+            ("invoice", invoice.id.as_str()),
         ],
     )
     .await?;
 
-    let inv = tx
-        .query_opt(
-            r#"SELECT
-                i."clinicId",
-                round(i."amount" * 100)::bigint,
-                round(i."paidAmount" * 100)::bigint,
-                i."status"::text
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."id" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2
-               FOR UPDATE OF i"#,
-            &[&invoice_id, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-
-    let clinic_id: String = inv.get(0);
-    let inv_amount_cents: i64 = inv.get(1);
-    let inv_paid_cents: i64 = inv.get(2);
-    let inv_status: String = inv.get(3);
-
-    if inv_status == "VOID" {
+    let current = lock_invoice(&tx, &auth, &invoice.id).await?;
+    if current.status == "VOID" {
         return Err(ApiError::NotFound);
     }
 
-    let invoice_balance_cents = (inv_amount_cents - inv_paid_cents).max(0);
-    let allocated_cents = amount_cents.min(invoice_balance_cents);
+    let balance_cents = (current.amount_cents - current.paid_cents).max(0);
+    let allocated_cents = amount_cents.min(balance_cents);
     let unallocated_cents = (amount_cents - allocated_cents).max(0);
-    let next_paid_cents = inv_paid_cents
+    let next_paid_cents = current
+        .paid_cents
         .checked_add(allocated_cents)
         .ok_or(ApiError::BadRequest("Payment amount overflow."))?
-        .min(inv_amount_cents);
-    let next_status: &'static str = if next_paid_cents >= inv_amount_cents {
-        "PAID"
-    } else {
-        "PARTIAL"
+        .min(current.amount_cents);
+    let next_status = invoice_status(next_paid_cents, current.amount_cents);
+
+    let account = Account {
+        organization_id: org_id,
+        clinic_id: &current.clinic_id,
+        patient_id: &invoice.patient_id,
     };
-
-    let receipt_no = next_document_no(&tx, org_id, "RCT", now).await?;
-    let receipt_id = generate_id("rct_")?;
-
-    tx.execute(
-        r#"INSERT INTO "Receipt" (
-               "id", "organizationId", "clinicId", "patientId", "receiptNo",
-               "amount", "allocatedAmount", "unallocatedAmount", "method", "reference", "note",
-               "receivedAt", "createdAt", "updatedAt"
-           )
-           VALUES (
-               $1, $2, $3, $4, $5,
-               $6::bigint / 100.0, $7::bigint / 100.0, $8::bigint / 100.0, $9, $10, 'Invoice payment',
-               $11, $11, $11
-           )"#,
-        &[
-            &receipt_id,
-            org_id,
-            &clinic_id,
-            &patient_id,
-            &receipt_no,
-            &amount_cents,
-            &allocated_cents,
-            &unallocated_cents,
-            &method,
-            &invoice_no,
-            &now,
-        ],
+    let receipt = insert_receipt(
+        &tx,
+        account,
+        NewReceipt {
+            amount_cents,
+            allocated_cents,
+            unallocated_cents,
+            method,
+            reference: Some(&invoice_no),
+            note: "Invoice payment",
+        },
+        now,
     )
     .await?;
 
     if allocated_cents > 0 {
-        let payment_id = generate_id("pay_")?;
-        tx.execute(
-            r#"INSERT INTO "Payment" ("id", "invoiceId", "amount", "method", "reference", "paidAt")
-               VALUES ($1, $2, $3::bigint / 100.0, $4, $5, $6)"#,
-            &[
-                &payment_id,
-                &invoice_id,
-                &allocated_cents,
-                &method,
-                &receipt_no,
-                &now,
-            ],
-        )
-        .await?;
-
-        let alloc_id = generate_id("ral_")?;
-        tx.execute(
-            r#"INSERT INTO "ReceiptAllocation" (
-                   "id", "organizationId", "clinicId", "patientId", "receiptId",
-                   "invoiceId", "amount", "note", "createdAt", "updatedAt"
-               )
-               VALUES ($1, $2, $3, $4, $5, $6, $7::bigint / 100.0, 'Invoice payment', $8, $8)"#,
-            &[
-                &alloc_id,
-                org_id,
-                &clinic_id,
-                &patient_id,
-                &receipt_id,
-                &invoice_id,
-                &allocated_cents,
-                &now,
-            ],
-        )
-        .await?;
-    }
-
-    if unallocated_cents > 0 {
-        upsert_credit_balance_increment(
+        insert_payment(
             &tx,
-            org_id,
-            &clinic_id,
-            &patient_id,
-            unallocated_cents,
+            &invoice.id,
+            allocated_cents,
+            method,
+            Some(&receipt.no),
+            now,
+        )
+        .await?;
+        insert_allocation(
+            &tx,
+            account,
+            NewAllocation {
+                receipt_id: &receipt.id,
+                invoice_id: Some(&invoice.id),
+                invoice_item_id: None,
+                treatment_service_id: None,
+                amount_cents: allocated_cents,
+                note: "Invoice payment",
+            },
             now,
         )
         .await?;
     }
-
-    tx.execute(
-        r#"UPDATE "Invoice"
-           SET "paidAmount" = $1::bigint / 100.0,
-               "status" = $2::text::"InvoiceStatus",
-               "updatedAt" = $3
-           WHERE "id" = $4"#,
-        &[&next_paid_cents, &next_status, &now, &invoice_id],
-    )
-    .await?;
+    if unallocated_cents > 0 {
+        add_patient_credit(&tx, account, unallocated_cents, now).await?;
+    }
+    set_invoice_paid(&tx, &invoice.id, next_paid_cents, next_status, now).await?;
 
     write_audit_log(
         &tx,
@@ -287,11 +204,11 @@ pub async fn record_payment(
             actor_id: database_actor_id(&auth.session.user_id),
             action: "invoice.receipt_recorded",
             entity_type: "Receipt",
-            entity_id: Some(&receipt_id),
+            entity_id: Some(&receipt.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
                 "invoiceNo": invoice_no,
-                "receiptNo": receipt_no,
+                "receiptNo": receipt.no,
                 "amount": cents_to_f64(amount_cents),
                 "allocatedAmount": cents_to_f64(allocated_cents),
                 "unallocatedAmount": cents_to_f64(unallocated_cents),
@@ -306,9 +223,9 @@ pub async fn record_payment(
 
     Ok(Json(RecordPaymentResponse {
         ok: true,
-        receipt_id,
-        receipt_no,
-        patient_id,
+        receipt_id: receipt.id,
+        receipt_no: receipt.no,
+        patient_id: invoice.patient_id,
         invoice_no,
         allocated_amount: cents_to_f64(allocated_cents),
         unallocated_amount: cents_to_f64(unallocated_cents),
@@ -374,11 +291,7 @@ async fn record_service_collection(
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     let svc_lookup = tx
         .query_opt(
@@ -407,252 +320,106 @@ async fn record_service_collection(
             .await?
             .ok_or(ApiError::NotFound)?;
 
+    let account = Account {
+        organization_id: org_id,
+        clinic_id: &snapshot.clinic_id,
+        patient_id: &snapshot.patient_id,
+    };
     let available_credit_cents = if is_credit_balance {
-        tx.query_opt(
-            r#"SELECT round("amount" * 100)::bigint
-               FROM "PatientCreditBalance"
-               WHERE "patientId" = $1
-                 AND "organizationId" = $2
-               FOR UPDATE"#,
-            &[&snapshot.patient_id, org_id],
-        )
-        .await?
-        .map_or(0, |row| row.get::<_, i64>(0))
+        Some(lock_patient_credit(&tx, account).await?)
     } else {
-        0
+        None
     };
-
-    let requested_cents = if is_credit_balance && input_amount_cents.is_none_or(|c| c <= 0) {
-        available_credit_cents
-    } else {
-        input_amount_cents.unwrap_or(0)
-    };
-    let available_cents = if is_credit_balance {
-        available_credit_cents
-    } else {
-        requested_cents
-    };
-    let allocation_cents = requested_cents
-        .min(available_cents)
-        .min(snapshot.remaining_collection_cents)
-        .max(0);
-    let actual_receipt_cents = if is_credit_balance {
-        allocation_cents
-    } else {
-        requested_cents
-    };
-    let overflow_cents = if is_credit_balance {
-        0
-    } else {
-        (actual_receipt_cents - allocation_cents).max(0)
-    };
-
-    if is_credit_balance && allocation_cents <= 0 {
-        return Err(ApiError::BadRequest(
-            "No credit balance available to allocate to this service.",
-        ));
-    }
-    if !is_credit_balance && actual_receipt_cents <= 0 {
-        return Err(ApiError::BadRequest("Payment amount must be positive."));
-    }
-
-    let invoice_cents = if issue_invoice {
-        allocation_cents.min(snapshot.remaining_invoice_cents)
-    } else {
-        0
-    };
+    let amounts = ServiceCollection::plan(
+        input_amount_cents,
+        available_credit_cents,
+        snapshot.remaining_collection_cents,
+    )?;
+    let invoice_cents = amounts.allocated.min(snapshot.remaining_invoice_cents);
     if issue_invoice && invoice_cents <= 0 {
         return Err(ApiError::Conflict(
             "No invoiceable amount remaining for this service.",
         ));
     }
 
-    let mut created_invoice_id: Option<String> = None;
-    let mut created_invoice_no: Option<String> = None;
-    let mut created_invoice_item_id: Option<String> = None;
-
-    if invoice_cents > 0 {
-        let inv_no = next_document_no(&tx, org_id, "INV", now).await?;
-        let inv_id = generate_id("inv_")?;
-        let item_id = generate_id("invi_")?;
-        let desc = service_invoice_description(
+    let invoice = if issue_invoice {
+        let description = service_invoice_description(
             &snapshot.service_code,
             &snapshot.service_name,
             snapshot.target_summary.as_deref(),
             &snapshot.teeth,
         );
-
-        tx.execute(
-            r#"INSERT INTO "Invoice" (
-                   "id", "organizationId", "clinicId", "patientId", "invoiceNo",
-                   "status", "amount", "paidAmount", "dueDate", "createdAt", "updatedAt"
-               )
-               VALUES (
-                   $1, $2, $3, $4, $5,
-                   'PAID'::"InvoiceStatus", $6::bigint / 100.0, $6::bigint / 100.0, $7, $7, $7
-               )"#,
-            &[
-                &inv_id,
-                org_id,
-                &snapshot.clinic_id,
-                &snapshot.patient_id,
-                &inv_no,
-                &invoice_cents,
-                &now,
-            ],
-        )
-        .await?;
-
-        tx.execute(
-            r#"INSERT INTO "InvoiceItem" (
-                   "id", "organizationId", "clinicId", "patientId", "invoiceId",
-                   "treatmentServiceId", "description", "quantity", "unitPrice", "amount",
-                   "createdAt", "updatedAt"
-               )
-               VALUES (
-                   $1, $2, $3, $4, $5,
-                   $6, $7, 1, $8::bigint / 100.0, $8::bigint / 100.0, $9, $9
-               )"#,
-            &[
-                &item_id,
-                org_id,
-                &snapshot.clinic_id,
-                &snapshot.patient_id,
-                &inv_id,
-                &snapshot.id,
-                &desc,
-                &invoice_cents,
-                &now,
-            ],
-        )
-        .await?;
-
-        created_invoice_id = Some(inv_id);
-        created_invoice_no = Some(inv_no);
-        created_invoice_item_id = Some(item_id);
-    }
-
-    let receipt_no = next_document_no(&tx, org_id, "RCT", now).await?;
-    let receipt_id = generate_id("rct_")?;
-    let receipt_note = if issue_invoice {
-        "Service collection with invoice"
+        let new_invoice = NewInvoice {
+            status: "PAID",
+            amount_cents: invoice_cents,
+            paid_cents: invoice_cents,
+            due_date: now,
+            treatment_service_id: Some(&snapshot.id),
+            description: &description,
+        };
+        Some(insert_invoice(&tx, account, new_invoice, now).await?)
     } else {
-        "Service collection without invoice"
+        None
     };
 
-    tx.execute(
-        r#"INSERT INTO "Receipt" (
-               "id", "organizationId", "clinicId", "patientId", "receiptNo",
-               "amount", "allocatedAmount", "unallocatedAmount", "method", "reference", "note",
-               "receivedAt", "createdAt", "updatedAt"
-           )
-           VALUES (
-               $1, $2, $3, $4, $5,
-               $6::bigint / 100.0, $7::bigint / 100.0, $8::bigint / 100.0, $9, $10, $11,
-               $12, $12, $12
-           )"#,
-        &[
-            &receipt_id,
-            org_id,
-            &snapshot.clinic_id,
-            &snapshot.patient_id,
-            &receipt_no,
-            &actual_receipt_cents,
-            &allocation_cents,
-            &overflow_cents,
-            &method,
-            &reference,
-            &receipt_note,
-            &now,
-        ],
+    let receipt = insert_receipt(
+        &tx,
+        account,
+        NewReceipt {
+            amount_cents: amounts.received,
+            allocated_cents: amounts.allocated,
+            unallocated_cents: amounts.overflow,
+            method,
+            reference: reference.as_deref(),
+            note: if issue_invoice {
+                "Service collection with invoice"
+            } else {
+                "Service collection without invoice"
+            },
+        },
+        now,
     )
     .await?;
 
-    if allocation_cents > 0 {
-        let alloc_id = generate_id("ral_")?;
-        let alloc_note = if created_invoice_id.is_some() {
-            "Collected and invoiced"
-        } else {
-            "Collected for service"
-        };
-        tx.execute(
-            r#"INSERT INTO "ReceiptAllocation" (
-                   "id", "organizationId", "clinicId", "patientId", "receiptId",
-                   "invoiceId", "invoiceItemId", "treatmentServiceId", "amount", "note",
-                   "createdAt", "updatedAt"
-               )
-               VALUES (
-                   $1, $2, $3, $4, $5,
-                   $6, $7, $8, $9::bigint / 100.0, $10, $11, $11
-               )"#,
-            &[
-                &alloc_id,
-                org_id,
-                &snapshot.clinic_id,
-                &snapshot.patient_id,
-                &receipt_id,
-                &created_invoice_id,
-                &created_invoice_item_id,
-                &snapshot.id,
-                &allocation_cents,
-                &alloc_note,
-                &now,
-            ],
-        )
-        .await?;
-    }
-
-    if let Some(ref inv_id) = created_invoice_id
-        && invoice_cents > 0
-    {
-        let payment_id = generate_id("pay_")?;
-        tx.execute(
-            r#"INSERT INTO "Payment" ("id", "invoiceId", "amount", "method", "reference", "paidAt")
-               VALUES ($1, $2, $3::bigint / 100.0, $4, $5, $6)"#,
-            &[
-                &payment_id,
-                inv_id,
-                &invoice_cents,
-                &method,
-                &receipt_no,
-                &now,
-            ],
-        )
-        .await?;
-    }
-
-    if is_credit_balance && allocation_cents > 0 {
-        let updated = tx
-            .execute(
-                r#"UPDATE "PatientCreditBalance"
-                   SET "amount" = "amount" - $1::bigint / 100.0,
-                       "updatedAt" = $2
-                   WHERE "patientId" = $3
-                     AND "organizationId" = $4
-                     AND round("amount" * 100)::bigint >= $1"#,
-                &[&allocation_cents, &now, &snapshot.patient_id, org_id],
-            )
-            .await?;
-        if updated != 1 {
-            return Err(ApiError::Conflict(
-                "Insufficient patient credit balance for allocation.",
-            ));
-        }
-    }
-
-    if overflow_cents > 0 {
-        upsert_credit_balance_increment(
+    if amounts.allocated > 0 {
+        insert_allocation(
             &tx,
-            org_id,
-            &snapshot.clinic_id,
-            &snapshot.patient_id,
-            overflow_cents,
+            account,
+            NewAllocation {
+                receipt_id: &receipt.id,
+                invoice_id: invoice.as_ref().map(|created| created.id.as_str()),
+                invoice_item_id: invoice.as_ref().map(|created| created.item_id.as_str()),
+                treatment_service_id: Some(&snapshot.id),
+                amount_cents: amounts.allocated,
+                note: if invoice.is_some() {
+                    "Collected and invoiced"
+                } else {
+                    "Collected for service"
+                },
+            },
             now,
         )
         .await?;
     }
+    if let Some(created) = &invoice {
+        insert_payment(
+            &tx,
+            &created.id,
+            invoice_cents,
+            method,
+            Some(&receipt.no),
+            now,
+        )
+        .await?;
+    }
+    if is_credit_balance {
+        take_patient_credit(&tx, account, amounts.allocated, now).await?;
+    }
+    if amounts.overflow > 0 {
+        add_patient_credit(&tx, account, amounts.overflow, now).await?;
+    }
 
-    let audit_action = if created_invoice_id.is_some() {
+    let audit_action = if invoice.is_some() {
         "service.receipt_recorded_and_invoice_issued"
     } else {
         "service.receipt_recorded"
@@ -664,17 +431,17 @@ async fn record_service_collection(
             actor_id: database_actor_id(&auth.session.user_id),
             action: audit_action,
             entity_type: "Receipt",
-            entity_id: Some(&receipt_id),
+            entity_id: Some(&receipt.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
-                "receiptNo": receipt_no,
-                "invoiceNo": created_invoice_no,
+                "receiptNo": receipt.no,
+                "invoiceNo": invoice.as_ref().map(|created| &created.no),
                 "treatmentServiceId": snapshot.id,
                 "serviceCode": snapshot.service_code,
                 "method": method,
-                "amount": cents_to_f64(requested_cents),
-                "allocatedAmount": cents_to_f64(allocation_cents),
-                "unallocatedAmount": cents_to_f64(overflow_cents),
+                "amount": cents_to_f64(amounts.requested),
+                "allocatedAmount": cents_to_f64(amounts.allocated),
+                "unallocatedAmount": cents_to_f64(amounts.overflow),
             })),
         },
     )
@@ -682,17 +449,69 @@ async fn record_service_collection(
 
     tx.commit().await?;
 
+    let created_invoice = invoice.is_some();
+    let (invoice_id, invoice_no) = invoice.map(|created| (created.id, created.no)).unzip();
     Ok(Json(RecordServiceCollectionResponse {
         ok: true,
-        receipt_id,
-        receipt_no,
+        receipt_id: receipt.id,
+        receipt_no: receipt.no,
         patient_id: snapshot.patient_id,
-        created_invoice: created_invoice_id.is_some(),
-        invoice_id: created_invoice_id,
-        invoice_no: created_invoice_no,
-        allocated_amount: cents_to_f64(allocation_cents),
-        unallocated_amount: cents_to_f64(overflow_cents),
+        created_invoice,
+        invoice_id,
+        invoice_no,
+        allocated_amount: cents_to_f64(amounts.allocated),
+        unallocated_amount: cents_to_f64(amounts.overflow),
     }))
+}
+
+/// How one collection for a treatment is divided.
+#[derive(Debug, PartialEq, Eq)]
+struct ServiceCollection {
+    /// What was asked for.
+    requested: i64,
+    /// What goes on the receipt.
+    received: i64,
+    /// What pays for the treatment.
+    allocated: i64,
+    /// What is left over and becomes the patient's credit.
+    overflow: i64,
+}
+
+impl ServiceCollection {
+    /// `available_credit` is set when the patient's credit pays: then nothing is received beyond
+    /// what the treatment takes, and leaving the amount out uses all of the credit.
+    fn plan(
+        input: Option<i64>,
+        available_credit: Option<i64>,
+        remaining_for_service: i64,
+    ) -> ApiResult<Self> {
+        let input = input.filter(|cents| *cents > 0);
+        let Some(credit) = available_credit else {
+            let requested =
+                input.ok_or(ApiError::BadRequest("Payment amount must be positive."))?;
+            let allocated = requested.min(remaining_for_service).max(0);
+            return Ok(Self {
+                requested,
+                received: requested,
+                allocated,
+                overflow: requested - allocated,
+            });
+        };
+
+        let requested = input.unwrap_or(credit);
+        let allocated = requested.min(credit).min(remaining_for_service);
+        if allocated <= 0 {
+            return Err(ApiError::BadRequest(
+                "No credit balance available to allocate to this service.",
+            ));
+        }
+        Ok(Self {
+            requested,
+            received: allocated,
+            allocated,
+            overflow: 0,
+        })
+    }
 }
 
 pub async fn record_patient_receipt(
@@ -727,11 +546,7 @@ pub async fn record_patient_receipt(
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     lock_resources_ordered(&tx, &[("patient", patient_id.as_str())]).await?;
 
@@ -749,38 +564,26 @@ pub async fn record_patient_receipt(
         .ok_or(ApiError::NotFound)?;
     let clinic_id: String = patient.get(1);
 
-    let receipt_no = next_document_no(&tx, org_id, "RCT", now).await?;
-    let receipt_id = generate_id("rct_")?;
-    let final_note = note.as_deref().unwrap_or("Patient receipt to balance");
-
-    tx.execute(
-        r#"INSERT INTO "Receipt" (
-               "id", "organizationId", "clinicId", "patientId", "receiptNo",
-               "amount", "allocatedAmount", "unallocatedAmount", "method", "reference", "note",
-               "receivedAt", "createdAt", "updatedAt"
-           )
-           VALUES (
-               $1, $2, $3, $4, $5,
-               $6::bigint / 100.0, 0, $6::bigint / 100.0, $7, $8, $9,
-               $10, $10, $10
-           )"#,
-        &[
-            &receipt_id,
-            org_id,
-            &clinic_id,
-            &patient_id,
-            &receipt_no,
-            &amount_cents,
-            &method,
-            &reference,
-            &final_note,
-            &now,
-        ],
+    let account = Account {
+        organization_id: org_id,
+        clinic_id: &clinic_id,
+        patient_id: &patient_id,
+    };
+    let receipt = insert_receipt(
+        &tx,
+        account,
+        NewReceipt {
+            amount_cents,
+            allocated_cents: 0,
+            unallocated_cents: amount_cents,
+            method,
+            reference: reference.as_deref(),
+            note: note.as_deref().unwrap_or("Patient receipt to balance"),
+        },
+        now,
     )
     .await?;
-
-    upsert_credit_balance_increment(&tx, org_id, &clinic_id, &patient_id, amount_cents, now)
-        .await?;
+    add_patient_credit(&tx, account, amount_cents, now).await?;
 
     write_audit_log(
         &tx,
@@ -789,11 +592,11 @@ pub async fn record_patient_receipt(
             actor_id: database_actor_id(&auth.session.user_id),
             action: "patient.receipt_recorded_to_balance",
             entity_type: "Receipt",
-            entity_id: Some(&receipt_id),
+            entity_id: Some(&receipt.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
                 "patientId": patient_id,
-                "receiptNo": receipt_no,
+                "receiptNo": receipt.no,
                 "amount": cents_to_f64(amount_cents),
                 "method": method,
                 "reference": reference,
@@ -808,23 +611,60 @@ pub async fn record_patient_receipt(
         StatusCode::CREATED,
         Json(RecordPatientReceiptResponse {
             ok: true,
-            receipt_id,
-            receipt_no,
+            receipt_id: receipt.id,
+            receipt_no: receipt.no,
             patient_id,
             amount: cents_to_f64(amount_cents),
         }),
     ))
 }
 
-pub(super) async fn upsert_credit_balance_increment(
+async fn lock_patient_credit(tx: &Transaction<'_>, account: Account<'_>) -> ApiResult<i64> {
+    let row = tx
+        .query_opt(
+            r#"SELECT round("amount" * 100)::bigint
+               FROM "PatientCreditBalance"
+               WHERE "patientId" = $1
+                 AND "organizationId" = $2
+               FOR UPDATE"#,
+            &[&account.patient_id, &account.organization_id],
+        )
+        .await?;
+    Ok(row.map_or(0, |row| row.get(0)))
+}
+
+async fn take_patient_credit(
     tx: &Transaction<'_>,
-    org_id: &str,
-    clinic_id: &str,
-    patient_id: &str,
-    delta_cents: i64,
+    account: Account<'_>,
+    cents: i64,
     now: PrimitiveDateTime,
 ) -> ApiResult<()> {
-    let balance_id = generate_id("pcb_")?;
+    let updated = tx
+        .execute(
+            r#"UPDATE "PatientCreditBalance"
+               SET "amount" = "amount" - $1::bigint / 100.0,
+                   "updatedAt" = $2
+               WHERE "patientId" = $3
+                 AND "organizationId" = $4
+                 AND round("amount" * 100)::bigint >= $1"#,
+            &[&cents, &now, &account.patient_id, &account.organization_id],
+        )
+        .await?;
+    if updated != 1 {
+        return Err(ApiError::Conflict(
+            "Insufficient patient credit balance for allocation.",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) async fn add_patient_credit(
+    tx: &Transaction<'_>,
+    account: Account<'_>,
+    cents: i64,
+    now: PrimitiveDateTime,
+) -> ApiResult<()> {
+    let id = generate_id("pcb_")?;
     tx.execute(
         r#"INSERT INTO "PatientCreditBalance" (
                "id", "organizationId", "clinicId", "patientId", "amount", "createdAt", "updatedAt"
@@ -835,11 +675,11 @@ pub(super) async fn upsert_credit_balance_increment(
                "amount" = "PatientCreditBalance"."amount" + EXCLUDED."amount",
                "updatedAt" = $6"#,
         &[
-            &balance_id,
-            &org_id,
-            &clinic_id,
-            &patient_id,
-            &delta_cents,
+            &id,
+            &account.organization_id,
+            &account.clinic_id,
+            &account.patient_id,
+            &cents,
             &now,
         ],
     )
@@ -864,4 +704,33 @@ fn parse_receipt_method(raw: Option<&str>) -> &'static str {
         .copied()
         .find(|&m| m == candidate)
         .unwrap_or("cash")
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn amounts(plan: ServiceCollection) -> [i64; 4] {
+        [plan.requested, plan.received, plan.allocated, plan.overflow]
+    }
+
+    #[test]
+    fn money_beyond_the_treatment_becomes_credit() {
+        let plan = |input, left| ServiceCollection::plan(input, None, left).map(amounts);
+        assert_eq!(plan(Some(500), 800), Ok([500, 500, 500, 0]));
+        assert_eq!(plan(Some(500), 300), Ok([500, 500, 300, 200]));
+        assert_eq!(plan(Some(500), 0), Ok([500, 500, 0, 500]));
+        assert!(plan(Some(0), 300).is_err() && plan(None, 300).is_err());
+    }
+
+    #[test]
+    fn credit_pays_no_more_than_there_is_and_no_more_than_is_owed() {
+        let plan =
+            |input, credit, left| ServiceCollection::plan(input, Some(credit), left).map(amounts);
+        assert_eq!(plan(None, 400, 1000), Ok([400, 400, 400, 0]));
+        assert_eq!(plan(Some(700), 400, 1000), Ok([700, 400, 400, 0]));
+        assert_eq!(plan(Some(700), 900, 100), Ok([700, 100, 100, 0]));
+        assert!(plan(None, 0, 1000).is_err() && plan(Some(5), 400, 0).is_err());
+    }
 }

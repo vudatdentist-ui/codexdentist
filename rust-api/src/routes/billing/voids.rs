@@ -1,9 +1,12 @@
-use super::receipts::upsert_credit_balance_increment;
+use super::ledger::{
+    Account, find_invoice, insert_payment, lock_invoice, lock_invoice_and_receipts,
+    set_invoice_paid,
+};
+use super::receipts::add_patient_credit;
 use super::refund_ledger::{load_commission_basis_snapshots, load_receipt_refund_ledger};
 use crate::AppState;
 use crate::db::{
-    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
-    write_audit_log,
+    AuditLogEntry, begin_serializable, database_actor_id, to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{MAX_ID_LEN, MAX_TEXT_LEN, optional_text, required_text};
@@ -17,8 +20,8 @@ use axum::http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
-use time::OffsetDateTime;
-use tokio_postgres::{IsolationLevel, Transaction};
+use time::{OffsetDateTime, PrimitiveDateTime};
+use tokio_postgres::Transaction;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,236 +62,70 @@ pub async fn void_invoice(
     )?;
 
     let org_id = &auth.session.organization_id;
-    let accessible_clinics = &auth.accessible_clinic_ids;
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
-    let lookup = tx
-        .query_opt(
-            r#"SELECT i."id", i."patientId"
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."invoiceNo" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2"#,
-            &[&invoice_no, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let invoice_id: String = lookup.get(0);
-    let patient_id: String = lookup.get(1);
+    let invoice = find_invoice(&tx, &auth, &invoice_no).await?;
+    lock_invoice_and_receipts(&tx, &invoice).await?;
+    let current = lock_invoice(&tx, &auth, &invoice.id).await?;
+    let payments = load_payment_totals(&tx, &invoice.id).await?;
+    let allocations = load_invoice_allocations(&tx, &invoice.id).await?;
 
-    let linked_receipt_rows = tx
-        .query(
-            r#"SELECT DISTINCT "receiptId"
-               FROM "ReceiptAllocation"
-               WHERE "invoiceId" = $1
-               ORDER BY "receiptId" ASC"#,
-            &[&invoice_id],
-        )
-        .await?;
-    let linked_receipt_ids: Vec<String> = linked_receipt_rows.iter().map(|r| r.get(0)).collect();
-
-    let mut lock_keys: Vec<(&str, &str)> = Vec::with_capacity(2 + linked_receipt_ids.len());
-    lock_keys.push(("patient", patient_id.as_str()));
-    lock_keys.push(("invoice", invoice_id.as_str()));
-    for receipt_id in &linked_receipt_ids {
-        lock_keys.push(("receipt", receipt_id.as_str()));
-    }
-    lock_resources_ordered(&tx, &lock_keys).await?;
-
-    let inv_row = tx
-        .query_opt(
-            r#"SELECT i."clinicId", i."status"::text, round(i."paidAmount" * 100)::bigint
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."id" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2
-               FOR UPDATE OF i"#,
-            &[&invoice_id, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let clinic_id: String = inv_row.get(0);
-    let inv_status: String = inv_row.get(1);
-    let inv_paid_cents: i64 = inv_row.get(2);
-
-    let payment_rows = tx
-        .query(
-            r#"SELECT round("amount" * 100)::bigint, "method"
-               FROM "Payment"
-               WHERE "invoiceId" = $1"#,
-            &[&invoice_id],
-        )
-        .await?;
-    let mut payment_net_cents: i64 = 0;
-    let mut has_refund_payment = false;
-    for row in &payment_rows {
-        let amt: i64 = row.get(0);
-        let method: String = row.get(1);
-        payment_net_cents = payment_net_cents
-            .checked_add(amt)
-            .ok_or(ApiError::Conflict("Invoice payment ledger overflow."))?;
-        if method.starts_with("refund:") {
-            has_refund_payment = true;
-        }
-    }
-
-    let alloc_rows = tx
-        .query(
-            r#"SELECT "id", "receiptId", "treatmentServiceId", round("amount" * 100)::bigint
-               FROM "ReceiptAllocation"
-               WHERE "invoiceId" = $1
-               FOR UPDATE"#,
-            &[&invoice_id],
-        )
-        .await?;
-
-    let mut service_allocation_ids: Vec<String> = Vec::new();
-    let mut direct_allocations: Vec<(String, String, i64)> = Vec::new();
-    let mut allocations_total_cents: i64 = 0;
-    let mut direct_released_cents: i64 = 0;
-    let mut direct_by_receipt: BTreeMap<String, i64> = BTreeMap::new();
-
-    for row in &alloc_rows {
-        let alloc_id: String = row.get(0);
-        let receipt_id: String = row.get(1);
-        let service_id: Option<String> = row.get(2);
-        let amt_cents: i64 = row.get(3);
-        allocations_total_cents = allocations_total_cents
-            .checked_add(amt_cents)
-            .ok_or(ApiError::Conflict("Invoice allocation ledger overflow."))?;
-        if service_id.is_some() {
-            service_allocation_ids.push(alloc_id);
-        } else {
-            direct_released_cents = direct_released_cents
-                .checked_add(amt_cents)
-                .ok_or(ApiError::Conflict("Direct release ledger overflow."))?;
-            let entry = direct_by_receipt.entry(receipt_id.clone()).or_insert(0);
-            *entry = entry
-                .checked_add(amt_cents)
-                .ok_or(ApiError::Conflict("Receipt release ledger overflow."))?;
-            direct_allocations.push((alloc_id, receipt_id, amt_cents));
-        }
-    }
-
-    if inv_status == "VOID" {
-        if payment_net_cents != 0 || inv_paid_cents != 0 || !alloc_rows.is_empty() {
+    if current.status == "VOID" {
+        if payments.net_cents != 0 || current.paid_cents != 0 || !allocations.is_empty() {
             return Err(ApiError::Conflict("Invoice ledger is unreconciled."));
         }
         return Ok(Json(VoidInvoiceResponse {
             ok: true,
             invoice_no,
-            patient_id,
+            patient_id: invoice.patient_id,
             payment_reversed: 0.0,
             direct_receipt_amount_released: 0.0,
             service_allocations_released: 0,
         }));
     }
 
-    if has_refund_payment {
+    if payments.has_refund {
         return Err(ApiError::Conflict(
             "Cannot void an invoice that already has refund entries.",
         ));
     }
-    if payment_net_cents != inv_paid_cents || payment_net_cents != allocations_total_cents {
+    if payments.net_cents != current.paid_cents || payments.net_cents != allocations.total_cents {
         return Err(ApiError::Conflict("Invoice ledger is unreconciled."));
     }
 
-    let direct_receipt_ids: Vec<String> = direct_by_receipt.keys().cloned().collect();
+    let direct_receipt_ids: Vec<String> = allocations.direct_by_receipt.keys().cloned().collect();
     let commission_basis_snapshots =
         retain_commission_bases_on_void(&tx, org_id, &direct_receipt_ids).await?;
 
-    let mut void_reversal_payment_id: Option<String> = None;
-    if payment_net_cents > 0 {
-        let rev_id = generate_id("pay_")?;
-        let neg_cents = payment_net_cents
+    let void_reversal_payment_id = if payments.net_cents > 0 {
+        let reversal_cents = payments
+            .net_cents
             .checked_neg()
             .ok_or(ApiError::Conflict("Reversal amount overflow."))?;
-        tx.execute(
-            r#"INSERT INTO "Payment" ("id", "invoiceId", "amount", "method", "reference", "paidAt")
-               VALUES ($1, $2, $3::bigint / 100.0, 'void_reversal', $4, $5)"#,
-            &[&rev_id, &invoice_id, &neg_cents, &invoice_no, &now],
-        )
-        .await?;
-        void_reversal_payment_id = Some(rev_id);
+        let reference = Some(invoice_no.as_str());
+        let method = "void_reversal";
+        Some(insert_payment(&tx, &invoice.id, reversal_cents, method, reference, now).await?)
+    } else {
+        None
+    };
+    set_invoice_paid(&tx, &invoice.id, 0, "VOID", now).await?;
+
+    release_allocations(&tx, org_id, &allocations, now).await?;
+    if allocations.direct_cents > 0 {
+        let account = Account {
+            organization_id: org_id,
+            clinic_id: &current.clinic_id,
+            patient_id: &invoice.patient_id,
+        };
+        add_patient_credit(&tx, account, allocations.direct_cents, now).await?;
     }
 
-    tx.execute(
-        r#"UPDATE "Invoice"
-           SET "status" = 'VOID'::"InvoiceStatus",
-               "paidAmount" = 0,
-               "updatedAt" = $1
-           WHERE "id" = $2"#,
-        &[&now, &invoice_id],
-    )
-    .await?;
-
-    if !service_allocation_ids.is_empty() {
-        tx.execute(
-            r#"UPDATE "ReceiptAllocation"
-               SET "invoiceId" = NULL,
-                   "invoiceItemId" = NULL,
-                   "updatedAt" = $1
-               WHERE "id" = ANY($2)"#,
-            &[&now, &service_allocation_ids],
-        )
-        .await?;
-    }
-
-    for (receipt_id, release_cents) in &direct_by_receipt {
-        let updated = tx
-            .execute(
-                r#"UPDATE "Receipt"
-                   SET "allocatedAmount" = "allocatedAmount" - $1::bigint / 100.0,
-                       "unallocatedAmount" = "unallocatedAmount" + $1::bigint / 100.0,
-                       "updatedAt" = $2
-                   WHERE "id" = $3
-                     AND "organizationId" = $4
-                     AND round("allocatedAmount" * 100)::bigint >= $1"#,
-                &[release_cents, &now, receipt_id, org_id],
-            )
-            .await?;
-        if updated != 1 {
-            return Err(ApiError::Conflict("Receipt ledger is unreconciled."));
-        }
-    }
-
-    if !direct_allocations.is_empty() {
-        let direct_alloc_ids: Vec<String> = direct_allocations
-            .iter()
-            .map(|(id, _, _)| id.clone())
-            .collect();
-        tx.execute(
-            r#"DELETE FROM "ReceiptAllocation" WHERE "id" = ANY($1)"#,
-            &[&direct_alloc_ids],
-        )
-        .await?;
-    }
-
-    if direct_released_cents > 0 {
-        upsert_credit_balance_increment(
-            &tx,
-            org_id,
-            &clinic_id,
-            &patient_id,
-            direct_released_cents,
-            now,
-        )
-        .await?;
-    }
-
-    let direct_receipt_releases: Vec<Value> = direct_by_receipt
+    let direct_receipt_releases: Vec<Value> = allocations
+        .direct_by_receipt
         .iter()
         .map(|(receipt_id, amt_cents)| {
             json!({
@@ -311,9 +148,9 @@ pub async fn void_invoice(
 
     let mut metadata = json!({
         "invoiceNo": invoice_no,
-        "serviceAllocationsReleased": service_allocation_ids.len(),
-        "directReceiptAmountReleased": cents_to_f64(direct_released_cents),
-        "paymentReversed": cents_to_f64(payment_net_cents),
+        "serviceAllocationsReleased": allocations.service_ids.len(),
+        "directReceiptAmountReleased": cents_to_f64(allocations.direct_cents),
+        "paymentReversed": cents_to_f64(payments.net_cents),
         "invoiceVoidLedgerVersion": 1,
         "commissionBasisLedgerVersion": 1,
         "commissionBasisSnapshots": snapshot_json,
@@ -331,7 +168,7 @@ pub async fn void_invoice(
             actor_id: database_actor_id(&auth.session.user_id),
             action: "invoice.voided",
             entity_type: "Invoice",
-            entity_id: Some(&invoice_id),
+            entity_id: Some(&invoice.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(metadata),
         },
@@ -343,11 +180,142 @@ pub async fn void_invoice(
     Ok(Json(VoidInvoiceResponse {
         ok: true,
         invoice_no,
-        patient_id,
-        payment_reversed: cents_to_f64(payment_net_cents),
-        direct_receipt_amount_released: cents_to_f64(direct_released_cents),
-        service_allocations_released: service_allocation_ids.len(),
+        patient_id: invoice.patient_id,
+        payment_reversed: cents_to_f64(payments.net_cents),
+        direct_receipt_amount_released: cents_to_f64(allocations.direct_cents),
+        service_allocations_released: allocations.service_ids.len(),
     }))
+}
+
+struct PaymentTotals {
+    net_cents: i64,
+    has_refund: bool,
+}
+
+async fn load_payment_totals(tx: &Transaction<'_>, invoice_id: &str) -> ApiResult<PaymentTotals> {
+    let rows = tx
+        .query(
+            r#"SELECT round("amount" * 100)::bigint, "method"
+               FROM "Payment"
+               WHERE "invoiceId" = $1"#,
+            &[&invoice_id],
+        )
+        .await?;
+    let mut totals = PaymentTotals {
+        net_cents: 0,
+        has_refund: false,
+    };
+    for row in &rows {
+        totals.net_cents = totals
+            .net_cents
+            .checked_add(row.get(0))
+            .ok_or(ApiError::Conflict("Invoice payment ledger overflow."))?;
+        totals.has_refund |= row.get::<_, String>(1).starts_with("refund:");
+    }
+    Ok(totals)
+}
+
+/// What the invoice took from receipts. Money collected for a treatment stays with the
+/// treatment; money paid on the invoice itself ("direct") goes back to the patient's credit.
+#[derive(Default)]
+struct InvoiceAllocations {
+    service_ids: Vec<String>,
+    direct_ids: Vec<String>,
+    direct_by_receipt: BTreeMap<String, i64>,
+    direct_cents: i64,
+    total_cents: i64,
+}
+
+impl InvoiceAllocations {
+    fn is_empty(&self) -> bool {
+        self.service_ids.is_empty() && self.direct_ids.is_empty()
+    }
+}
+
+async fn load_invoice_allocations(
+    tx: &Transaction<'_>,
+    invoice_id: &str,
+) -> ApiResult<InvoiceAllocations> {
+    let rows = tx
+        .query(
+            r#"SELECT "id", "receiptId", "treatmentServiceId", round("amount" * 100)::bigint
+               FROM "ReceiptAllocation"
+               WHERE "invoiceId" = $1
+               FOR UPDATE"#,
+            &[&invoice_id],
+        )
+        .await?;
+
+    let mut found = InvoiceAllocations::default();
+    for row in &rows {
+        let id: String = row.get(0);
+        let service_id: Option<String> = row.get(2);
+        let cents: i64 = row.get(3);
+        found.total_cents = found
+            .total_cents
+            .checked_add(cents)
+            .ok_or(ApiError::Conflict("Invoice allocation ledger overflow."))?;
+        if service_id.is_some() {
+            found.service_ids.push(id);
+            continue;
+        }
+        found.direct_ids.push(id);
+        found.direct_cents = found
+            .direct_cents
+            .checked_add(cents)
+            .ok_or(ApiError::Conflict("Direct release ledger overflow."))?;
+        let of_receipt = found.direct_by_receipt.entry(row.get(1)).or_insert(0);
+        *of_receipt = of_receipt
+            .checked_add(cents)
+            .ok_or(ApiError::Conflict("Receipt release ledger overflow."))?;
+    }
+    Ok(found)
+}
+
+async fn release_allocations(
+    tx: &Transaction<'_>,
+    org_id: &str,
+    allocations: &InvoiceAllocations,
+    now: PrimitiveDateTime,
+) -> ApiResult<()> {
+    if !allocations.service_ids.is_empty() {
+        tx.execute(
+            r#"UPDATE "ReceiptAllocation"
+               SET "invoiceId" = NULL,
+                   "invoiceItemId" = NULL,
+                   "updatedAt" = $1
+               WHERE "id" = ANY($2)"#,
+            &[&now, &allocations.service_ids],
+        )
+        .await?;
+    }
+
+    for (receipt_id, release_cents) in &allocations.direct_by_receipt {
+        let updated = tx
+            .execute(
+                r#"UPDATE "Receipt"
+                   SET "allocatedAmount" = "allocatedAmount" - $1::bigint / 100.0,
+                       "unallocatedAmount" = "unallocatedAmount" + $1::bigint / 100.0,
+                       "updatedAt" = $2
+                   WHERE "id" = $3
+                     AND "organizationId" = $4
+                     AND round("allocatedAmount" * 100)::bigint >= $1"#,
+                &[release_cents, &now, receipt_id, &org_id],
+            )
+            .await?;
+        if updated != 1 {
+            return Err(ApiError::Conflict("Receipt ledger is unreconciled."));
+        }
+    }
+
+    if !allocations.direct_ids.is_empty() {
+        tx.execute(
+            r#"DELETE FROM "ReceiptAllocation" WHERE "id" = ANY($1)"#,
+            &[&allocations.direct_ids],
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

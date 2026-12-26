@@ -1,5 +1,6 @@
 pub mod attendance;
 pub mod leave;
+pub mod payroll_creation;
 pub mod payroll_exports;
 pub mod payroll_inputs;
 pub mod payroll_policies;

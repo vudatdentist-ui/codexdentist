@@ -2,7 +2,7 @@ use crate::AppState;
 use crate::dates::{VIETNAM, age_in_years, english_month, vietnam_date_key, vietnam_time};
 use crate::db::to_utc_primitive;
 use crate::demo_clinics::demo_clinic_defaults;
-use crate::error::ApiError;
+use crate::error::{ApiError, ApiResult};
 use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_role};
 use crate::session::AuthContext;
 use axum::Json;
@@ -162,7 +162,136 @@ pub async fn patients_workspace(
     let now_p = to_utc_primitive(now);
 
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+        auth: &auth,
+        user_id,
+        now,
+        now_p,
+    };
+    let clinics = load_clinics(&scope).await?;
+    let raw_patients = load_patients(&scope).await?;
 
+    let patient_ids: Vec<String> = raw_patients.iter().map(|p| p.id.clone()).collect();
+    let include_amount_due =
+        query.include_amount_due.unwrap_or(false) && auth.can_access_view(ViewKey::Billing);
+    let mut consents_by_patient = load_consents(&scope, &patient_ids).await?;
+    let visits_by_patient = load_visits(&scope, &patient_ids).await?;
+    let balance_by_patient = load_balances(&scope, &patient_ids).await?;
+    let plans_by_patient = load_plan_statuses(&scope, &patient_ids).await?;
+    let amount_due_by_patient = load_amounts_due(&scope, &patient_ids, include_amount_due).await?;
+
+    let patients: Vec<PatientSummary> = raw_patients
+        .into_iter()
+        .map(|patient| {
+            let consents = consents_by_patient.remove(&patient.id).unwrap_or_default();
+            let latest_consent = consents.first();
+            let consent = consent_label(latest_consent, now);
+            let consent_version = latest_consent.map(|c| c.version.clone());
+            let consent_signed_at = latest_consent
+                .and_then(|c| c.signed_at)
+                .map(vietnam_date_key);
+
+            let consent_history: Vec<PatientConsentHistoryItem> = consents
+                .iter()
+                .map(|item| PatientConsentHistoryItem {
+                    id: item.id.clone(),
+                    status: consent_label(Some(item), now),
+                    version: item.version.clone(),
+                    signed_at: item.signed_at.map(vietnam_date_key),
+                    recorded_at: vietnam_date_key(item.created_at),
+                    channel: item.channel.clone(),
+                })
+                .collect();
+
+            let (next_visit_dt, last_visit_dt) = visits_by_patient
+                .get(&patient.id)
+                .copied()
+                .unwrap_or((None, None));
+            let next_visit = next_visit_dt
+                .map_or_else(|| "Not booked".to_owned(), format_en_gb_vietnam_appointment);
+            let last_visit = last_visit_dt
+                .map_or_else(|| "No visit".to_owned(), format_en_gb_vietnam_appointment);
+
+            let balance = balance_by_patient.get(&patient.id).copied().unwrap_or(0.0);
+            let plan_statuses = plans_by_patient.get(&patient.id);
+            let treatment_progress =
+                plan_statuses.map_or(0, |statuses| treatment_progress_score(statuses.as_slice()));
+            let flags = if patient.medical_alerts.is_empty() {
+                vec!["No medical alerts recorded".to_owned()]
+            } else {
+                patient.medical_alerts
+            };
+
+            PatientSummary {
+                id: patient.id,
+                name: patient.full_name,
+                age: patient
+                    .date_of_birth
+                    .map_or(0, |dob| age_in_years(dob, now)),
+                phone: patient.phone,
+                email: patient.email,
+                reminder_enabled: patient.reminder_enabled,
+                gender: patient.gender,
+                visit_reason: patient.visit_reason,
+                lead_source: patient.lead_source,
+                city: patient.city,
+                clinic_id: patient.clinic_id,
+                date_of_birth: patient.date_of_birth.map(vietnam_date_key),
+                guardian_name: patient.guardian_name,
+                address: patient.address,
+                national_id: patient.national_id,
+                next_visit,
+                last_visit,
+                balance,
+                consent,
+                consent_version,
+                consent_signed_at,
+                consent_history,
+                flags,
+                treatment_progress,
+            }
+        })
+        .collect();
+
+    let can_mutate =
+        has_any_role(auth.session.role_context(), MUTABLE_PATIENT_ROLES) && !clinics.is_empty();
+    let message = if clinics.is_empty() {
+        Some("Tài khoản này chưa có phòng khám hoạt động trong phạm vi hiện tại.".to_owned())
+    } else {
+        None
+    };
+
+    Ok(Json(PatientWorkspace {
+        source: "database",
+        can_mutate,
+        message,
+        clinics,
+        patients,
+        amount_due_by_patient,
+    }))
+}
+
+/// Who is asking, which clinics they see, and as of when.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+    auth: &'a AuthContext,
+    user_id: &'a String,
+    now: OffsetDateTime,
+    now_p: PrimitiveDateTime,
+}
+
+async fn load_clinics(scope: &Scope<'_>) -> ApiResult<Vec<PatientClinicSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let clinic_rows = db
         .query(
             r#"SELECT
@@ -192,7 +321,7 @@ pub async fn patients_workspace(
         )
         .await?;
 
-    let clinics: Vec<PatientClinicSummary> = clinic_rows
+    Ok(clinic_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -216,8 +345,19 @@ pub async fn patients_workspace(
                 pending_claims: defaults.as_ref().map_or(0, |d| d.pending_claims),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<RawPatientRow>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        auth,
+        user_id,
+        now,
+        ..
+    } = *scope;
     let patient_rows = if auth.session.role == AppRole::Patient {
         db.query(
             r#"SELECT
@@ -331,7 +471,7 @@ pub async fn patients_workspace(
         .await?
     };
 
-    let raw_patients: Vec<RawPatientRow> = patient_rows
+    Ok(patient_rows
         .into_iter()
         .map(|row| RawPatientRow {
             id: row.get(0),
@@ -352,301 +492,269 @@ pub async fn patients_workspace(
             medical_alerts: row.get::<_, Option<Vec<String>>>(13).unwrap_or_default(),
             reminder_enabled: row.get(14),
         })
-        .collect();
+        .collect())
+}
 
-    let patient_ids: Vec<String> = raw_patients.iter().map(|p| p.id.clone()).collect();
-    let include_amount_due =
-        query.include_amount_due.unwrap_or(false) && auth.can_access_view(ViewKey::Billing);
-
+async fn load_consents(
+    scope: &Scope<'_>,
+    patient_ids: &[String],
+) -> ApiResult<HashMap<String, Vec<RawConsentRow>>> {
+    let db = scope.db;
     let mut consents_by_patient: HashMap<String, Vec<RawConsentRow>> = HashMap::new();
+    if patient_ids.is_empty() {
+        return Ok(consents_by_patient);
+    }
+    let consent_rows = db
+        .query(
+            r#"SELECT
+                "id",
+                "patientId",
+                "status"::text,
+                "signedAt",
+                "expiresAt",
+                "version",
+                "channel",
+                "createdAt"
+               FROM (
+                   SELECT
+                       "id",
+                       "patientId",
+                       "status",
+                       "signedAt",
+                       "expiresAt",
+                       "version",
+                       "channel",
+                       "createdAt",
+                       ROW_NUMBER() OVER (
+                           PARTITION BY "patientId"
+                           ORDER BY "createdAt" DESC
+                       ) AS rn
+                   FROM "PatientConsent"
+                   WHERE "patientId" = ANY($1)
+               ) ranked
+               WHERE rn <= 5
+               ORDER BY "patientId" ASC, rn ASC"#,
+            &[&patient_ids],
+        )
+        .await?;
+
+    for row in consent_rows {
+        let pid: String = row.get(1);
+        let consent = RawConsentRow {
+            id: row.get(0),
+            status: row.get(2),
+            signed_at: row
+                .get::<_, Option<PrimitiveDateTime>>(3)
+                .map(PrimitiveDateTime::assume_utc),
+            expires_at: row
+                .get::<_, Option<PrimitiveDateTime>>(4)
+                .map(PrimitiveDateTime::assume_utc),
+            version: row.get(5),
+            channel: row.get(6),
+            created_at: row.get::<_, PrimitiveDateTime>(7).assume_utc(),
+        };
+        consents_by_patient.entry(pid).or_default().push(consent);
+    }
+
+    Ok(consents_by_patient)
+}
+
+async fn load_visits(
+    scope: &Scope<'_>,
+    patient_ids: &[String],
+) -> ApiResult<HashMap<String, (Option<OffsetDateTime>, Option<OffsetDateTime>)>> {
+    let Scope { db, now_p, .. } = *scope;
     let mut visits_by_patient: HashMap<String, (Option<OffsetDateTime>, Option<OffsetDateTime>)> =
         HashMap::new();
+    if patient_ids.is_empty() {
+        return Ok(visits_by_patient);
+    }
+
+    let visit_rows = db
+        .query(
+            r#"SELECT
+                "patientId",
+                MIN("startsAt") FILTER (WHERE "startsAt" >= $2),
+                MAX("startsAt") FILTER (WHERE "startsAt" < $2)
+               FROM "Appointment"
+               WHERE "patientId" = ANY($1)
+               GROUP BY "patientId""#,
+            &[&patient_ids, &now_p],
+        )
+        .await?;
+
+    for row in visit_rows {
+        let pid: String = row.get(0);
+        let next_visit = row
+            .get::<_, Option<PrimitiveDateTime>>(1)
+            .map(PrimitiveDateTime::assume_utc);
+        let last_visit = row
+            .get::<_, Option<PrimitiveDateTime>>(2)
+            .map(PrimitiveDateTime::assume_utc);
+        visits_by_patient.insert(pid, (next_visit, last_visit));
+    }
+
+    Ok(visits_by_patient)
+}
+
+async fn load_balances(
+    scope: &Scope<'_>,
+    patient_ids: &[String],
+) -> ApiResult<HashMap<String, f64>> {
+    let db = scope.db;
     let mut balance_by_patient: HashMap<String, f64> = HashMap::new();
+    if patient_ids.is_empty() {
+        return Ok(balance_by_patient);
+    }
+
+    let invoice_rows = db
+        .query(
+            r#"SELECT
+                "patientId",
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN "status" IN (
+                                'PAID'::"InvoiceStatus",
+                                'VOID'::"InvoiceStatus"
+                            ) THEN 0
+                            ELSE "amount" - "paidAmount"
+                        END
+                    ),
+                    0
+                )::double precision
+               FROM "Invoice"
+               WHERE "patientId" = ANY($1)
+               GROUP BY "patientId""#,
+            &[&patient_ids],
+        )
+        .await?;
+
+    for row in invoice_rows {
+        let pid: String = row.get(0);
+        let balance: f64 = row.get(1);
+        balance_by_patient.insert(pid, balance);
+    }
+
+    Ok(balance_by_patient)
+}
+
+async fn load_plan_statuses(
+    scope: &Scope<'_>,
+    patient_ids: &[String],
+) -> ApiResult<HashMap<String, Vec<String>>> {
+    let db = scope.db;
     let mut plans_by_patient: HashMap<String, Vec<String>> = HashMap::new();
+    if patient_ids.is_empty() {
+        return Ok(plans_by_patient);
+    }
+
+    let plan_rows = db
+        .query(
+            r#"SELECT "patientId", "status"::text
+               FROM "TreatmentPlan"
+               WHERE "patientId" = ANY($1)"#,
+            &[&patient_ids],
+        )
+        .await?;
+
+    for row in plan_rows {
+        let pid: String = row.get(0);
+        let status: String = row.get(1);
+        plans_by_patient.entry(pid).or_default().push(status);
+    }
+
+    Ok(plans_by_patient)
+}
+
+async fn load_amounts_due(
+    scope: &Scope<'_>,
+    patient_ids: &[String],
+    include_amount_due: bool,
+) -> ApiResult<Option<HashMap<String, f64>>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let mut amount_due_by_patient: Option<HashMap<String, f64>> = if include_amount_due {
         Some(HashMap::new())
     } else {
         None
     };
+    if patient_ids.is_empty() {
+        return Ok(amount_due_by_patient);
+    }
 
-    if !patient_ids.is_empty() {
-        let consent_rows = db
+    if include_amount_due {
+        let service_rows = db
             .query(
                 r#"SELECT
-                    "id",
-                    "patientId",
-                    "status"::text,
-                    "signedAt",
-                    "expiresAt",
-                    "version",
-                    "channel",
-                    "createdAt"
-                   FROM (
-                       SELECT
-                           "id",
-                           "patientId",
-                           "status",
-                           "signedAt",
-                           "expiresAt",
-                           "version",
-                           "channel",
-                           "createdAt",
-                           ROW_NUMBER() OVER (
-                               PARTITION BY "patientId"
-                               ORDER BY "createdAt" DESC
-                           ) AS rn
-                       FROM "PatientConsent"
-                       WHERE "patientId" = ANY($1)
-                   ) ranked
-                   WHERE rn <= 5
-                   ORDER BY "patientId" ASC, rn ASC"#,
-                &[&patient_ids],
-            )
-            .await?;
-
-        for row in consent_rows {
-            let pid: String = row.get(1);
-            let consent = RawConsentRow {
-                id: row.get(0),
-                status: row.get(2),
-                signed_at: row
-                    .get::<_, Option<PrimitiveDateTime>>(3)
-                    .map(PrimitiveDateTime::assume_utc),
-                expires_at: row
-                    .get::<_, Option<PrimitiveDateTime>>(4)
-                    .map(PrimitiveDateTime::assume_utc),
-                version: row.get(5),
-                channel: row.get(6),
-                created_at: row.get::<_, PrimitiveDateTime>(7).assume_utc(),
-            };
-            consents_by_patient.entry(pid).or_default().push(consent);
-        }
-
-        let visit_rows = db
-            .query(
-                r#"SELECT
-                    "patientId",
-                    MIN("startsAt") FILTER (WHERE "startsAt" >= $2),
-                    MAX("startsAt") FILTER (WHERE "startsAt" < $2)
-                   FROM "Appointment"
-                   WHERE "patientId" = ANY($1)
-                   GROUP BY "patientId""#,
-                &[&patient_ids, &now_p],
-            )
-            .await?;
-
-        for row in visit_rows {
-            let pid: String = row.get(0);
-            let next_visit = row
-                .get::<_, Option<PrimitiveDateTime>>(1)
-                .map(PrimitiveDateTime::assume_utc);
-            let last_visit = row
-                .get::<_, Option<PrimitiveDateTime>>(2)
-                .map(PrimitiveDateTime::assume_utc);
-            visits_by_patient.insert(pid, (next_visit, last_visit));
-        }
-
-        let invoice_rows = db
-            .query(
-                r#"SELECT
-                    "patientId",
+                    ts."patientId",
+                    ts."finalPrice"::double precision,
+                    ts."status"::text,
+                    ts."currentProgressPercent"::double precision,
+                    GREATEST(
+                        COALESCE(SUM(CASE WHEN r."method" <> 'credit_balance' THEN ra."amount" ELSE 0 END), 0)
+                        - COALESCE((
+                            SELECT SUM((-p."amount") * ii."amount" / NULLIF(i."amount", 0))
+                            FROM "InvoiceItem" ii
+                            JOIN "Invoice" i ON i."id" = ii."invoiceId"
+                            JOIN "Payment" p ON p."invoiceId" = i."id" AND p."amount" < 0
+                            WHERE ii."treatmentServiceId" = ts."id"
+                        ), 0),
+                        0
+                    )::double precision,
                     COALESCE(
                         SUM(
                             CASE
-                                WHEN "status" IN (
-                                    'PAID'::"InvoiceStatus",
-                                    'VOID'::"InvoiceStatus"
-                                ) THEN 0
-                                ELSE "amount" - "paidAmount"
+                                WHEN r."method" = 'credit_balance' THEN ra."amount"
+                                ELSE 0
                             END
                         ),
                         0
                     )::double precision
-                   FROM "Invoice"
-                   WHERE "patientId" = ANY($1)
-                   GROUP BY "patientId""#,
-                &[&patient_ids],
+                   FROM "TreatmentService" ts
+                   LEFT JOIN "ReceiptAllocation" ra
+                     ON ra."treatmentServiceId" = ts."id"
+                    AND ra."organizationId" = $1
+                    AND ra."clinicId" = ANY($2)
+                   LEFT JOIN "Receipt" r ON r."id" = ra."receiptId"
+                   WHERE ts."organizationId" = $1
+                     AND ts."clinicId" = ANY($2)
+                     AND ts."patientId" = ANY($3)
+                   GROUP BY
+                     ts."id",
+                     ts."patientId",
+                     ts."finalPrice",
+                     ts."status",
+                     ts."currentProgressPercent""#,
+                &[org_id, clinic_ids, &patient_ids],
             )
             .await?;
 
-        for row in invoice_rows {
+        let mut services_by_patient: HashMap<String, Vec<ServiceBillingRow>> = HashMap::new();
+        for row in service_rows {
             let pid: String = row.get(0);
-            let balance: f64 = row.get(1);
-            balance_by_patient.insert(pid, balance);
+            let item = ServiceBillingRow {
+                final_price: row.get(1),
+                status: row.get(2),
+                current_progress_percent: row.get(3),
+                collected_amount: row.get(4),
+                credit_allocated_amount: row.get(5),
+            };
+            services_by_patient.entry(pid).or_default().push(item);
         }
 
-        let plan_rows = db
-            .query(
-                r#"SELECT "patientId", "status"::text
-                   FROM "TreatmentPlan"
-                   WHERE "patientId" = ANY($1)"#,
-                &[&patient_ids],
-            )
-            .await?;
-
-        for row in plan_rows {
-            let pid: String = row.get(0);
-            let status: String = row.get(1);
-            plans_by_patient.entry(pid).or_default().push(status);
+        let mut computed = HashMap::with_capacity(services_by_patient.len());
+        for (pid, rows) in services_by_patient {
+            computed.insert(pid, compute_patient_due_amount(&rows));
         }
-
-        if include_amount_due {
-            let service_rows = db
-                .query(
-                    r#"SELECT
-                        ts."patientId",
-                        ts."finalPrice"::double precision,
-                        ts."status"::text,
-                        ts."currentProgressPercent"::double precision,
-                        GREATEST(
-                            COALESCE(SUM(CASE WHEN r."method" <> 'credit_balance' THEN ra."amount" ELSE 0 END), 0)
-                            - COALESCE((
-                                SELECT SUM((-p."amount") * ii."amount" / NULLIF(i."amount", 0))
-                                FROM "InvoiceItem" ii
-                                JOIN "Invoice" i ON i."id" = ii."invoiceId"
-                                JOIN "Payment" p ON p."invoiceId" = i."id" AND p."amount" < 0
-                                WHERE ii."treatmentServiceId" = ts."id"
-                            ), 0),
-                            0
-                        )::double precision,
-                        COALESCE(
-                            SUM(
-                                CASE
-                                    WHEN r."method" = 'credit_balance' THEN ra."amount"
-                                    ELSE 0
-                                END
-                            ),
-                            0
-                        )::double precision
-                       FROM "TreatmentService" ts
-                       LEFT JOIN "ReceiptAllocation" ra
-                         ON ra."treatmentServiceId" = ts."id"
-                        AND ra."organizationId" = $1
-                        AND ra."clinicId" = ANY($2)
-                       LEFT JOIN "Receipt" r ON r."id" = ra."receiptId"
-                       WHERE ts."organizationId" = $1
-                         AND ts."clinicId" = ANY($2)
-                         AND ts."patientId" = ANY($3)
-                       GROUP BY
-                         ts."id",
-                         ts."patientId",
-                         ts."finalPrice",
-                         ts."status",
-                         ts."currentProgressPercent""#,
-                    &[org_id, clinic_ids, &patient_ids],
-                )
-                .await?;
-
-            let mut services_by_patient: HashMap<String, Vec<ServiceBillingRow>> = HashMap::new();
-            for row in service_rows {
-                let pid: String = row.get(0);
-                let item = ServiceBillingRow {
-                    final_price: row.get(1),
-                    status: row.get(2),
-                    current_progress_percent: row.get(3),
-                    collected_amount: row.get(4),
-                    credit_allocated_amount: row.get(5),
-                };
-                services_by_patient.entry(pid).or_default().push(item);
-            }
-
-            let mut computed = HashMap::with_capacity(services_by_patient.len());
-            for (pid, rows) in services_by_patient {
-                computed.insert(pid, compute_patient_due_amount(&rows));
-            }
-            amount_due_by_patient = Some(computed);
-        }
+        amount_due_by_patient = Some(computed);
     }
 
-    let patients: Vec<PatientSummary> = raw_patients
-        .into_iter()
-        .map(|patient| {
-            let consents = consents_by_patient.remove(&patient.id).unwrap_or_default();
-            let latest_consent = consents.first();
-            let consent = consent_label(latest_consent, now);
-            let consent_version = latest_consent.map(|c| c.version.clone());
-            let consent_signed_at = latest_consent
-                .and_then(|c| c.signed_at)
-                .map(vietnam_date_key);
-
-            let consent_history: Vec<PatientConsentHistoryItem> = consents
-                .iter()
-                .map(|item| PatientConsentHistoryItem {
-                    id: item.id.clone(),
-                    status: consent_label(Some(item), now),
-                    version: item.version.clone(),
-                    signed_at: item.signed_at.map(vietnam_date_key),
-                    recorded_at: vietnam_date_key(item.created_at),
-                    channel: item.channel.clone(),
-                })
-                .collect();
-
-            let (next_visit_dt, last_visit_dt) = visits_by_patient
-                .get(&patient.id)
-                .copied()
-                .unwrap_or((None, None));
-            let next_visit = next_visit_dt
-                .map_or_else(|| "Not booked".to_owned(), format_en_gb_vietnam_appointment);
-            let last_visit = last_visit_dt
-                .map_or_else(|| "No visit".to_owned(), format_en_gb_vietnam_appointment);
-
-            let balance = balance_by_patient.get(&patient.id).copied().unwrap_or(0.0);
-            let plan_statuses = plans_by_patient.get(&patient.id);
-            let treatment_progress =
-                plan_statuses.map_or(0, |statuses| treatment_progress_score(statuses.as_slice()));
-            let flags = if patient.medical_alerts.is_empty() {
-                vec!["No medical alerts recorded".to_owned()]
-            } else {
-                patient.medical_alerts
-            };
-
-            PatientSummary {
-                id: patient.id,
-                name: patient.full_name,
-                age: patient
-                    .date_of_birth
-                    .map_or(0, |dob| age_in_years(dob, now)),
-                phone: patient.phone,
-                email: patient.email,
-                reminder_enabled: patient.reminder_enabled,
-                gender: patient.gender,
-                visit_reason: patient.visit_reason,
-                lead_source: patient.lead_source,
-                city: patient.city,
-                clinic_id: patient.clinic_id,
-                date_of_birth: patient.date_of_birth.map(vietnam_date_key),
-                guardian_name: patient.guardian_name,
-                address: patient.address,
-                national_id: patient.national_id,
-                next_visit,
-                last_visit,
-                balance,
-                consent,
-                consent_version,
-                consent_signed_at,
-                consent_history,
-                flags,
-                treatment_progress,
-            }
-        })
-        .collect();
-
-    let can_mutate =
-        has_any_role(auth.session.role_context(), MUTABLE_PATIENT_ROLES) && !clinics.is_empty();
-    let message = if clinics.is_empty() {
-        Some("Tài khoản này chưa có phòng khám hoạt động trong phạm vi hiện tại.".to_owned())
-    } else {
-        None
-    };
-
-    Ok(Json(PatientWorkspace {
-        source: "database",
-        can_mutate,
-        message,
-        clinics,
-        patients,
-        amount_due_by_patient,
-    }))
+    Ok(amount_due_by_patient)
 }
 
 fn consent_label(consent: Option<&RawConsentRow>, now: OffsetDateTime) -> &'static str {

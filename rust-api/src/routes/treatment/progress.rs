@@ -1,5 +1,6 @@
 use super::compensation::{
-    CompensationParticipants, calculate_service_progress_compensation, load_compensation_rule,
+    CompensationParticipants, CompensationRuleReference, ProgressForPay,
+    calculate_service_progress_compensation, load_compensation_rule, record_compensation_accrual,
 };
 use super::materials::consume_service_materials;
 use crate::AppState;
@@ -18,6 +19,7 @@ use axum::http::HeaderMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 use time::OffsetDateTime;
+use tokio_postgres::Transaction;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,10 +119,12 @@ pub async fn record_journey_service_progress(
     let service_clinic_id: String = service_row.get(1);
     let patient_id: String = service_row.get(2);
     let catalog_item_id: Option<String> = service_row.get(3);
-    let comp_rule_id: Option<String> = service_row.get(4);
-    let comp_rule_code: Option<String> = service_row.get(5);
-    let comp_rule_name: Option<String> = service_row.get(6);
-    let comp_rule_version: Option<String> = service_row.get(7);
+    let rule_reference = CompensationRuleReference {
+        id: service_row.get(4),
+        code: service_row.get(5),
+        name: service_row.get(6),
+        version: service_row.get(7),
+    };
     let created_by_id: String = service_row.get(8);
     let service_code: String = service_row.get(9);
     let service_name: String = service_row.get(10);
@@ -132,47 +136,20 @@ pub async fn record_journey_service_progress(
         None => Some(created_by_id),
     };
 
-    let mut unique_participants: Vec<String> = Vec::new();
-    for candidate in [
-        consultant_id.as_deref(),
-        Some(performed_by_id.as_str()),
-        clinical_support_id.as_deref(),
-        assistant_primary_id.as_deref(),
-        assistant_secondary_id.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        if !unique_participants.iter().any(|p| p == candidate) {
-            unique_participants.push(candidate.to_owned());
-        }
-    }
-
-    let valid_participant_count: i64 = tx
-        .query_one(
-            r#"SELECT COUNT(DISTINCT u."id")::bigint
-               FROM "User" u
-               JOIN "UserRoleAssignment" ura ON ura."userId" = u."id"
-               WHERE u."id" = ANY($1)
-                 AND u."organizationId" = $2
-                 AND u."active" = true
-                 AND ura."active" = true
-                 AND ura."role" <> 'PATIENT'::"UserRole"
-                 AND (ura."clinicId" IS NULL OR ura."clinicId" = $3)"#,
-            &[
-                &unique_participants,
-                &auth.session.organization_id,
-                &service_clinic_id,
-            ],
-        )
-        .await?
-        .get(0);
-
-    if usize::try_from(valid_participant_count).unwrap_or(0) != unique_participants.len() {
-        return Err(ApiError::BadRequest(
-            "One or more treatment progress participants are invalid or outside clinic scope.",
-        ));
-    }
+    let participants = CompensationParticipants {
+        consultant_id: consultant_id.as_deref(),
+        operator_id: &performed_by_id,
+        clinical_support_id: clinical_support_id.as_deref(),
+        assistant_primary_id: assistant_primary_id.as_deref(),
+        assistant_secondary_id: assistant_secondary_id.as_deref(),
+    };
+    require_clinic_participants(
+        &tx,
+        &auth.session.organization_id,
+        &service_clinic_id,
+        &participants,
+    )
+    .await?;
 
     if to_progress_percent < from_progress_percent {
         return Err(ApiError::Conflict(
@@ -246,97 +223,30 @@ pub async fn record_journey_service_progress(
     .await?;
 
     if progress_delta_percent > 0.0 {
-        let rule = load_compensation_rule(&tx, comp_rule_id.as_deref()).await?;
+        let rule = load_compensation_rule(&tx, rule_reference.id.as_deref()).await?;
         let compensation = calculate_service_progress_compensation(
             final_price,
             progress_delta_percent,
-            CompensationParticipants {
-                consultant_id: consultant_id.as_deref(),
-                operator_id: &performed_by_id,
-                clinical_support_id: clinical_support_id.as_deref(),
-                assistant_primary_id: assistant_primary_id.as_deref(),
-                assistant_secondary_id: assistant_secondary_id.as_deref(),
-            },
+            participants,
             &rule,
         );
 
-        if compensation.total_compensation_amount > 0.0 {
-            let accrual_id = generate_id("cacc_")?;
-            let rule_snapshot = serde_json::to_value(&rule)
-                .map_err(|err| ApiError::from_internal("comp_rule_snapshot", err))?;
-            let svc_amt_str = decimal_text(final_price);
-            let doc_pool_str = decimal_text(compensation.doctor_pool_amount);
-            let asst_pool_str = decimal_text(compensation.assistant_pool_amount);
-            let total_comp_str = decimal_text(compensation.total_compensation_amount);
-
-            tx.execute(
-                r#"INSERT INTO "CompensationAccrual"
-                    ("id", "organizationId", "clinicId", "treatmentServiceId", "progressEventId",
-                     "ruleId", "ruleCode", "ruleName", "ruleVersion", "ruleSnapshot",
-                     "status", "serviceAmount", "earnedProgressPercent",
-                     "doctorPoolAmount", "assistantPoolAmount", "totalAmount",
-                     "createdAt", "updatedAt")
-                   VALUES (
-                     $1, $2, $3, $4, $5,
-                     $6, $7, $8, $9, $10,
-                     'EARNED'::"CompensationAccrualStatus", $11::text::numeric, $12::text::numeric,
-                     $13::text::numeric, $14::text::numeric, $15::text::numeric,
-                     $16, $16
-                   )"#,
-                &[
-                    &accrual_id,
-                    &auth.session.organization_id,
-                    &service_clinic_id,
-                    &found_service_id,
-                    &progress_event_id,
-                    &comp_rule_id,
-                    &comp_rule_code,
-                    &comp_rule_name,
-                    &comp_rule_version,
-                    &rule_snapshot,
-                    &svc_amt_str,
-                    &delta_str,
-                    &doc_pool_str,
-                    &asst_pool_str,
-                    &total_comp_str,
-                    &now_p,
-                ],
-            )
-            .await?;
-
-            for line in &compensation.lines {
-                let line_id = generate_id("caccl_")?;
-                let share_str = decimal_text(line.share_percent);
-                let amt_str = decimal_text(line.amount);
-                tx.execute(
-                    r#"INSERT INTO "CompensationAccrualLine"
-                        ("id", "organizationId", "clinicId", "accrualId", "userId",
-                         "pool", "role", "sharePercent", "amount",
-                         "resolvedFromFallback", "sourceRole", "createdAt", "updatedAt")
-                       VALUES (
-                         $1, $2, $3, $4, $5,
-                         $6::text::"ServiceCompensationPool", $7::text::"ServiceCompensationRole",
-                         $8::text::numeric, $9::text::numeric,
-                         $10, $11::text::"ServiceCompensationRole", $12, $12
-                       )"#,
-                    &[
-                        &line_id,
-                        &auth.session.organization_id,
-                        &service_clinic_id,
-                        &accrual_id,
-                        &line.participant_id,
-                        &line.pool,
-                        &line.role,
-                        &share_str,
-                        &amt_str,
-                        &line.resolved_from_fallback,
-                        &line.source_role,
-                        &now_p,
-                    ],
-                )
-                .await?;
-            }
-        }
+        record_compensation_accrual(
+            &tx,
+            ProgressForPay {
+                organization_id: &auth.session.organization_id,
+                clinic_id: &service_clinic_id,
+                treatment_service_id: &found_service_id,
+                progress_event_id: &progress_event_id,
+                service_amount: final_price,
+                progress_delta_percent,
+            },
+            &rule,
+            &rule_reference,
+            &compensation,
+            now_p,
+        )
+        .await?;
 
         if let Some(ref cat_id) = catalog_item_id {
             consume_service_materials(
@@ -405,6 +315,53 @@ pub async fn record_journey_service_progress(
         to_progress_percent,
         status: next_status.to_owned(),
     }))
+}
+
+/// Everybody credited must be active staff of the clinic.
+async fn require_clinic_participants(
+    tx: &Transaction<'_>,
+    organization_id: &str,
+    clinic_id: &str,
+    participants: &CompensationParticipants<'_>,
+) -> ApiResult<()> {
+    let mut unique_participants: Vec<&str> = Vec::new();
+    for candidate in [
+        participants.consultant_id,
+        Some(participants.operator_id),
+        participants.clinical_support_id,
+        participants.assistant_primary_id,
+        participants.assistant_secondary_id,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !unique_participants.contains(&candidate) {
+            unique_participants.push(candidate);
+        }
+    }
+
+    let valid_participant_count: i64 = tx
+        .query_one(
+            r#"SELECT COUNT(DISTINCT u."id")::bigint
+               FROM "User" u
+               JOIN "UserRoleAssignment" ura ON ura."userId" = u."id"
+               WHERE u."id" = ANY($1)
+                 AND u."organizationId" = $2
+                 AND u."active" = true
+                 AND ura."active" = true
+                 AND ura."role" <> 'PATIENT'::"UserRole"
+                 AND (ura."clinicId" IS NULL OR ura."clinicId" = $3)"#,
+            &[&unique_participants, &organization_id, &clinic_id],
+        )
+        .await?
+        .get(0);
+
+    if usize::try_from(valid_participant_count).unwrap_or(0) != unique_participants.len() {
+        return Err(ApiError::BadRequest(
+            "One or more treatment progress participants are invalid or outside clinic scope.",
+        ));
+    }
+    Ok(())
 }
 
 fn parse_progress(value: f64) -> Option<f64> {

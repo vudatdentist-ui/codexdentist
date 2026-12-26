@@ -1,8 +1,8 @@
 use super::responses::ActionMutationResponse;
 use crate::AppState;
 use crate::db::{
-    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
-    write_audit_log,
+    AuditLogEntry, begin_serializable, database_actor_id, generate_id, lock_resources_ordered,
+    to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{
@@ -22,7 +22,6 @@ use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
 use time::{OffsetDateTime, PrimitiveDateTime};
-use tokio_postgres::IsolationLevel;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -228,11 +227,7 @@ pub async fn generate_source_commission_accruals(
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     lock_resources_ordered(&tx, &[("source_commission", org_id)]).await?;
 

@@ -652,7 +652,7 @@ fn parse_overrides_json_str(raw: Option<&str>) -> ApiResult<Option<Value>> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::routes::staff::payroll_runs::prorated_base_salary;
+    use crate::routes::staff::payroll_creation::prorated_base_salary;
 
     #[test]
     fn payroll_override_precedence_and_proration_match_ts() {

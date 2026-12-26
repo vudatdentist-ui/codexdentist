@@ -1,5 +1,8 @@
-use crate::error::ApiResult;
+use crate::db::generate_id;
+use crate::error::{ApiError, ApiResult};
+use crate::input::decimal_text;
 use serde::Serialize;
+use time::PrimitiveDateTime;
 use tokio_postgres::Transaction;
 
 #[derive(Debug, Clone, Serialize)]
@@ -318,6 +321,114 @@ pub(super) fn calculate_service_progress_compensation(
         total_compensation_amount: doctor_pool_amount + assistant_pool_amount,
         lines,
     }
+}
+
+/// The rule as the treatment refers to it; it stays on the accrual if the rule changes later.
+pub(super) struct CompensationRuleReference {
+    pub(super) id: Option<String>,
+    pub(super) code: Option<String>,
+    pub(super) name: Option<String>,
+    pub(super) version: Option<String>,
+}
+
+/// The piece of work that is being paid for.
+pub(super) struct ProgressForPay<'a> {
+    pub(super) organization_id: &'a str,
+    pub(super) clinic_id: &'a str,
+    pub(super) treatment_service_id: &'a str,
+    pub(super) progress_event_id: &'a str,
+    pub(super) service_amount: f64,
+    pub(super) progress_delta_percent: f64,
+}
+
+/// Writes down what the staff earned with this progress, for the next payroll run.
+pub(super) async fn record_compensation_accrual(
+    tx: &Transaction<'_>,
+    progress: ProgressForPay<'_>,
+    rule: &CompensationRuleInput,
+    rule_reference: &CompensationRuleReference,
+    compensation: &CompensationResult,
+    now: PrimitiveDateTime,
+) -> ApiResult<()> {
+    if compensation.total_compensation_amount <= 0.0 {
+        return Ok(());
+    }
+    let accrual_id = generate_id("cacc_")?;
+    let rule_snapshot = serde_json::to_value(rule)
+        .map_err(|err| ApiError::from_internal("comp_rule_snapshot", err))?;
+    let svc_amt_str = decimal_text(progress.service_amount);
+    let doc_pool_str = decimal_text(compensation.doctor_pool_amount);
+    let asst_pool_str = decimal_text(compensation.assistant_pool_amount);
+    let total_comp_str = decimal_text(compensation.total_compensation_amount);
+
+    tx.execute(
+        r#"INSERT INTO "CompensationAccrual"
+            ("id", "organizationId", "clinicId", "treatmentServiceId", "progressEventId",
+             "ruleId", "ruleCode", "ruleName", "ruleVersion", "ruleSnapshot",
+             "status", "serviceAmount", "earnedProgressPercent",
+             "doctorPoolAmount", "assistantPoolAmount", "totalAmount",
+             "createdAt", "updatedAt")
+           VALUES (
+             $1, $2, $3, $4, $5,
+             $6, $7, $8, $9, $10,
+             'EARNED'::"CompensationAccrualStatus", $11::text::numeric, $12::text::numeric,
+             $13::text::numeric, $14::text::numeric, $15::text::numeric,
+             $16, $16
+           )"#,
+        &[
+            &accrual_id,
+            &progress.organization_id,
+            &progress.clinic_id,
+            &progress.treatment_service_id,
+            &progress.progress_event_id,
+            &rule_reference.id,
+            &rule_reference.code,
+            &rule_reference.name,
+            &rule_reference.version,
+            &rule_snapshot,
+            &svc_amt_str,
+            &decimal_text(progress.progress_delta_percent),
+            &doc_pool_str,
+            &asst_pool_str,
+            &total_comp_str,
+            &now,
+        ],
+    )
+    .await?;
+
+    for line in &compensation.lines {
+        let line_id = generate_id("caccl_")?;
+        let share_str = decimal_text(line.share_percent);
+        let amt_str = decimal_text(line.amount);
+        tx.execute(
+            r#"INSERT INTO "CompensationAccrualLine"
+                ("id", "organizationId", "clinicId", "accrualId", "userId",
+                 "pool", "role", "sharePercent", "amount",
+                 "resolvedFromFallback", "sourceRole", "createdAt", "updatedAt")
+               VALUES (
+                 $1, $2, $3, $4, $5,
+                 $6::text::"ServiceCompensationPool", $7::text::"ServiceCompensationRole",
+                 $8::text::numeric, $9::text::numeric,
+                 $10, $11::text::"ServiceCompensationRole", $12, $12
+               )"#,
+            &[
+                &line_id,
+                &progress.organization_id,
+                &progress.clinic_id,
+                &accrual_id,
+                &line.participant_id,
+                &line.pool,
+                &line.role,
+                &share_str,
+                &amt_str,
+                &line.resolved_from_fallback,
+                &line.source_role,
+                &now,
+            ],
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -218,7 +218,70 @@ pub async fn patient_portal_workspace(
 
     let now_dt = OffsetDateTime::now_utc();
     let now_p = to_utc_primitive(now_dt);
+    let scope = Scope {
+        db: &db,
+        org_id,
+        patient_id: &patient_id,
+        patient_name: &patient_name,
+        patient_clinic_id: &patient_clinic_id,
+        now_dt,
+        now_p,
+    };
+    let appointments = load_appointments(&scope).await?;
+    let invoices = load_invoices(&scope).await?;
+    let outstanding_balance = load_outstanding_balance(&scope).await?;
+    let treatment_plans = load_treatment_plans(&scope).await?;
+    let patient_files = load_patient_files(&scope).await?;
+    let treatment_services = load_treatment_services(&scope).await?;
 
+    let can_mutate = has_any_role(auth.session.role_context(), PORTAL_MUTATE_ROLES);
+
+    Ok(Json(PatientPortalWorkspace {
+        source: "database",
+        can_mutate,
+        message: None,
+        patient: Some(PortalPatientSummary {
+            id: patient_id,
+            name: patient_name,
+            clinic_id: patient_clinic_id,
+            clinic: clinic_name,
+            phone,
+            email,
+            consent: if latest_consent_status.as_deref() == Some("GRANTED") {
+                "Granted"
+            } else {
+                "Needs renewal"
+            },
+        }),
+        appointments,
+        invoices,
+        outstanding_balance,
+        treatment_plans,
+        patient_files,
+        treatment_services,
+    }))
+}
+
+/// Whose records, and as of when.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    patient_id: &'a String,
+    patient_name: &'a String,
+    patient_clinic_id: &'a String,
+    now_dt: OffsetDateTime,
+    now_p: PrimitiveDateTime,
+}
+
+async fn load_appointments(scope: &Scope<'_>) -> ApiResult<Vec<PortalAppointmentSummary>> {
+    let Scope {
+        db,
+        patient_id,
+        patient_name,
+        patient_clinic_id,
+        now_p,
+        ..
+    } = *scope;
     let appt_rows = db
         .query(
             r#"SELECT
@@ -247,7 +310,7 @@ pub async fn patient_portal_workspace(
         )
         .await?;
 
-    let appointments: Vec<PortalAppointmentSummary> = appt_rows
+    Ok(appt_rows
         .into_iter()
         .map(|row| {
             let starts: OffsetDateTime = row.get::<_, PrimitiveDateTime>(1).assume_utc();
@@ -272,8 +335,19 @@ pub async fn patient_portal_workspace(
                 ends_at: iso_utc(ends),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_invoices(scope: &Scope<'_>) -> ApiResult<Vec<PortalInvoiceSummary>> {
+    let Scope {
+        db,
+        org_id,
+        patient_id,
+        patient_name,
+        patient_clinic_id,
+        now_dt,
+        ..
+    } = *scope;
     let invoice_rows = db
         .query(
             r#"SELECT "invoiceNo", "amount"::float8, "paidAmount"::float8, "status"::text, "dueDate"
@@ -286,7 +360,7 @@ pub async fn patient_portal_workspace(
         )
         .await?;
 
-    let invoices: Vec<PortalInvoiceSummary> = invoice_rows
+    Ok(invoice_rows
         .into_iter()
         .map(|row| {
             let status_raw: String = row.get(3);
@@ -302,8 +376,16 @@ pub async fn patient_portal_workspace(
                 due: vietnam_date_key(due_dt),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_outstanding_balance(scope: &Scope<'_>) -> ApiResult<f64> {
+    let Scope {
+        db,
+        org_id,
+        patient_id,
+        ..
+    } = *scope;
     let totals_row = db
         .query_one(
             r#"SELECT
@@ -318,8 +400,17 @@ pub async fn patient_portal_workspace(
         .await?;
     let total_amount: f64 = totals_row.get(0);
     let total_paid: f64 = totals_row.get(1);
-    let outstanding_balance = (total_amount - total_paid).max(0.0);
+    Ok((total_amount - total_paid).max(0.0))
+}
 
+async fn load_treatment_plans(scope: &Scope<'_>) -> ApiResult<Vec<PortalTreatmentPlanSummary>> {
+    let Scope {
+        db,
+        patient_id,
+        patient_name,
+        patient_clinic_id,
+        ..
+    } = *scope;
     let plan_rows = db
         .query(
             r#"SELECT "id", "title", "status"::text, "totalAmount"::float8, "patientDue"::float8, "createdAt"
@@ -351,7 +442,7 @@ pub async fn patient_portal_workspace(
         }
     }
 
-    let treatment_plans: Vec<PortalTreatmentPlanSummary> = plan_rows
+    Ok(plan_rows
         .into_iter()
         .map(|row| {
             let pid: String = row.get(0);
@@ -380,8 +471,16 @@ pub async fn patient_portal_workspace(
                 created_at: iso_utc(created_dt),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_patient_files(scope: &Scope<'_>) -> ApiResult<Vec<PortalPatientFileSummary>> {
+    let Scope {
+        db,
+        org_id,
+        patient_id,
+        ..
+    } = *scope;
     let file_rows = db
         .query(
             r#"SELECT "id", "category", "title", "fileName", "mimeType", "sourceType", "url", "createdAt"
@@ -394,7 +493,7 @@ pub async fn patient_portal_workspace(
         )
         .await?;
 
-    let patient_files: Vec<PortalPatientFileSummary> = file_rows
+    Ok(file_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -416,8 +515,18 @@ pub async fn patient_portal_workspace(
                 created_at: vietnam_datetime_english(created_dt),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_treatment_services(
+    scope: &Scope<'_>,
+) -> ApiResult<Vec<PortalTreatmentServiceSummary>> {
+    let Scope {
+        db,
+        org_id,
+        patient_id,
+        ..
+    } = *scope;
     let service_rows = db
         .query(
             r#"SELECT
@@ -443,7 +552,7 @@ pub async fn patient_portal_workspace(
         )
         .await?;
 
-    let treatment_services: Vec<PortalTreatmentServiceSummary> = service_rows
+    Ok(service_rows
         .into_iter()
         .map(|row| {
             let status_raw: String = row.get(4);
@@ -463,34 +572,7 @@ pub async fn patient_portal_workspace(
                 updated_at: vietnam_datetime_english(updated_dt),
             }
         })
-        .collect();
-
-    let can_mutate = has_any_role(auth.session.role_context(), PORTAL_MUTATE_ROLES);
-
-    Ok(Json(PatientPortalWorkspace {
-        source: "database",
-        can_mutate,
-        message: None,
-        patient: Some(PortalPatientSummary {
-            id: patient_id,
-            name: patient_name,
-            clinic_id: patient_clinic_id,
-            clinic: clinic_name,
-            phone,
-            email,
-            consent: if latest_consent_status.as_deref() == Some("GRANTED") {
-                "Granted"
-            } else {
-                "Needs renewal"
-            },
-        }),
-        appointments,
-        invoices,
-        outstanding_balance,
-        treatment_plans,
-        patient_files,
-        treatment_services,
-    }))
+        .collect())
 }
 
 fn treatment_service_status_label(status: &str) -> String {

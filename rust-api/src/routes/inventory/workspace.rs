@@ -192,7 +192,54 @@ pub async fn inventory_workspace(
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+    };
+    let clinics = load_clinics(&scope).await?;
+    let suppliers = load_suppliers(&scope).await?;
+    let item_groups = load_item_groups(&scope).await?;
+    let tags = load_tags(&scope).await?;
+    let items = load_items(&scope).await?;
+    let movements = load_movements(&scope).await?;
+    let lots = load_lots(&scope).await?;
+    let purchase_orders = load_purchase_orders(&scope).await?;
+    let equipment_assets = load_equipment(&scope).await?;
+    let maintenance_tasks = load_maintenance_tasks(&scope).await?;
 
+    let can_mutate = can_mutate_inventory(&auth);
+
+    Ok(Json(InventoryWorkspace {
+        source: "database",
+        can_mutate,
+        message: None,
+        clinics,
+        suppliers,
+        item_groups,
+        tags,
+        items,
+        movements,
+        lots,
+        purchase_orders,
+        equipment_assets,
+        maintenance_tasks,
+    }))
+}
+
+/// Which records the screen shows.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+}
+
+async fn load_clinics(scope: &Scope<'_>) -> ApiResult<Vec<InventoryClinicOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let clinic_rows = db
         .query(
             r#"SELECT "id", "name"
@@ -203,14 +250,17 @@ pub async fn inventory_workspace(
             &[org_id, clinic_ids],
         )
         .await?;
-    let clinics: Vec<InventoryClinicOption> = clinic_rows
+    Ok(clinic_rows
         .into_iter()
         .map(|row| InventoryClinicOption {
             id: row.get(0),
             name: row.get(1),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_suppliers(scope: &Scope<'_>) -> ApiResult<Vec<InventorySupplierSummary>> {
+    let Scope { db, org_id, .. } = *scope;
     let supplier_rows = db
         .query(
             r#"SELECT "id", "code", "name", "phone", "email", "active"
@@ -220,7 +270,7 @@ pub async fn inventory_workspace(
             &[org_id],
         )
         .await?;
-    let suppliers: Vec<InventorySupplierSummary> = supplier_rows
+    Ok(supplier_rows
         .into_iter()
         .map(|row| InventorySupplierSummary {
             id: row.get(0),
@@ -230,8 +280,11 @@ pub async fn inventory_workspace(
             email: row.get(4),
             active: row.get(5),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_item_groups(scope: &Scope<'_>) -> ApiResult<Vec<InventoryItemGroupSummary>> {
+    let Scope { db, org_id, .. } = *scope;
     let group_rows = db
         .query(
             r#"SELECT "id", "code", "name", "sortOrder", "active"
@@ -241,7 +294,7 @@ pub async fn inventory_workspace(
             &[org_id],
         )
         .await?;
-    let item_groups: Vec<InventoryItemGroupSummary> = group_rows
+    Ok(group_rows
         .into_iter()
         .map(|row| InventoryItemGroupSummary {
             id: row.get(0),
@@ -250,8 +303,11 @@ pub async fn inventory_workspace(
             sort_order: row.get(3),
             active: row.get(4),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_tags(scope: &Scope<'_>) -> ApiResult<Vec<InventoryTagSummary>> {
+    let Scope { db, org_id, .. } = *scope;
     let tag_rows = db
         .query(
             r#"SELECT "id", "code", "name", "color", "sortOrder", "active"
@@ -261,7 +317,7 @@ pub async fn inventory_workspace(
             &[org_id],
         )
         .await?;
-    let tags: Vec<InventoryTagSummary> = tag_rows
+    Ok(tag_rows
         .into_iter()
         .map(|row| InventoryTagSummary {
             id: row.get(0),
@@ -271,8 +327,15 @@ pub async fn inventory_workspace(
             sort_order: row.get(4),
             active: row.get(5),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_items(scope: &Scope<'_>) -> ApiResult<Vec<InventoryItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let item_rows = db
         .query(
             r#"SELECT
@@ -338,7 +401,7 @@ pub async fn inventory_workspace(
         }
     }
 
-    let items: Vec<InventoryItemSummary> = item_rows
+    Ok(item_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -362,8 +425,15 @@ pub async fn inventory_workspace(
                 tags: item_tags,
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_movements(scope: &Scope<'_>) -> ApiResult<Vec<InventoryMovementSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let movement_rows = db
         .query(
             r#"SELECT
@@ -389,7 +459,7 @@ pub async fn inventory_workspace(
             &[org_id, clinic_ids],
         )
         .await?;
-    let movements: Vec<InventoryMovementSummary> = movement_rows
+    Ok(movement_rows
         .into_iter()
         .map(|row| {
             let created_at = row.get::<_, PrimitiveDateTime>(11).assume_utc();
@@ -408,8 +478,15 @@ pub async fn inventory_workspace(
                 created_at: vietnam_datetime_short(created_at),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_lots(scope: &Scope<'_>) -> ApiResult<Vec<InventoryLotSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let lot_rows = db
         .query(
             r#"SELECT
@@ -432,7 +509,7 @@ pub async fn inventory_workspace(
             &[org_id, clinic_ids],
         )
         .await?;
-    let lots: Vec<InventoryLotSummary> = lot_rows
+    Ok(lot_rows
         .into_iter()
         .map(|row| {
             let expires_at = row
@@ -452,8 +529,15 @@ pub async fn inventory_workspace(
                 quantity_on_hand: row.get(9),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_purchase_orders(scope: &Scope<'_>) -> ApiResult<Vec<PurchaseOrderSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let po_rows = db
         .query(
             r#"SELECT
@@ -518,7 +602,7 @@ pub async fn inventory_workspace(
         }
     }
 
-    let purchase_orders: Vec<PurchaseOrderSummary> = po_rows
+    Ok(po_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -547,8 +631,15 @@ pub async fn inventory_workspace(
                 lines,
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_equipment(scope: &Scope<'_>) -> ApiResult<Vec<EquipmentAssetSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let asset_rows = db
         .query(
             r#"SELECT
@@ -603,7 +694,7 @@ pub async fn inventory_workspace(
         }
     }
 
-    let equipment_assets: Vec<EquipmentAssetSummary> = asset_rows
+    Ok(asset_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -635,8 +726,15 @@ pub async fn inventory_workspace(
                 open_maintenance_count,
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_maintenance_tasks(scope: &Scope<'_>) -> ApiResult<Vec<MaintenanceTaskSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+    } = *scope;
     let task_rows = db
         .query(
             r#"SELECT
@@ -659,7 +757,7 @@ pub async fn inventory_workspace(
             &[org_id, clinic_ids],
         )
         .await?;
-    let maintenance_tasks: Vec<MaintenanceTaskSummary> = task_rows
+    Ok(task_rows
         .into_iter()
         .map(|row| {
             let due_at = row.get::<_, PrimitiveDateTime>(5).assume_utc();
@@ -678,25 +776,7 @@ pub async fn inventory_workspace(
                 notes: row.get(8),
             }
         })
-        .collect();
-
-    let can_mutate = can_mutate_inventory(&auth);
-
-    Ok(Json(InventoryWorkspace {
-        source: "database",
-        can_mutate,
-        message: None,
-        clinics,
-        suppliers,
-        item_groups,
-        tags,
-        items,
-        movements,
-        lots,
-        purchase_orders,
-        equipment_assets,
-        maintenance_tasks,
-    }))
+        .collect())
 }
 
 fn normalize_asset_status_or_active(status: &str) -> &'static str {

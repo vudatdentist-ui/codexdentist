@@ -127,7 +127,45 @@ pub async fn pharmacy_workspace(
         .filter(|s| !s.is_empty());
 
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    };
+    let patients = load_patients(&scope).await?;
+    let medications = load_medications(&scope).await?;
+    let templates = load_templates(&scope).await?;
+    let prescriptions = load_prescriptions(&scope).await?;
 
+    let can_mutate = can_mutate_pharmacy(&auth);
+
+    Ok(Json(PharmacyWorkspace {
+        source: "database",
+        can_mutate,
+        message: None,
+        patients,
+        medications,
+        templates,
+        prescriptions,
+    }))
+}
+
+/// Which records the screen shows.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+    patient_id: Option<&'a str>,
+}
+
+async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<PharmacyPatientOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let patient_rows = db
         .query(
             r#"SELECT "id", "fullName", "phone", "clinicId", COALESCE("medicalAlerts", ARRAY[]::text[])
@@ -139,7 +177,7 @@ pub async fn pharmacy_workspace(
             &[org_id, clinic_ids, &patient_id],
         )
         .await?;
-    let patients: Vec<PharmacyPatientOption> = patient_rows
+    Ok(patient_rows
         .into_iter()
         .map(|row| PharmacyPatientOption {
             id: row.get(0),
@@ -148,8 +186,11 @@ pub async fn pharmacy_workspace(
             clinic_id: row.get(3),
             medical_alerts: row.get::<_, Option<Vec<String>>>(4).unwrap_or_default(),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_medications(scope: &Scope<'_>) -> ApiResult<Vec<MedicationCatalogSummary>> {
+    let Scope { db, org_id, .. } = *scope;
     let medication_rows = db
         .query(
             r#"SELECT
@@ -161,7 +202,7 @@ pub async fn pharmacy_workspace(
             &[org_id],
         )
         .await?;
-    let medications: Vec<MedicationCatalogSummary> = medication_rows
+    Ok(medication_rows
         .into_iter()
         .map(|row| MedicationCatalogSummary {
             id: row.get(0),
@@ -177,8 +218,16 @@ pub async fn pharmacy_workspace(
             warnings: row.get(10),
             active: row.get(11),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_templates(scope: &Scope<'_>) -> ApiResult<Vec<PrescriptionTemplateSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let template_rows = db
         .query(
             r#"SELECT "id", "code", "name", "diagnosis", "instructions", "active"
@@ -224,7 +273,7 @@ pub async fn pharmacy_workspace(
         }
     }
 
-    let templates: Vec<PrescriptionTemplateSummary> = template_rows
+    Ok(template_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -239,8 +288,16 @@ pub async fn pharmacy_workspace(
                 items: dedupe_template_items(raw_items),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_prescriptions(scope: &Scope<'_>) -> ApiResult<Vec<PrescriptionSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let rx_rows = db
         .query(
             r#"SELECT
@@ -302,7 +359,7 @@ pub async fn pharmacy_workspace(
         }
     }
 
-    let prescriptions: Vec<PrescriptionSummary> = rx_rows
+    Ok(rx_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -334,19 +391,7 @@ pub async fn pharmacy_workspace(
                 items,
             }
         })
-        .collect();
-
-    let can_mutate = can_mutate_pharmacy(&auth);
-
-    Ok(Json(PharmacyWorkspace {
-        source: "database",
-        can_mutate,
-        message: None,
-        patients,
-        medications,
-        templates,
-        prescriptions,
-    }))
+        .collect())
 }
 
 pub(super) fn dedupe_template_items(

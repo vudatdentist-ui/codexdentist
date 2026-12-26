@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::access::PatientScopeQuery;
 use crate::dates::{iso_utc, vietnam_datetime_short};
-use crate::error::ApiError;
+use crate::error::{ApiError, ApiResult};
 use crate::input::non_empty;
 use crate::odontogram::{OdontogramData, normalize_odontogram_data};
 use crate::permissions::{AppRole, ViewKey, has_any_role};
@@ -136,10 +136,46 @@ pub async fn journey_records_workspace(
     let now = OffsetDateTime::now_utc();
     let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        auth: &auth,
+        now,
+        patient_id,
+    };
+    let states = load_states(&scope).await?;
+    let odontograms = load_odontograms(&scope).await?;
+    let comments = load_comments(&scope).await?;
 
+    let can_mutate = has_any_role(auth.session.role_context(), MUTABLE_JOURNEY_ROLES);
+
+    Ok(Json(JourneyRecordsWorkspace {
+        source: "database",
+        can_mutate,
+        message: None,
+        states,
+        odontograms,
+        comments,
+    }))
+}
+
+/// Who is asking, for which patient, and as of when.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    auth: &'a AuthContext,
+    now: OffsetDateTime,
+    patient_id: Option<&'a str>,
+}
+
+async fn load_states(scope: &Scope<'_>) -> ApiResult<Vec<PatientJourneyStateSummary>> {
+    let Scope {
+        db,
+        auth,
+        now,
+        patient_id,
+    } = *scope;
     let state_rows = query_with_access(
-        &db,
-        &auth,
+        db,
+        auth,
         now,
         patient_id,
         r#"SELECT
@@ -159,7 +195,7 @@ pub async fn journey_records_workspace(
     )
     .await?;
 
-    let states: Vec<PatientJourneyStateSummary> = state_rows
+    Ok(state_rows
         .into_iter()
         .map(|row| {
             let updated_at = row.get::<_, PrimitiveDateTime>(6).assume_utc();
@@ -174,11 +210,19 @@ pub async fn journey_records_workspace(
                 updated_by_name: row.get(7),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_odontograms(scope: &Scope<'_>) -> ApiResult<Vec<PatientOdontogramSummary>> {
+    let Scope {
+        db,
+        auth,
+        now,
+        patient_id,
+    } = *scope;
     let odontogram_rows = query_with_access(
-        &db,
-        &auth,
+        db,
+        auth,
         now,
         patient_id,
         r#"SELECT
@@ -203,7 +247,7 @@ pub async fn journey_records_workspace(
     )
     .await?;
 
-    let odontograms: Vec<PatientOdontogramSummary> = odontogram_rows
+    Ok(odontogram_rows
         .into_iter()
         .filter_map(|row| {
             let initial_raw: Value = row.get(3);
@@ -255,11 +299,19 @@ pub async fn journey_records_workspace(
                 updated_by_name: row.get(12),
             })
         })
-        .collect();
+        .collect())
+}
 
+async fn load_comments(scope: &Scope<'_>) -> ApiResult<Vec<JourneyCommentSummary>> {
+    let Scope {
+        db,
+        auth,
+        now,
+        patient_id,
+    } = *scope;
     let comment_rows = query_with_access(
-        &db,
-        &auth,
+        db,
+        auth,
         now,
         patient_id,
         r#"SELECT
@@ -339,7 +391,7 @@ pub async fn journey_records_workspace(
         }
     }
 
-    let comments: Vec<JourneyCommentSummary> = raw_comments
+    Ok(raw_comments
         .into_iter()
         .map(|comment| {
             let mut attachments = attachments_by_comment
@@ -376,18 +428,7 @@ pub async fn journey_records_workspace(
                 created_at_iso: iso_utc(comment.created_at),
             }
         })
-        .collect();
-
-    let can_mutate = has_any_role(auth.session.role_context(), MUTABLE_JOURNEY_ROLES);
-
-    Ok(Json(JourneyRecordsWorkspace {
-        source: "database",
-        can_mutate,
-        message: None,
-        states,
-        odontograms,
-        comments,
-    }))
+        .collect())
 }
 
 #[cfg(test)]

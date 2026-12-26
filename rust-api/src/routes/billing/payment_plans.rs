@@ -2,8 +2,8 @@ use super::invoices::next_document_no;
 use crate::AppState;
 use crate::dates::{VIETNAM, end_of_day_or, iso_utc};
 use crate::db::{
-    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
-    write_audit_log,
+    AuditLogEntry, begin_serializable, database_actor_id, generate_id, lock_resources_ordered,
+    to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{MAX_DESCRIPTION_LEN, MAX_ID_LEN, optional_text, required_text};
@@ -232,11 +232,7 @@ pub async fn create_payment_plan(
     let now = to_utc_primitive(now_utc);
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     lock_resources_ordered(&tx, &[("patient", patient_id.as_str())]).await?;
 
