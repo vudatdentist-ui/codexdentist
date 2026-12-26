@@ -25,7 +25,7 @@ export async function createTestClinic(prisma, label) {
     const email = `${role.toLowerCase()}-${randomUUID().slice(0, 8)}@example.test`;
     const user = await prisma.user.create({ data: { organizationId, email, fullName: `${role} ${suffix}`, passwordHash, role, active: true, mustChangePassword: false } });
     await prisma.userClinic.createMany({ data: clinicIds.map((id) => ({ userId: user.id, clinicId: id })) });
-    return { id: user.id, email, cookie: await login(email, password) };
+    return { id: user.id, email, password, cookie: await login(email, password) };
   };
   let patients = 0;
   const addPatient = (data = {}) => prisma.patient.create({ data: { organizationId, clinicId, fullName: `Patient ${++patients} ${suffix}`, phone: `${suffix}-${patients}`, medicalAlerts: [], ...data } });

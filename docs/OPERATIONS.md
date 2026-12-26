@@ -262,6 +262,8 @@ An operator releases one exact commit at a time:
    policy, networks and mounts. Copy the environment in memory; never print it.
 6. From the proxy network, require a healthy container, `/api/v1/readiness` with
    `runtime=rust` and the expected migration count, and `/login` with HSTS.
+   Readiness also refuses a migration history that differs from the image and a
+   private file folder that is not a mounted, writable, app-owned (0700) volume.
 7. Save the route file, point it at the candidate's IP and verify the public site.
 8. Rename the old container to `codexdentist-rollback-<short SHA>` and stop it,
    then rename the candidate to `codexdentist-standalone-live`. The nightly backup

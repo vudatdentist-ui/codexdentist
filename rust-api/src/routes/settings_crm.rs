@@ -867,7 +867,7 @@ pub async fn settings_workspace(
 ) -> ApiResult<Json<SettingsWorkspace>> {
     auth.require_view(ViewKey::Settings)?;
 
-    let can_manage_systems = state.config.is_super_admin_email(&auth.session.email);
+    let can_manage_systems = auth.is_platform_operator(&state.config);
     let manages_all_clinics = can_use_all_clinics(auth.session.role_context());
     let org_id = &auth.session.organization_id;
     let db = state.pool.get().await?;
@@ -1474,7 +1474,7 @@ pub async fn create_organization(
     Json(payload): Json<CreateOrganizationRequest>,
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     auth.require_view(ViewKey::Settings)?;
-    if !state.config.is_super_admin_email(&auth.session.email) {
+    if !auth.is_platform_operator(&state.config) {
         return Err(ApiError::Forbidden);
     }
 
@@ -1627,7 +1627,7 @@ pub async fn create_staff(
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let manages_all_clinics = can_use_all_clinics(auth.session.role_context());
 
     let full_name = require_trimmed(&payload.full_name, MAX_NAME_LEN, "fullName is required.")?;
@@ -1829,7 +1829,7 @@ pub async fn create_staff_password_setup_link(
         ));
     }
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -1931,7 +1931,7 @@ pub async fn create_clinic(
         "organizationId is too long.",
     )?;
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
@@ -2035,7 +2035,7 @@ pub async fn update_clinic(
         "phone is too long.",
     )?;
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
@@ -2106,7 +2106,7 @@ pub async fn toggle_clinic_status(
 
     let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
     let active = parse_flexible_bool(&payload.active);
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
@@ -2181,7 +2181,7 @@ pub async fn create_chair(
         "specialty is too long.",
     )?;
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
 
@@ -2249,7 +2249,7 @@ pub async fn update_chair(
         "specialty is too long.",
     )?;
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
 
@@ -2318,7 +2318,7 @@ pub async fn toggle_chair_status(
     let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
     let active = parse_flexible_bool(&payload.active);
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
@@ -2440,7 +2440,7 @@ pub async fn create_chain(
         _ => None,
     };
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let new_owner_hash = if owner_mode == "new" {
         if !can_assign_staff_roles(&auth, is_super_admin, &[AppRole::AreaManager]) {
             return Err(ApiError::Forbidden);
@@ -2823,7 +2823,7 @@ pub async fn update_staff_role(
         "assignmentClinicId is too long.",
     )?;
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let manages_all_clinics = can_use_all_clinics(auth.session.role_context());
 
     if !can_assign_staff_roles(&auth, is_super_admin, &roles) {
@@ -3101,7 +3101,7 @@ pub async fn update_staff_profile(
     let date_of_birth = parse_optional_vietnam_date(payload.date_of_birth.as_deref())?;
     let base_salary = parse_optional_decimal(payload.base_salary.as_ref())?;
 
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let manages_all_clinics = can_use_all_clinics(auth.session.role_context());
 
     if let Some(ref cid) = clinic_id
@@ -3309,7 +3309,7 @@ pub async fn toggle_staff_status(
     }
 
     let active = parse_flexible_bool(&payload.active);
-    let is_super_admin = state.config.is_super_admin_email(&auth.session.email);
+    let is_super_admin = auth.is_platform_operator(&state.config);
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);

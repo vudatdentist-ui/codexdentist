@@ -3,6 +3,7 @@
 
 use crate::AppState;
 use crate::db::{generate_id, to_utc_primitive};
+use crate::durable_storage::storage_problem;
 use crate::error::{ApiError, ApiResult};
 use crate::session::AuthContext;
 use axum::Json;
@@ -171,6 +172,10 @@ pub async fn ensure_uploads_allowed(
 }
 
 pub fn storage_root(state: &AppState) -> ApiResult<PathBuf> {
+    if let Some(problem) = storage_problem(&state.config) {
+        eprintln!("private_storage_unavailable reason={problem}");
+        return Err(ApiError::ServiceUnavailable);
+    }
     state
         .config
         .patient_file_storage_dir

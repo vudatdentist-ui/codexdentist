@@ -1,9 +1,12 @@
 use crate::AppState;
+use crate::durable_storage::storage_problem;
+use crate::migrate::{HistoryDifference, shipped_history_difference};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use std::collections::HashMap;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -43,7 +46,7 @@ pub async fn readiness(State(state): State<AppState>) -> Response {
         .format(&Rfc3339)
         .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned());
 
-    let mut checks = Vec::with_capacity(2);
+    let mut checks = Vec::with_capacity(3);
     let mut applied_migrations: i64 = 0;
 
     let db_conn = state.pool.get().await;
@@ -86,44 +89,32 @@ pub async fn readiness(State(state): State<AppState>) -> Response {
         });
     }
 
-    let migration_row = db
-        .query_one(
-            r#"SELECT
-                COUNT(*) FILTER (WHERE "finished_at" IS NOT NULL AND "rolled_back_at" IS NULL)::bigint,
-                COUNT(*) FILTER (WHERE "finished_at" IS NULL AND "rolled_back_at" IS NULL)::bigint
-               FROM "_prisma_migrations""#,
-            &[],
-        )
-        .await;
+    let migrations = match applied_migration_history(&db).await {
+        Ok(applied) => {
+            applied_migrations = i64::try_from(applied.len()).unwrap_or(i64::MAX);
+            migration_problem(applied, state.config.is_production)
+        }
+        Err(problem) => Some(problem),
+    };
+    checks.push(match migrations {
+        None => ReadinessCheck {
+            name: "migrations",
+            status: "ok",
+            details: Some(format!("{applied_migrations} migrations verified")),
+        },
+        Some(problem) => ReadinessCheck {
+            name: "migrations",
+            status: "fail",
+            details: Some(problem),
+        },
+    });
 
-    match migration_row {
-        Ok(row) => {
-            applied_migrations = row.get(0);
-            let unfinished: i64 = row.get(1);
-            if unfinished == 0 && applied_migrations > 0 {
-                checks.push(ReadinessCheck {
-                    name: "migrations",
-                    status: "ok",
-                    details: Some(format!("{applied_migrations} migrations verified")),
-                });
-            } else {
-                checks.push(ReadinessCheck {
-                    name: "migrations",
-                    status: "fail",
-                    details: Some(format!(
-                        "applied={applied_migrations}, unfinished={unfinished}"
-                    )),
-                });
-            }
-        }
-        Err(_) => {
-            checks.push(ReadinessCheck {
-                name: "migrations",
-                status: "fail",
-                details: Some("Migration table unavailable".to_owned()),
-            });
-        }
-    }
+    let storage = storage_problem(&state.config);
+    checks.push(ReadinessCheck {
+        name: "private-files",
+        status: if storage.is_some() { "fail" } else { "ok" },
+        details: storage.map(str::to_owned),
+    });
 
     let has_failure = checks.iter().any(|check| check.status == "fail");
     let status_code = if has_failure {
@@ -143,4 +134,39 @@ pub async fn readiness(State(state): State<AppState>) -> Response {
         }),
     )
         .into_response()
+}
+
+async fn applied_migration_history(
+    db: &deadpool_postgres::Object,
+) -> Result<HashMap<String, String>, String> {
+    let rows = db
+        .query(
+            r#"SELECT "migration_name", "checksum", "finished_at" IS NOT NULL
+               FROM "_prisma_migrations"
+               WHERE "rolled_back_at" IS NULL"#,
+            &[],
+        )
+        .await
+        .map_err(|_| "Migration table unavailable".to_owned())?;
+    if let Some(row) = rows.iter().find(|row| !row.get::<_, bool>(2)) {
+        return Err(format!("Unfinished migration {}", row.get::<_, String>(0)));
+    }
+    Ok(rows.iter().map(|row| (row.get(0), row.get(1))).collect())
+}
+
+fn migration_problem(applied: HashMap<String, String>, is_production: bool) -> Option<String> {
+    if applied.is_empty() {
+        return Some("No migration has been applied".to_owned());
+    }
+    match shipped_history_difference(applied) {
+        Ok(difference) if difference == HistoryDifference::default() => None,
+        Ok(difference) => Some(format!(
+            "missing={}, changed={}, unexpected={}",
+            difference.missing.len(),
+            difference.changed.len(),
+            difference.unexpected.len()
+        )),
+        Err(_) if is_production => Some("The release carries no migrations".to_owned()),
+        Err(_) => None,
+    }
 }
