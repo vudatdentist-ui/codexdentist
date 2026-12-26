@@ -123,6 +123,9 @@ their own copy (`API_BINARY` names the binary), the others use the running one.
 the same server, each on tenants it creates: voids, refunds, corrections,
 commission races and dashboard/report agreement; then booking, stock, lab,
 sterilization, bank codes, attached files, retention and notification claims.
+`npm run test:platform-rules` checks what holds everywhere: operator addresses,
+all-or-nothing sign-up, screens that only read, exact money and dates, and printed
+numbers. `test:billing` and `test:data-integrity` then inspect what the suites left.
 Every form with a file field must store the file with its record or refuse both.
 A mail server that presents any certificate but the configured one must be refused.
 

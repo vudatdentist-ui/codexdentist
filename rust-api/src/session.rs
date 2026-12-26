@@ -1,10 +1,11 @@
 use crate::AppState;
+use crate::config::AppConfig;
 use crate::db::to_utc_primitive;
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{
     ActionKey, AppRole, RoleAssignment, RoleContext, ViewKey, accessible_clinic_ids,
     can_access_view, can_perform_action, can_use_all_clinics, default_clinic_id, effective_roles,
-    normalize_role_assignments, primary_role_for_roles, roles_from_assignments,
+    has_any_role, normalize_role_assignments, primary_role_for_roles, roles_from_assignments,
 };
 use crate::security::{
     extract_hostname, is_neutral_app_hostname, is_shared_app_hostname,
@@ -77,6 +78,19 @@ pub struct AuthContext {
 }
 
 impl AuthContext {
+    /// The right to manage every organization. The address alone is not enough: it must
+    /// belong to an Owner, and never to a workspace somebody opened for themselves.
+    pub fn is_platform_operator(&self, config: &AppConfig) -> bool {
+        let everywhere = RoleContext {
+            active_clinic_id: None,
+            ..self.session.role_context()
+        };
+        !self.session.is_demo
+            && self.session.workspace_expires_at.is_none()
+            && has_any_role(everywhere, &[AppRole::Owner])
+            && config.is_super_admin_email(&self.session.email)
+    }
+
     pub fn can_access_view(&self, view: ViewKey) -> bool {
         can_access_view(self.session.role_context(), view)
     }

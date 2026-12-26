@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use time::OffsetDateTime;
 
 const CREATE_PRISMA_MIGRATIONS_TABLE_SQL: &str = r#"
@@ -37,6 +38,8 @@ pub struct MigrationStatus {
     pub pending: Vec<String>,
     pub unfinished: Vec<String>,
     pub checksum_mismatches: Vec<String>,
+    /// Applied here but absent from this release.
+    pub unexpected: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -52,6 +55,59 @@ pub fn compute_checksum(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     hex::encode(hasher.finalize())
+}
+
+/// The first bytes of this migration had mixed line endings; the SQL is the same.
+const FIRST_SOURCE_COMMISSION: (&str, &str) = (
+    "20260516090000_source_commission",
+    "578975509b6eede77797d42ece4d3f93ee5635c8b218abb4894b7191537efae7",
+);
+const CURRENT_SOURCE_COMMISSION: &str =
+    "d31229374b52e7a29228b90fe34afbb9d664a9acdee31c530a3a3288f068ba9b";
+
+fn checksum_matches(migration: &MigrationFile, applied: &str) -> bool {
+    applied == migration.checksum
+        || ((migration.name.as_str(), applied) == FIRST_SOURCE_COMMISSION
+            && migration.checksum == CURRENT_SOURCE_COMMISSION)
+}
+
+/// What differs between the applied migrations (name and checksum) and this release.
+fn compare_history(
+    migrations: &[MigrationFile],
+    mut applied: HashMap<String, String>,
+) -> HistoryDifference {
+    let mut difference = HistoryDifference::default();
+    for migration in migrations {
+        match applied.remove(&migration.name) {
+            Some(checksum) if checksum_matches(migration, &checksum) => {}
+            Some(_) => difference.changed.push(migration.name.clone()),
+            None => difference.missing.push(migration.name.clone()),
+        }
+    }
+    difference.unexpected = applied.into_keys().collect();
+    difference.unexpected.sort();
+    difference
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct HistoryDifference {
+    pub missing: Vec<String>,
+    pub changed: Vec<String>,
+    pub unexpected: Vec<String>,
+}
+
+/// Compares applied migrations with the ones shipped beside this program, which do
+/// not change while it runs.
+pub fn shipped_history_difference(
+    applied: HashMap<String, String>,
+) -> Result<HistoryDifference, String> {
+    static SHIPPED: OnceLock<Result<Vec<MigrationFile>, String>> = OnceLock::new();
+    let shipped = SHIPPED
+        .get_or_init(|| resolve_migrations_dir(None).and_then(|dir| discover_migrations(&dir)));
+    shipped
+        .as_deref()
+        .map(|migrations| compare_history(migrations, applied))
+        .map_err(Clone::clone)
 }
 
 pub fn resolve_migrations_dir(explicit: Option<&Path>) -> Result<PathBuf, String> {
@@ -422,28 +478,21 @@ pub async fn get_migration_status(pool: &Pool, dir: &Path) -> Result<MigrationSt
 
     let unfinished: Vec<String> = unfinished_rows.into_iter().map(|row| row.get(0)).collect();
 
-    let mut applied = Vec::new();
-    let mut pending = Vec::new();
-    let mut checksum_mismatches = Vec::new();
-
-    for migration in &migrations {
-        if let Some(db_checksum) = applied_map.get(&migration.name) {
-            applied.push(migration.name.clone());
-            if db_checksum != &migration.checksum {
-                checksum_mismatches.push(migration.name.clone());
-            }
-        } else {
-            pending.push(migration.name.clone());
-        }
-    }
+    let applied = migrations
+        .iter()
+        .map(|migration| migration.name.clone())
+        .filter(|name| applied_map.contains_key(name))
+        .collect();
+    let difference = compare_history(&migrations, applied_map);
 
     Ok(MigrationStatus {
         migrations_dir: dir.display().to_string(),
         total_on_disk: migrations.len(),
         applied,
-        pending,
+        pending: difference.missing,
         unfinished,
-        checksum_mismatches,
+        checksum_mismatches: difference.changed,
+        unexpected: difference.unexpected,
     })
 }
 
@@ -567,6 +616,45 @@ pub async fn apply_pending_migrations(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn history_must_be_the_shipped_one() {
+        let file = |name: &str, checksum: &str| MigrationFile {
+            name: name.to_owned(),
+            sql: String::new(),
+            checksum: checksum.to_owned(),
+            statement_count: 1,
+        };
+        let applied = |entries: &[(&str, &str)]| {
+            entries
+                .iter()
+                .map(|(name, checksum)| ((*name).to_owned(), (*checksum).to_owned()))
+                .collect::<HashMap<_, _>>()
+        };
+        let shipped = [file("1_a", "aa"), file("2_b", "bb")];
+        assert_eq!(
+            compare_history(&shipped, applied(&[("1_a", "aa"), ("2_b", "bb")])),
+            HistoryDifference::default()
+        );
+        assert_eq!(
+            compare_history(&shipped, applied(&[("1_a", "other"), ("3_c", "cc")])),
+            HistoryDifference {
+                missing: vec!["2_b".to_owned()],
+                changed: vec!["1_a".to_owned()],
+                unexpected: vec!["3_c".to_owned()],
+            }
+        );
+        // Only the recorded first version of that one migration is accepted.
+        let (name, first) = FIRST_SOURCE_COMMISSION;
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../prisma/migrations");
+        let on_disk = discover_migrations(&folder).unwrap();
+        let current = on_disk.iter().find(|item| item.name == name).unwrap();
+        assert!(checksum_matches(current, first));
+        assert!(checksum_matches(current, CURRENT_SOURCE_COMMISSION));
+        assert!(!checksum_matches(current, "00"));
+        assert!(!checksum_matches(&file("1_a", "aa"), first));
+        assert!(!checksum_matches(&file(name, "edited"), first));
+    }
 
     #[test]
     fn checksum_matches_known_sha256_hex() {

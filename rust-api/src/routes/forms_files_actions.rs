@@ -8,7 +8,8 @@ use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use crate::uploads::{
     PatientFileDetails, PatientFileOwner, UploadedFile, commit_staged_patient_file,
-    ensure_uploads_allowed, release_failed_upload, stage_patient_file, verify_sha256_constant_time,
+    ensure_uploads_allowed, release_failed_upload, stage_patient_file, storage_root,
+    verify_sha256_constant_time,
 };
 use axum::Json;
 use axum::body::Body;
@@ -858,11 +859,7 @@ pub async fn upload_patient_file(
         return Err(ApiError::Forbidden);
     }
 
-    let storage_root = state
-        .config
-        .patient_file_storage_dir
-        .clone()
-        .ok_or(ApiError::ServiceUnavailable)?;
+    let storage_root = storage_root(&state)?;
 
     let mut patient_id = String::new();
     let mut title = String::new();

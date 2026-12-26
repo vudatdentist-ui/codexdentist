@@ -86,9 +86,11 @@ pub fn generate_id(prefix: &str) -> ApiResult<String> {
     Ok(format!("{prefix}{}", hex::encode(bytes)))
 }
 
+/// Whole milliseconds, as the columns keep them: a finer value would be rounded when
+/// stored, often to a moment later than the value it is compared with.
 pub fn to_utc_primitive(dt: OffsetDateTime) -> PrimitiveDateTime {
     let utc = dt.to_offset(UtcOffset::UTC);
-    PrimitiveDateTime::new(utc.date(), utc.time())
+    PrimitiveDateTime::new(utc.date(), utc.time().truncate_to_millisecond())
 }
 
 pub struct AuditLogEntry<'a> {
@@ -163,6 +165,14 @@ pub fn advisory_lock_key(namespace: &str, resource_id: &str) -> i64 {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stored_moments_are_never_later_than_the_moment_itself() {
+        let moment = OffsetDateTime::from_unix_timestamp_nanos(1_700_000_000_318_900_000).unwrap();
+        let stored = to_utc_primitive(moment);
+        assert_eq!(stored.nanosecond(), 318_000_000);
+        assert!(stored.assume_utc() <= moment);
+    }
 
     #[test]
     fn strips_prisma_schema_query_parameter() {

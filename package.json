@@ -40,6 +40,7 @@
     "test:integration-vault-db": "node scripts/integration-vault-postgres.cjs",
     "test:money-rules": "node scripts/money-rules-smoke.mjs",
     "test:clinic-rules": "node scripts/clinic-rules-smoke.mjs",
+    "test:platform-rules": "node scripts/platform-rules-smoke.mjs",
     "test:billing": "node scripts/billing-edge-smoke.mjs",
     "test:billing-concurrency": "node scripts/billing-concurrency-smoke.mjs",
     "test:source-commission": "node scripts/source-commission-smoke.mjs",

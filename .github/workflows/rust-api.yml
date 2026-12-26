@@ -361,6 +361,8 @@ jobs:
 
       - name: Security, tenant, permission, workflow and file tests against the production server
         run: |
+          # First: the operator address must still be free.
+          npm run test:platform-rules
           npm run test:smoke
           npm run test:security-runtime
           npm run test:tenant
@@ -372,6 +374,9 @@ jobs:
           npm run test:api-contract
           npm run test:money-rules
           npm run test:clinic-rules
+          # What all of the above left behind must still add up.
+          npm run test:billing
+          npm run test:data-integrity
         env:
           NODE_ENV: test
 
@@ -385,6 +390,23 @@ jobs:
         env:
           NODE_ENV: test
           LANDING_QA_BASE_URL: http://127.0.0.1:8080
+
+      - name: Core treatment, assistant, passkey and reminder journeys
+        shell: bash
+        env:
+          NODE_ENV: test
+        run: |
+          set -euo pipefail
+          journey() {
+            local url="postgresql://codexdentist:codexdentist@127.0.0.1:5432/$1"
+            psql "$DATABASE_ADMIN_URL" -q -c "CREATE DATABASE $1"
+            DATABASE_URL="$url" ./rust-api/target/release/codexdentist-api --migrate --migrations-dir ./prisma/migrations
+            DATABASE_URL="$url" node "scripts/$2"
+          }
+          DATABASE_ADMIN_URL=postgresql://codexdentist:codexdentist@127.0.0.1:5432/postgres
+          journey p1_core p1-core-e2e.mjs
+          journey p4_test p4-assistant-e2e.mjs
+          journey mfa_p0 passkey-reminders-e2e.mjs
 
       - name: Trial sign-up and expiry on the shared address
         run: |

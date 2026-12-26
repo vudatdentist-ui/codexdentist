@@ -36,6 +36,8 @@ pub struct AppConfig {
     pub session_cookie_secure: bool,
     pub super_admin_emails: Vec<String>,
     pub patient_file_storage_dir: Option<PathBuf>,
+    /// Files may only be kept on a mounted private volume.
+    pub durable_files_required: bool,
 }
 
 impl AppConfig {
@@ -106,7 +108,9 @@ impl AppConfig {
             return Err("APP_BASE_URL must start with http:// or https://.".to_owned());
         }
 
-        if is_production && !app_base_url.starts_with("https://") {
+        let self_hosted = get("DEPLOYMENT_MODE").as_deref() == Some("self-hosted");
+        // A clinic's own computer serves its trusted local network over plain HTTP.
+        if is_production && !self_hosted && !app_base_url.starts_with("https://") {
             return Err("APP_BASE_URL must use https:// in production.".to_owned());
         }
 
@@ -161,6 +165,8 @@ impl AppConfig {
             session_cookie_secure,
             super_admin_emails,
             patient_file_storage_dir,
+            durable_files_required: get("PATIENT_FILE_LOCAL_DURABLE").as_deref() == Some("true")
+                || (is_production && !self_hosted),
         })
     }
 
@@ -263,5 +269,30 @@ mod tests {
         assert_eq!(cfg.app_base_url, "https://codexdentist.com");
         assert!(cfg.is_super_admin_email("admin@example.com"));
         assert!(!cfg.is_super_admin_email("other@example.com"));
+    }
+
+    #[test]
+    fn only_a_clinic_owned_server_may_use_plain_http_and_unmounted_files() {
+        let config = |deployment: &str, url: &str| {
+            AppConfig::from_lookup(lookup_from(&[
+                ("NODE_ENV", "production"),
+                ("DATABASE_URL", "postgresql://u:p@127.0.0.1:5432/db"),
+                (
+                    "AUTH_SECRET",
+                    "a-very-strong-production-secret-at-least-32-chars",
+                ),
+                ("DEPLOYMENT_MODE", deployment),
+                ("APP_BASE_URL", url),
+            ]))
+        };
+        assert!(config("hosted", "http://192.168.1.10:3000").is_err());
+        assert!(config("", "http://127.0.0.1:3000").is_err());
+        assert!(
+            config("hosted", "https://codexdentist.com")
+                .unwrap()
+                .durable_files_required
+        );
+        let own = config("self-hosted", "http://192.168.1.10:3000").unwrap();
+        assert!(!own.durable_files_required);
     }
 }

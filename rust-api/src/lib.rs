@@ -1,5 +1,6 @@
 pub mod config;
 pub mod db;
+pub mod durable_storage;
 pub mod error;
 pub mod migrate;
 pub mod notification_delivery;
