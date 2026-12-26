@@ -210,3 +210,14 @@ test('patient list scopes service totals and loads them only for billing access'
   assert.equal(reads, 1);
   assert.deepEqual({ ...result.amountDueByPatient }, { a: 500000, b: 0 });
 });
+
+test('record tabs list only permitted sections and keep the original chart anchors', () => {
+  const { chartTabFromHash, patientRecordTabs } = load('src/workspaces/patients/patient-record-tabs.ts');
+  const hrefs = (views, onChart) => Array.from(patientRecordTabs('a&b', new Set(views), onChart), tab => tab.href);
+  assert.deepEqual(hrefs(['patients', 'journey', 'billing'], false), ['/patients?patientId=a%26b', '/journey?patientId=a%26b#chart-note',
+    '/journey?patientId=a%26b#chart-odontogram', '/journey?patientId=a%26b#chart-services', '/billing?patientId=a%26b', '/journey?patientId=a%26b#chart-timeline']);
+  assert.deepEqual(hrefs(['journey'], true), ['#chart-admin', '#chart-note', '#chart-odontogram', '#chart-services', '#chart-timeline']);
+  assert.deepEqual(hrefs(['patients', 'billing'], false), ['/patients?patientId=a%26b', '/billing?patientId=a%26b']);
+  assert.equal(chartTabFromHash('#chart-comment'), 'files');
+  assert.equal(chartTabFromHash('#unknown'), null);
+});

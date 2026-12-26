@@ -595,7 +595,7 @@ async function nextOpenScheduleSlot() {
 
 async function createClinicalNoteFlow(cookie, patientId) {
   const html = await getPage("/journey", cookie);
-  const action = findActionName(html, "Thêm vào timeline");
+  const action = findActionName(html, "Lưu phần khám");
 
   await postAction("/journey", cookie, action, {
     patientId,
@@ -652,7 +652,7 @@ async function createJourneyRecordsFlow(cookie, patientId) {
   await assertAudit("journey.state_updated", "PatientJourneyState", journeyState.id);
 
   const commentHtml = await getPage("/journey", cookie);
-  const commentAction = findActionName(commentHtml, "Thêm comment");
+  const commentAction = findActionName(commentHtml, "Thêm ghi chú");
   const commentBody = `Integration journey comment ${suffix}`;
   await postAction("/journey", cookie, commentAction, {
     patientId,
@@ -1834,7 +1834,7 @@ const markerAliases = new Map([
   ["Deactivate", ["Ngừng kích hoạt"]],
   ["Pay", ["Thanh toán"]],
   ["Payment amount", ["Số tiền trả"]],
-  ["Post comment", ["Thêm comment"]],
+  ["Post comment", ["Thêm ghi chú"]],
   ["Publish", ["SHIFT_HANDOFF"]],
   ["Record", ["Ghi nhận"]],
   ["Record progress", ["Ghi nhận tiến độ"]],

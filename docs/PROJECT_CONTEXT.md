@@ -168,6 +168,10 @@ tables, empty states, tabs and dialogs from its entry point, and their look live
 `src/styles/components.css`; add a missing component there instead of styling a new one
 inside a screen.
 
+`src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`
+and `/billing`: name, medical alerts and amount due stay in view above the section tabs. Tabs follow the
+permitted views, chart anchors stay stable for saved links, and chart sections stay mounted so drafts survive.
+
 Legacy `src/components`, `src/modules`, and broad `src/lib` code are migration territory. Do not perform a rewrite solely to make paths look clean. Move code when a bounded use-case is being changed and can be verified behind the gates below.
 
 ## 5. Canonical Bounded Contexts

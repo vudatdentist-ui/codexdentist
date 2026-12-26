@@ -10,9 +10,12 @@ import { MoneyInput } from "@/components/MoneyInput";
 import { formatVnd } from "@/lib/data";
 import { BillingPeriodFilter, BillingInvoiceFilter, workspaceMessageText, isJourneyCollectionMethod, collectionMethodLabel, patientCodeFor, } from "./billing-shared";
 import type { BillingPanelModel } from "./billing-model";
-export function BillingPanelView(model: BillingPanelModel) {
-    const { billingWorkspace, visibleClinics, language, bt, notice, canMutate, billingClinicFilter, setBillingClinicFilter, billingPeriodFilter, setBillingPeriodFilter, billingInvoiceFilter, setBillingInvoiceFilter, billingSection, setBillingSection, selectBillingPatient, billingClinicOptions, periodAppointments, scopedBillingPatients, selectedBillingPatient, formPatients, formReady, dueDate, invoiceFilterOptions, openTotal, allocatedTotal, issuedInvoiceTotal, overdueInvoices, overdueInvoiceTotal, plannedDepositServices, plannedDepositTotal, recentDatabaseReceipts, selectedBillingPatientBalanceAmount, selectedBillingPatientDirectReceiptTotal, patientBillingRows, billingAdvancedLabels, remainingJourneyTotal, billingResultScopeActive, billingSearchSummary, billingSectionOptions, billingPeriodOptions, billingClinicLabel, billingTimeLabel } = model;
+import { PatientRecordHeader } from "@/workspaces/patients/PatientRecordHeader";
+export function BillingPanelView({ permittedViews, ...model }: BillingPanelModel & { permittedViews: ReadonlySet<string> }) {
+    const { billingWorkspace, visibleClinics, language, bt, notice, canMutate, billingClinicFilter, setBillingClinicFilter, billingPeriodFilter, setBillingPeriodFilter, billingInvoiceFilter, setBillingInvoiceFilter, billingSection, setBillingSection, selectBillingPatient, billingClinicOptions, periodAppointments, scopedBillingPatients, selectedBillingPatient, formPatients, formReady, dueDate, invoiceFilterOptions, openTotal, allocatedTotal, issuedInvoiceTotal, overdueInvoices, overdueInvoiceTotal, plannedDepositServices, plannedDepositTotal, recentDatabaseReceipts, selectedBillingPatientBalanceAmount, selectedPatientAmountDue, selectedBillingPatientDirectReceiptTotal, patientBillingRows, billingAdvancedLabels, remainingJourneyTotal, billingResultScopeActive, billingSearchSummary, billingSectionOptions, billingPeriodOptions, billingClinicLabel, billingTimeLabel } = model;
     return (<section className="view-stack">
+      {selectedBillingPatient ? (<PatientRecordHeader active="billing" amountDue={selectedPatientAmountDue} backLink={<Button className="patient-record-back" onClick={() => selectBillingPatient("")}>{language === "vi" ? "Danh sách" : "All patients"}</Button>} clinicName={visibleClinics.find((clinic) => clinic.id === selectedBillingPatient.clinicId)?.name} patient={selectedBillingPatient} permittedViews={permittedViews}/>) : null}
+
       <div className="workspace-actions">
         <div>
 
@@ -109,18 +112,6 @@ export function BillingPanelView(model: BillingPanelModel) {
         </section>)}
 
       {selectedBillingPatient && (<>
-      <div className="billing-selected-patient-bar">
-        <Button onClick={() => selectBillingPatient("")}>
-          {bt.backToPatients}
-        </Button>
-        <div>
-          <strong>{selectedBillingPatient.name}</strong>
-          <span>
-            {patientCodeFor(selectedBillingPatient)} · {selectedBillingPatient.phone}
-          </span>
-        </div>
-      </div>
-
       <section className="panel billing-patient-balance-panel">
         <PanelHeader icon={WalletCards} title={bt.patientBalanceTitle} action={formatVnd(selectedBillingPatientBalanceAmount)}/>
         <div className="record-grid">

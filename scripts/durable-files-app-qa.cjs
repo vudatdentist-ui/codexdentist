@@ -39,7 +39,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  page=await context.newPage();page.setDefaultTimeout(90000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const {loginForBrowserAudit}=await import('./browser-login.mjs');
  await loginForBrowserAudit(page,{baseUrl:base,email:primary.user.email,password,evidencePath:output+'/login',navigationTimeout:90000});
- await page.goto(base+'/journey?patientId='+primary.patient.id,{waitUntil:'domcontentloaded'});
+ await page.goto(base+'/journey?patientId='+primary.patient.id+'#chart-timeline',{waitUntil:'domcontentloaded'});
  const form=page.locator('#chart-comment');await form.waitFor();
  await form.locator('textarea').fill('Synthetic private file acceptance');
  const pdf=Buffer.from('%PDF-1.7\nSynthetic private file acceptance\n%%EOF\n');

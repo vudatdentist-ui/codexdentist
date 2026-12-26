@@ -4,10 +4,18 @@ import { OdontogramSection } from "./OdontogramSection";
 import { TreatmentServicesSection } from "./TreatmentServicesSection";
 import { JourneyTimelineSection } from "./JourneyTimelineSection";
 import { TreatmentProgressDialog } from "./TreatmentProgressDialog";
-import { EmptyState, IconButton, RecordSectionNav } from "@/shared/ui";
+import { useRef } from "react";
+import { EmptyState, IconButton } from "@/shared/ui";
+import { PatientRecordHeader } from "@/workspaces/patients/PatientRecordHeader";
+import { useChartTab } from "@/workspaces/patients/use-chart-tab";
 import type { PatientJourneyPanelModel } from "./journey-model";
-export function PatientJourneyPanelView(model: PatientJourneyPanelModel) {
-    const { jt, notice, selectedPatient, openTimelineImage, setOpenTimelineImage, pendingProgressUpdate, messages, searchSummary, } = model;
+export function PatientJourneyPanelView({ permittedViews, ...model }: PatientJourneyPanelModel & { permittedViews: ReadonlySet<string> }) {
+    const { jt, notice, selectedPatient, openTimelineImage, setOpenTimelineImage, pendingProgressUpdate, messages, searchSummary, language, clinicName, totalDue, treatmentServices, } = model;
+    const [tab, selectTab] = useChartTab();
+    const unsavedNote = useRef(false);
+    const confirmLeave = () => !unsavedNote.current || window.confirm(language === "vi"
+        ? "Phần khám có nội dung chưa lưu. Rời trang này sẽ mất nội dung đó. Bạn vẫn muốn rời đi?"
+        : "The exam has unsaved content that will be lost if you leave this page. Leave anyway?");
     return (<section className="view-stack patient-chart">
       <div className="chart-search-meta patient-chart-search-meta">
         <span>{searchSummary}</span>
@@ -17,14 +25,12 @@ export function PatientJourneyPanelView(model: PatientJourneyPanelModel) {
           {notice ?? messages[0]}
         </div>)}
 
-      {selectedPatient ? (<section className="patient-chart-flow">
-          <RecordSectionNav label={jt.chart.sectionNavAria} items={[
-                { id: "chart-admin", label: jt.nav.admin },
-                { id: "chart-note", label: jt.nav.exam },
-                { id: "chart-odontogram", label: jt.nav.odontogram },
-                { id: "chart-services", label: jt.nav.services },
-                { id: "chart-timeline", label: jt.nav.timeline },
-            ]}/>
+      {selectedPatient ? (<section className="patient-chart-flow" data-tab={tab} onInput={(event) => {
+            if ((event.target as HTMLElement).closest("#chart-note")) unsavedNote.current = true;
+        }} onSubmit={(event) => {
+            if ((event.target as HTMLElement).closest("#chart-note")) unsavedNote.current = false;
+        }}>
+          <PatientRecordHeader active={tab} amountDue={totalDue} clinicName={clinicName} counts={{ treatment: treatmentServices.length }} onLeave={confirmLeave} onSelect={selectTab} patient={selectedPatient} permittedViews={permittedViews}/>
           <PatientOverviewSection {...model}/>
 
           <OdontogramSection {...model}/>

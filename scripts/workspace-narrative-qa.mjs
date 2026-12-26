@@ -278,6 +278,55 @@ try {
     await page.goto(`${base}/patients?patientId=${encodeURIComponent(id)}`); await shot('mobile-patient-selected');
     await page.goto(`${base}/journey?patientId=${encodeURIComponent(id)}`); await shot('mobile-journey-selected');
   });
+  await test('One record: the header, alerts and tabs follow the patient through every section', async () => {
+    const id = 'patient-minh-anh';
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({width,height:900});
+      const headers = [];
+      for (const route of ['patients','journey','billing']) {
+        await page.goto(`${base}/${route}?patientId=${id}`); await settled();
+        const header = page.locator('.patient-record-header');
+        assert.equal(await header.count(), 1);
+        assert.equal(await header.locator('[aria-current=page]').count(), 1);
+        headers.push([await header.locator('h2').innerText(), await header.locator('.patient-record-alerts').innerText(), await header.locator('.patient-record-due strong').innerText()]);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `${route} must not scroll sideways at ${width}px`);
+        const box = await header.boundingBox();
+        assert.ok(box.width <= width && box.height < 200, `The record header must stay compact at ${width}px: ${JSON.stringify(box)}`);
+      }
+      assert.deepEqual(headers[1], headers[0]); assert.deepEqual(headers[2], headers[0]);
+      assert.match(headers[0][1], /allergy/i);
+    }
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(`${base}/journey?patientId=${id}#chart-services`); await settled();
+    const sections = ['chart-admin','chart-note','chart-odontogram','chart-services','chart-timeline'];
+    const shown = async () => { const open = []; for (const section of sections) if (await page.locator(`#${section}`).isVisible()) open.push(section); return open; };
+    assert.deepEqual(await shown(), ['chart-services'], 'A saved section link opens that section');
+    const tab = anchor => page.locator(`.record-section-nav a[href="#${anchor}"]`);
+    await tab('chart-note').click();
+    assert.deepEqual(await shown(), ['chart-note']);
+    const note = page.locator('#chart-note textarea[name=medicalHistory]');
+    await note.fill('Synthetic unsaved exam note');
+    await tab('chart-odontogram').click();
+    assert.deepEqual(await shown(), ['chart-odontogram']);
+    await page.goBack();
+    assert.deepEqual(await shown(), ['chart-note'], 'Back returns to the previous section');
+    assert.equal(await note.inputValue(), 'Synthetic unsaved exam note');
+    await tab('chart-services').click();
+    await page.goto(`${base}/journey?patientId=${id}&notice=journey-comment-created`); await settled();
+    assert.deepEqual(await shown(), ['chart-services'], 'A save returns to the section it was made from');
+    await page.goto(`${base}/journey?patientId=patient-gia-han&notice=journey-comment-created`); await settled();
+    assert.deepEqual(await shown(), ['chart-note'], 'Another patient starts at the first section');
+    await page.goto(`${base}/journey?patientId=${id}#chart-note`); await settled();
+    await note.fill('Synthetic unsaved exam note');
+    const billingTab = page.locator('.record-section-nav a[href^="/billing?"]');
+    page.once('dialog', dialog => dialog.dismiss());
+    await billingTab.click();
+    assert.equal(new URL(page.url()).pathname, '/journey', 'Declining keeps the unsaved exam open');
+    assert.equal(await note.inputValue(), 'Synthetic unsaved exam note');
+    page.once('dialog', dialog => dialog.accept());
+    await billingTab.click();
+    await page.waitForURL(url => url.pathname === '/billing' && url.searchParams.get('patientId') === id);
+  });
   await test('Remaining route surfaces remain usable with the new shell', async () => {
     for (const width of [1440,390]) {
       await page.setViewportSize({width,height:900});

@@ -18,6 +18,7 @@ import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd, type Clinic, type Patient } from "@/lib/data";
 import type { PatientWorkspace } from "@/lib/patient-types";
+import { PatientRecordHeader } from "@/workspaces/patients/PatientRecordHeader";
 import type { AppRole } from "@/lib/permissions";
 
 
@@ -103,12 +104,14 @@ function patientLeadSourceLabel(source: string | null | undefined, language: Lan
 }
 export function PatientsPanel({
   patientWorkspace,
+  permittedViews,
   role,
   text,
   visibleClinics,
   visiblePatients,
 }: {
   patientWorkspace?: PatientWorkspace | null;
+  permittedViews: ReadonlySet<string>;
   role: AppRole;
   text: Record<string, string>;
   visibleClinics: Clinic[];
@@ -138,7 +141,7 @@ export function PatientsPanel({
   const [appliedPatientUrlId, setAppliedPatientUrlId] = useState(requestedPatientId);
   const [createPatientModalOpen, setCreatePatientModalOpen] = useState(false);
   const [editPatientModalOpen, setEditPatientModalOpen] = useState(false);
-  const patientDetailRef = useRef<HTMLElement>(null);
+  const patientDetailRef = useRef<HTMLDivElement>(null);
   const [createPatientPhone, setCreatePatientPhone] = useState("");
   const [createPatientEmail, setCreatePatientEmail] = useState("");
   const amountDueByPatient = patientWorkspace?.amountDueByPatient;
@@ -365,7 +368,20 @@ export function PatientsPanel({
         </OperationalDialog>
       )}
 
-      <section className="content-grid patient-layout">
+      {selectedPatient ? (
+        <div ref={patientDetailRef}>
+          <PatientRecordHeader
+            active="overview"
+            amountDue={amountDueByPatient ? amountDueByPatient[selectedPatient.id] ?? 0 : undefined}
+            backLink={<Link className="secondary-button patient-record-back" href="/patients">{language === "vi" ? "Danh sách" : "All patients"}</Link>}
+            clinicName={visibleClinics.find((clinic) => clinic.id === selectedPatient.clinicId)?.name}
+            patient={selectedPatient}
+            permittedViews={permittedViews}
+          />
+        </div>
+      ) : null}
+
+      <section className={selectedPatient ? "content-grid patient-layout has-record" : "content-grid patient-layout"}>
         <section className="panel">
           <PanelHeader icon={UsersRound} title={text.patientRegistry} action={String(operationalPatients.length)} />
           <div className="table-list">
@@ -403,16 +419,9 @@ export function PatientsPanel({
         <section
           className="panel patient-card"
           key={selectedPatient?.id ?? "empty"}
-          ref={patientDetailRef}
         >
           {selectedPatient ? (
             <>
-              <header className="patient-dossier-heading">
-                <span className="patient-record-number">{patientCodeFor(selectedPatient)}</span>
-                <h2>{selectedPatient.name}</h2>
-                <p>{visibleClinics.find((clinic) => clinic.id === selectedPatient.clinicId)?.name ?? text.unknown}</p>
-              </header>
-
               <div className="patient-profile-strip">
                 <div>
                   <span>{text.phone}</span>
@@ -437,14 +446,6 @@ export function PatientsPanel({
 
               </div>
 
-              {selectedPatient.flags.length > 0 ? (
-                <div className="flag-list patient-flag-list">
-                  {selectedPatient.flags.map((flag) => (
-                    <span key={flag}>{language === "vi" && flag.trim().toLowerCase() === "no medical alerts recorded" ? "Chưa ghi nhận lưu ý y khoa" : flag}</span>
-                  ))}
-                </div>
-              ) : null}
-
               <div className="patient-operations">
                 <div className="chart-header">
                   <strong>{text.operationSummary}</strong>
@@ -462,12 +463,6 @@ export function PatientsPanel({
                     <span>{text.treatmentProgress}</span>
                     <strong>{selectedPatient.treatmentProgress}%</strong>
                   </span>
-                  {amountDueByPatient && (
-                    <span>
-                      <span>{text.amountDue}</span>
-                      <strong>{formatVnd(amountDueByPatient[selectedPatient.id] ?? 0)}</strong>
-                    </span>
-                  )}
                 </div>
                 <div className="patient-quick-actions" aria-label={text.quickActions}>
                   <Link
@@ -476,12 +471,12 @@ export function PatientsPanel({
                   >
                     {text.openJourney}<ArrowRight size={16} aria-hidden="true" />
                   </Link>
-                  <Link
+                  {permittedViews.has("billing") ? <Link
                     className="secondary-button"
                     href={`/billing?patientId=${encodeURIComponent(selectedPatient.id)}`}
                   >
                     <CreditCard size={16} aria-hidden="true" />{text.openBilling}
-                  </Link>
+                  </Link> : null}
                   <Link
                     className="secondary-button"
                     href={`/schedule?patientId=${encodeURIComponent(selectedPatient.id)}`}
