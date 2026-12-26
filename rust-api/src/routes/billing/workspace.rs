@@ -281,7 +281,121 @@ async fn load_billing_workspace(
 
     let now = OffsetDateTime::now_utc();
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    };
+    let patients = load_patients(&scope).await?;
+    let raw_invoices = load_invoices(&scope).await?;
+    let raw_services = load_services(&scope).await?;
 
+    let service_ids: Vec<String> = raw_services.iter().map(|s| s.id.clone()).collect();
+    let mut service_money = load_service_money(&scope, &service_ids).await?;
+    let raw_receipts = load_receipts(&scope).await?;
+    let credit_balances = load_credit_balances(&scope).await?;
+    let raw_payments = load_payments(&scope).await?;
+    let payment_plan_reminders = load_payment_plan_reminders(&scope).await?;
+    let payment_plans = load_payment_plans(&scope).await?;
+
+    let statement_lines = build_statement_lines(
+        &raw_invoices,
+        &raw_services,
+        &raw_receipts,
+        &raw_payments,
+        &service_money,
+    );
+    let receipts = list_receipts(&raw_receipts, &raw_payments);
+
+    let invoices: Vec<BillingInvoiceSummary> = raw_invoices
+        .into_iter()
+        .map(|inv| BillingInvoiceSummary {
+            id: inv.invoice_no,
+            patient: inv.patient_name,
+            patient_id: inv.patient_id,
+            clinic_id: inv.clinic_id,
+            amount: cents_to_f64(inv.amount_cents),
+            paid_amount: cents_to_f64(inv.paid_amount_cents),
+            status: invoice_status_label(&inv.status, inv.due_date, now),
+            due: vietnam_date_key(inv.due_date),
+            service_id: inv.service_id,
+            service_code: inv.service_code,
+            issued_at_ms: unix_millis(inv.created_at),
+            refund_request_key: format!("{}:{}", inv.id, inv.payment_count),
+        })
+        .collect();
+
+    let treatment_services: Vec<BillingTreatmentServiceSummary> = raw_services
+        .into_iter()
+        .map(|svc| {
+            let collected = service_money.collected.get(&svc.id).copied().unwrap_or(0);
+            let credit_alloc = service_money.from_credit.get(&svc.id).copied().unwrap_or(0);
+            let invoiced = service_money.invoiced.get(&svc.id).copied().unwrap_or(0);
+            let invoice_nos = service_money
+                .invoice_nos
+                .remove(&svc.id)
+                .unwrap_or_default();
+            BillingTreatmentServiceSummary {
+                id: svc.id,
+                patient_id: svc.patient_id,
+                patient_name: svc.patient_name,
+                clinic_id: svc.clinic_id,
+                service_code: svc.service_code,
+                catalog_code: svc.catalog_code,
+                service_name: svc.service_name,
+                target_summary: svc.target_summary,
+                teeth: svc.teeth,
+                status: svc.status,
+                final_price: cents_to_f64(svc.final_price_cents),
+                current_progress_percent: cents_to_f64(svc.progress_bp),
+                collected_amount: cents_to_f64(collected),
+                credit_allocated_amount: cents_to_f64(credit_alloc),
+                invoiced_amount: cents_to_f64(invoiced),
+                invoice_nos,
+                created_at: vietnam_date_key(svc.created_at),
+            }
+        })
+        .collect();
+
+    let can_mutate =
+        has_any_role(auth.session.role_context(), MUTABLE_BILLING_ROLES) && !patients.is_empty();
+    let message = if patients.is_empty() {
+        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
+    } else {
+        None
+    };
+
+    Ok(BillingWorkspace {
+        source: "database",
+        can_mutate,
+        message,
+        patients,
+        invoices,
+        treatment_services,
+        receipts,
+        credit_balances,
+        statement_lines,
+        payment_plan_reminders,
+        payment_plans,
+    })
+}
+
+/// Which records the screen shows.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+    patient_id: Option<&'a str>,
+}
+
+async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<BillingPatientOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let patient_rows = db
         .query(
             r#"SELECT "id", "fullName", "clinicId"
@@ -294,15 +408,23 @@ async fn load_billing_workspace(
         )
         .await?;
 
-    let patients: Vec<BillingPatientOption> = patient_rows
+    Ok(patient_rows
         .into_iter()
         .map(|row| BillingPatientOption {
             id: row.get(0),
             name: row.get(1),
             clinic_id: row.get(2),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_invoices(scope: &Scope<'_>) -> ApiResult<Vec<RawInvoice>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let invoice_rows = db
         .query(
             r#"SELECT
@@ -338,7 +460,7 @@ async fn load_billing_workspace(
         )
         .await?;
 
-    let raw_invoices: Vec<RawInvoice> = invoice_rows
+    Ok(invoice_rows
         .into_iter()
         .map(|row| RawInvoice {
             id: row.get(0),
@@ -355,8 +477,16 @@ async fn load_billing_workspace(
             service_id: row.get(11),
             service_code: row.get(12),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_services(scope: &Scope<'_>) -> ApiResult<Vec<RawTreatmentService>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let service_rows = db
         .query(
             r#"SELECT
@@ -384,7 +514,7 @@ async fn load_billing_workspace(
         )
         .await?;
 
-    let raw_services: Vec<RawTreatmentService> = service_rows
+    Ok(service_rows
         .into_iter()
         .map(|row| RawTreatmentService {
             id: row.get(0),
@@ -401,75 +531,92 @@ async fn load_billing_workspace(
             progress_bp: row.get(11),
             created_at: row.get::<_, PrimitiveDateTime>(12).assume_utc(),
         })
-        .collect();
+        .collect())
+}
 
-    let mut service_alloc_collected: HashMap<String, i64> = HashMap::new();
-    let mut service_alloc_credit: HashMap<String, i64> = HashMap::new();
-    let mut service_invoiced_cents: HashMap<String, i64> = HashMap::new();
-    let mut service_invoice_nos: HashMap<String, Vec<String>> = HashMap::new();
-    let mut invoiced_service_ids: HashSet<String> = HashSet::new();
+/// What was collected and invoiced for each treatment, by its id.
+#[derive(Default)]
+struct ServiceMoney {
+    collected: HashMap<String, i64>,
+    from_credit: HashMap<String, i64>,
+    /// Has an entry for every treatment with an invoice that still counts.
+    invoiced: HashMap<String, i64>,
+    invoice_nos: HashMap<String, Vec<String>>,
+}
 
-    if !raw_services.is_empty() {
-        let service_ids: Vec<String> = raw_services.iter().map(|s| s.id.clone()).collect();
-        let alloc_rows = db
-            .query(
-                r#"SELECT
-                    ra."treatmentServiceId",
-                    round(ra."amount" * 100)::bigint,
-                    r."method"
-                   FROM "ReceiptAllocation" ra
-                   JOIN "Receipt" r ON r."id" = ra."receiptId"
-                   WHERE ra."treatmentServiceId" = ANY($1)
-                     AND ra."organizationId" = $2"#,
-                &[&service_ids, org_id],
-            )
-            .await?;
+async fn load_service_money(scope: &Scope<'_>, service_ids: &[String]) -> ApiResult<ServiceMoney> {
+    let mut money = ServiceMoney::default();
+    if service_ids.is_empty() {
+        return Ok(money);
+    }
+    let Scope { db, org_id, .. } = *scope;
+    let alloc_rows = db
+        .query(
+            r#"SELECT
+                ra."treatmentServiceId",
+                round(ra."amount" * 100)::bigint,
+                r."method"
+               FROM "ReceiptAllocation" ra
+               JOIN "Receipt" r ON r."id" = ra."receiptId"
+               WHERE ra."treatmentServiceId" = ANY($1)
+                 AND ra."organizationId" = $2"#,
+            &[&service_ids, org_id],
+        )
+        .await?;
 
-        for row in alloc_rows {
-            let svc_id: String = row.get(0);
-            let amt_cents: i64 = row.get(1);
-            let method: String = row.get(2);
-            if method == "credit_balance" {
-                let entry = service_alloc_credit.entry(svc_id).or_insert(0);
-                *entry = entry.saturating_add(amt_cents);
-            } else {
-                let entry = service_alloc_collected.entry(svc_id).or_insert(0);
-                *entry = entry.saturating_add(amt_cents);
-            }
+    for row in alloc_rows {
+        let svc_id: String = row.get(0);
+        let amt_cents: i64 = row.get(1);
+        let method: String = row.get(2);
+        if method == "credit_balance" {
+            let entry = money.from_credit.entry(svc_id).or_insert(0);
+            *entry = entry.saturating_add(amt_cents);
+        } else {
+            let entry = money.collected.entry(svc_id).or_insert(0);
+            *entry = entry.saturating_add(amt_cents);
         }
+    }
 
-        let inv_item_rows = db
-            .query(
-                r#"SELECT
-                    ii."treatmentServiceId",
-                    round(ii."amount" * 100)::bigint,
-                    inv."invoiceNo",
-                    inv."status"::text
-                   FROM "InvoiceItem" ii
-                   JOIN "Invoice" inv ON inv."id" = ii."invoiceId"
-                   WHERE ii."treatmentServiceId" = ANY($1)
-                     AND ii."organizationId" = $2"#,
-                &[&service_ids, org_id],
-            )
-            .await?;
+    let inv_item_rows = db
+        .query(
+            r#"SELECT
+                ii."treatmentServiceId",
+                round(ii."amount" * 100)::bigint,
+                inv."invoiceNo",
+                inv."status"::text
+               FROM "InvoiceItem" ii
+               JOIN "Invoice" inv ON inv."id" = ii."invoiceId"
+               WHERE ii."treatmentServiceId" = ANY($1)
+                 AND ii."organizationId" = $2"#,
+            &[&service_ids, org_id],
+        )
+        .await?;
 
-        for row in inv_item_rows {
-            let svc_id: String = row.get(0);
-            let amt_cents: i64 = row.get(1);
-            let inv_no: String = row.get(2);
-            let inv_status: String = row.get(3);
-            if inv_status != "VOID" {
-                invoiced_service_ids.insert(svc_id.clone());
-                let entry = service_invoiced_cents.entry(svc_id.clone()).or_insert(0);
-                *entry = entry.saturating_add(amt_cents);
-                let nos = service_invoice_nos.entry(svc_id).or_default();
-                if !nos.contains(&inv_no) {
-                    nos.push(inv_no);
-                }
+    for row in inv_item_rows {
+        let svc_id: String = row.get(0);
+        let amt_cents: i64 = row.get(1);
+        let inv_no: String = row.get(2);
+        let inv_status: String = row.get(3);
+        if inv_status != "VOID" {
+            let entry = money.invoiced.entry(svc_id.clone()).or_insert(0);
+            *entry = entry.saturating_add(amt_cents);
+            let nos = money.invoice_nos.entry(svc_id).or_default();
+            if !nos.contains(&inv_no) {
+                nos.push(inv_no);
             }
         }
     }
 
+    Ok(money)
+}
+
+async fn load_receipts(scope: &Scope<'_>) -> ApiResult<Vec<RawReceipt>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let receipt_rows = db
         .query(
             r#"SELECT
@@ -495,7 +642,7 @@ async fn load_billing_workspace(
         )
         .await?;
 
-    let raw_receipts: Vec<RawReceipt> = receipt_rows
+    Ok(receipt_rows
         .into_iter()
         .map(|row| RawReceipt {
             id: row.get(0),
@@ -510,8 +657,16 @@ async fn load_billing_workspace(
             reference: row.get(9),
             received_at: row.get::<_, PrimitiveDateTime>(10).assume_utc(),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_credit_balances(scope: &Scope<'_>) -> ApiResult<Vec<BillingCreditBalanceSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let credit_rows = db
         .query(
             r#"SELECT "patientId", "clinicId", round("amount" * 100)::bigint
@@ -523,15 +678,23 @@ async fn load_billing_workspace(
         )
         .await?;
 
-    let credit_balances: Vec<BillingCreditBalanceSummary> = credit_rows
+    Ok(credit_rows
         .into_iter()
         .map(|row| BillingCreditBalanceSummary {
             patient_id: row.get(0),
             clinic_id: row.get(1),
             amount: cents_to_f64(row.get(2)),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_payments(scope: &Scope<'_>) -> ApiResult<Vec<RawPayment>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let payment_rows = db
         .query(
             r#"SELECT
@@ -557,7 +720,7 @@ async fn load_billing_workspace(
         )
         .await?;
 
-    let raw_payments: Vec<RawPayment> = payment_rows
+    Ok(payment_rows
         .into_iter()
         .map(|row| RawPayment {
             id: row.get(0),
@@ -570,8 +733,18 @@ async fn load_billing_workspace(
             clinic_id: row.get(7),
             patient_name: row.get(8),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_payment_plan_reminders(
+    scope: &Scope<'_>,
+) -> ApiResult<Vec<BillingPaymentPlanReminderSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let reminder_rows = db
         .query(
             r#"SELECT
@@ -598,7 +771,7 @@ async fn load_billing_workspace(
         )
         .await?;
 
-    let payment_plan_reminders: Vec<BillingPaymentPlanReminderSummary> = reminder_rows
+    Ok(reminder_rows
         .into_iter()
         .map(|row| {
             let scheduled_at = row
@@ -618,8 +791,16 @@ async fn load_billing_workspace(
                 amount: notification_amount(metadata.as_ref()),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_payment_plans(scope: &Scope<'_>) -> ApiResult<Vec<BillingPaymentPlanSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+    } = *scope;
     let plan_rows = db
         .query(
             r#"SELECT
@@ -683,7 +864,7 @@ async fn load_billing_workspace(
         }
     }
 
-    let payment_plans: Vec<BillingPaymentPlanSummary> = plan_rows
+    Ok(plan_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -702,22 +883,18 @@ async fn load_billing_workspace(
                 installments,
             }
         })
-        .collect();
+        .collect())
+}
 
-    let statement_lines = build_statement_lines(
-        &raw_invoices,
-        &raw_services,
-        &raw_receipts,
-        &raw_payments,
-        &service_alloc_collected,
-        &service_alloc_credit,
-        &invoiced_service_ids,
-    );
-
+/// Receipts, and the older payments that never had one.
+fn list_receipts(
+    raw_receipts: &[RawReceipt],
+    raw_payments: &[RawPayment],
+) -> Vec<BillingReceiptSummary> {
     let receipt_nos: HashSet<&str> = raw_receipts.iter().map(|r| r.receipt_no.as_str()).collect();
 
     let mut receipts: Vec<BillingReceiptSummary> = Vec::with_capacity(raw_receipts.len());
-    for r in &raw_receipts {
+    for r in raw_receipts {
         receipts.push(BillingReceiptSummary {
             id: r.id.clone(),
             receipt_no: r.receipt_no.clone(),
@@ -733,7 +910,7 @@ async fn load_billing_workspace(
             received_at_iso: iso_utc(r.received_at),
         });
     }
-    for p in &raw_payments {
+    for p in raw_payments {
         let already_receipted = p
             .reference
             .as_deref()
@@ -759,74 +936,7 @@ async fn load_billing_workspace(
     }
     receipts.sort_by(|left, right| right.received_at.cmp(&left.received_at));
 
-    let invoices: Vec<BillingInvoiceSummary> = raw_invoices
-        .into_iter()
-        .map(|inv| BillingInvoiceSummary {
-            id: inv.invoice_no,
-            patient: inv.patient_name,
-            patient_id: inv.patient_id,
-            clinic_id: inv.clinic_id,
-            amount: cents_to_f64(inv.amount_cents),
-            paid_amount: cents_to_f64(inv.paid_amount_cents),
-            status: invoice_status_label(&inv.status, inv.due_date, now),
-            due: vietnam_date_key(inv.due_date),
-            service_id: inv.service_id,
-            service_code: inv.service_code,
-            issued_at_ms: unix_millis(inv.created_at),
-            refund_request_key: format!("{}:{}", inv.id, inv.payment_count),
-        })
-        .collect();
-
-    let treatment_services: Vec<BillingTreatmentServiceSummary> = raw_services
-        .into_iter()
-        .map(|svc| {
-            let collected = service_alloc_collected.get(&svc.id).copied().unwrap_or(0);
-            let credit_alloc = service_alloc_credit.get(&svc.id).copied().unwrap_or(0);
-            let invoiced = service_invoiced_cents.get(&svc.id).copied().unwrap_or(0);
-            let invoice_nos = service_invoice_nos.remove(&svc.id).unwrap_or_default();
-            BillingTreatmentServiceSummary {
-                id: svc.id,
-                patient_id: svc.patient_id,
-                patient_name: svc.patient_name,
-                clinic_id: svc.clinic_id,
-                service_code: svc.service_code,
-                catalog_code: svc.catalog_code,
-                service_name: svc.service_name,
-                target_summary: svc.target_summary,
-                teeth: svc.teeth,
-                status: svc.status,
-                final_price: cents_to_f64(svc.final_price_cents),
-                current_progress_percent: cents_to_f64(svc.progress_bp),
-                collected_amount: cents_to_f64(collected),
-                credit_allocated_amount: cents_to_f64(credit_alloc),
-                invoiced_amount: cents_to_f64(invoiced),
-                invoice_nos,
-                created_at: vietnam_date_key(svc.created_at),
-            }
-        })
-        .collect();
-
-    let can_mutate =
-        has_any_role(auth.session.role_context(), MUTABLE_BILLING_ROLES) && !patients.is_empty();
-    let message = if patients.is_empty() {
-        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
-    } else {
-        None
-    };
-
-    Ok(BillingWorkspace {
-        source: "database",
-        can_mutate,
-        message,
-        patients,
-        invoices,
-        treatment_services,
-        receipts,
-        credit_balances,
-        statement_lines,
-        payment_plan_reminders,
-        payment_plans,
-    })
+    receipts
 }
 
 fn build_statement_lines(
@@ -834,9 +944,7 @@ fn build_statement_lines(
     services: &[RawTreatmentService],
     receipts: &[RawReceipt],
     payments: &[RawPayment],
-    service_alloc_collected: &HashMap<String, i64>,
-    service_alloc_credit: &HashMap<String, i64>,
-    invoiced_service_ids: &HashSet<String>,
+    service_money: &ServiceMoney,
 ) -> Vec<BillingStatementLineSummary> {
     let receipt_nos: HashSet<&str> = receipts.iter().map(|r| r.receipt_no.as_str()).collect();
     let mut raw_lines: Vec<RawStatementLine> = Vec::new();
@@ -858,12 +966,15 @@ fn build_statement_lines(
     }
 
     for svc in services {
-        let applied_cents = service_alloc_collected
+        let applied_cents = service_money
+            .collected
             .get(&svc.id)
             .copied()
             .unwrap_or(0)
-            .saturating_add(service_alloc_credit.get(&svc.id).copied().unwrap_or(0));
-        if !invoiced_service_ids.contains(&svc.id) && (applied_cents > 0 || svc.progress_bp > 0) {
+            .saturating_add(service_money.from_credit.get(&svc.id).copied().unwrap_or(0));
+        if !service_money.invoiced.contains_key(&svc.id)
+            && (applied_cents > 0 || svc.progress_bp > 0)
+        {
             raw_lines.push(RawStatementLine {
                 id: format!("service-charge-{}", svc.id),
                 patient_id: svc.patient_id.clone(),
@@ -1021,15 +1132,7 @@ mod tests {
             received_at: t2,
         }];
 
-        let lines = build_statement_lines(
-            &invoices,
-            &[],
-            &receipts,
-            &[],
-            &HashMap::new(),
-            &HashMap::new(),
-            &HashSet::new(),
-        );
+        let lines = build_statement_lines(&invoices, &[], &receipts, &[], &ServiceMoney::default());
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].kind, "INVOICE");
         assert_eq!(lines[0].balance_after, 1_500_000.33);

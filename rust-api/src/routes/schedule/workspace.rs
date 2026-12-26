@@ -2,7 +2,7 @@ use crate::AppState;
 use crate::dates::{VIETNAM, iso_utc, vietnam_time};
 use crate::db::to_utc_primitive;
 use crate::demo_clinics::demo_clinic_defaults;
-use crate::error::ApiError;
+use crate::error::{ApiError, ApiResult};
 use crate::labels::appointment_status_label;
 use crate::permissions::{AppRole, ViewKey, has_any_role};
 use crate::session::AuthContext;
@@ -141,19 +141,61 @@ pub async fn schedule_workspace(
     let (day_start_p, day_end_p) = current_vietnam_day_range(now);
 
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+        patient_id,
+        load_all,
+        day_start_p,
+        day_end_p,
+    };
+    let (chairs, chairs_by_clinic) = load_chairs(&scope).await?;
+    let clinics = load_clinics(&scope, &chairs_by_clinic).await?;
+    let patients = load_patients(&scope).await?;
+    let providers = load_providers(&scope).await?;
+    let appointments = load_appointments(&scope).await?;
 
-    let clinic_rows = db
-        .query(
-            r#"SELECT c."id", c."chainId", ch."name", c."name", c."city", c."active"
-               FROM "Clinic" c
-               LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
-               WHERE c."organizationId" = $1
-                 AND c."id" = ANY($2)
-               ORDER BY c."name" ASC"#,
-            &[org_id, clinic_ids],
-        )
-        .await?;
+    let can_mutate =
+        has_any_role(auth.session.role_context(), MUTABLE_SCHEDULE_ROLES) && !clinics.is_empty();
+    let message = if clinics.is_empty() {
+        Some("Tài khoản này chưa có phòng khám hoạt động trong phạm vi hiện tại.".to_owned())
+    } else {
+        None
+    };
 
+    Ok(Json(ScheduleWorkspace {
+        source: "database",
+        can_mutate,
+        message,
+        clinics,
+        patients,
+        providers,
+        chairs,
+        appointments,
+    }))
+}
+
+/// Which records the screen shows.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+    patient_id: Option<&'a str>,
+    load_all: bool,
+    day_start_p: PrimitiveDateTime,
+    day_end_p: PrimitiveDateTime,
+}
+
+async fn load_chairs(
+    scope: &Scope<'_>,
+) -> ApiResult<(Vec<ScheduleChairOption>, HashMap<String, usize>)> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let chair_rows = db
         .query(
             r#"SELECT chr."id", chr."name", chr."clinicId", chr."operationalStatus"
@@ -183,7 +225,32 @@ pub async fn schedule_workspace(
         })
         .collect();
 
-    let clinics: Vec<ScheduleClinicSummary> = clinic_rows
+    Ok((chairs, chairs_by_clinic))
+}
+
+async fn load_clinics(
+    scope: &Scope<'_>,
+    chairs_by_clinic: &HashMap<String, usize>,
+) -> ApiResult<Vec<ScheduleClinicSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
+    let clinic_rows = db
+        .query(
+            r#"SELECT c."id", c."chainId", ch."name", c."name", c."city", c."active"
+               FROM "Clinic" c
+               LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
+               WHERE c."organizationId" = $1
+                 AND c."id" = ANY($2)
+               ORDER BY c."name" ASC"#,
+            &[org_id, clinic_ids],
+        )
+        .await?;
+
+    Ok(clinic_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -206,8 +273,16 @@ pub async fn schedule_workspace(
                 pending_claims: defaults.as_ref().map_or(0, |d| d.pending_claims),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<SchedulePatientOption>> {
+    let Scope {
+        db,
+        org_id,
+        patient_id,
+        ..
+    } = *scope;
     let patient_rows = if let Some(pid) = patient_id {
         db.query(
             r#"SELECT "id", "fullName", "clinicId", "phone"
@@ -229,7 +304,7 @@ pub async fn schedule_workspace(
         .await?
     };
 
-    let patients: Vec<SchedulePatientOption> = patient_rows
+    Ok(patient_rows
         .into_iter()
         .map(|row| SchedulePatientOption {
             id: row.get(0),
@@ -237,8 +312,16 @@ pub async fn schedule_workspace(
             clinic_id: row.get(2),
             phone: row.get(3),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_providers(scope: &Scope<'_>) -> ApiResult<Vec<ScheduleProviderOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let provider_rows = db
         .query(
             r#"SELECT
@@ -303,7 +386,7 @@ pub async fn schedule_workspace(
         )
         .await?;
 
-    let providers: Vec<ScheduleProviderOption> = provider_rows
+    Ok(provider_rows
         .into_iter()
         .map(|row| {
             let legacy_role: String = row.get(2);
@@ -318,8 +401,19 @@ pub async fn schedule_workspace(
                 operational_status: normalize_operational_status(op_status.as_deref()),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_appointments(scope: &Scope<'_>) -> ApiResult<Vec<ScheduleAppointment>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        patient_id,
+        load_all,
+        day_start_p,
+        day_end_p,
+    } = *scope;
     let appt_rows = match (patient_id, load_all) {
         (Some(pid), true) => {
             db.query(
@@ -441,7 +535,7 @@ pub async fn schedule_workspace(
         }
     };
 
-    let appointments: Vec<ScheduleAppointment> = appt_rows
+    Ok(appt_rows
         .into_iter()
         .map(|row| {
             let starts_at = row.get::<_, PrimitiveDateTime>(1).assume_utc();
@@ -466,26 +560,7 @@ pub async fn schedule_workspace(
                 ends_at: iso_utc(ends_at),
             }
         })
-        .collect();
-
-    let can_mutate =
-        has_any_role(auth.session.role_context(), MUTABLE_SCHEDULE_ROLES) && !clinics.is_empty();
-    let message = if clinics.is_empty() {
-        Some("Tài khoản này chưa có phòng khám hoạt động trong phạm vi hiện tại.".to_owned())
-    } else {
-        None
-    };
-
-    Ok(Json(ScheduleWorkspace {
-        source: "database",
-        can_mutate,
-        message,
-        clinics,
-        patients,
-        providers,
-        chairs,
-        appointments,
-    }))
+        .collect())
 }
 
 fn provider_role_for_schedule(legacy_role: &str, assignments: &[String]) -> &'static str {

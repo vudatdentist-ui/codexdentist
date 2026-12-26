@@ -201,7 +201,67 @@ pub async fn payroll_workspace(
         tx.commit().await?;
     }
     reject_stale_leave_requests(&mut db, &auth, self_scope, now).await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+        user_id,
+        self_scope,
+    };
+    let staff = load_staff(&scope).await?;
+    let accruals = load_accruals(&scope).await?;
 
+    // Organization-wide runs list every clinic's pay.
+    let can_manage_all = can_use_all_clinics(auth.session.role_context());
+    let payroll_runs = load_payroll_runs(&scope, can_manage_all).await?;
+    let payroll_policies = load_payroll_policies(&scope).await?;
+    let shifts = load_shifts(&scope).await?;
+    let attendance_logs = load_attendance_logs(&scope).await?;
+    let leave_requests = load_leave_requests(&scope).await?;
+
+    let can_mutate = if self_scope {
+        auth.session.role != AppRole::Patient
+    } else {
+        has_any_role(auth.session.role_context(), MUTABLE_STAFF_ROLES)
+    };
+    let message = if staff.is_empty() {
+        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
+    } else {
+        None
+    };
+
+    Ok(Json(StaffPayrollWorkspace {
+        source: "database",
+        can_mutate,
+        can_manage_all_clinics: can_manage_all,
+        message,
+        staff,
+        accruals,
+        payroll_runs,
+        payroll_policies,
+        shifts,
+        attendance_logs,
+        leave_requests,
+    }))
+}
+
+/// Whose records the screen shows: everybody the reader manages, or only their own.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+    user_id: &'a String,
+    self_scope: bool,
+}
+
+async fn load_staff(scope: &Scope<'_>) -> ApiResult<Vec<PayrollStaffSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        self_scope,
+    } = *scope;
     let staff_rows = db
         .query(
             r#"SELECT
@@ -226,7 +286,7 @@ pub async fn payroll_workspace(
         )
         .await?;
 
-    let staff: Vec<PayrollStaffSummary> = staff_rows
+    Ok(staff_rows
         .into_iter()
         .map(|row| {
             let user_active: bool = row.get(5);
@@ -244,8 +304,17 @@ pub async fn payroll_workspace(
                 active: profile_active && user_active,
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_accruals(scope: &Scope<'_>) -> ApiResult<Vec<CompensationAccrualSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        self_scope,
+    } = *scope;
     let accrual_limit: i64 = if self_scope { 500 } else { 100 };
     let accrual_rows = db
         .query(
@@ -323,7 +392,7 @@ pub async fn payroll_workspace(
         }
     }
 
-    let accruals: Vec<CompensationAccrualSummary> = accrual_rows
+    Ok(accrual_rows
         .into_iter()
         .map(|row| {
             let id: String = row.get(0);
@@ -347,10 +416,20 @@ pub async fn payroll_workspace(
                 lines,
             }
         })
-        .collect();
+        .collect())
+}
 
-    // Organization-wide runs list every clinic's pay.
-    let can_manage_all = can_use_all_clinics(auth.session.role_context());
+async fn load_payroll_runs(
+    scope: &Scope<'_>,
+    can_manage_all: bool,
+) -> ApiResult<Vec<PayrollRunSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        self_scope,
+    } = *scope;
     let run_rows = db
         .query(
             r#"SELECT
@@ -390,7 +469,7 @@ pub async fn payroll_workspace(
         )
         .await?;
 
-    let payroll_runs: Vec<PayrollRunSummary> = run_rows
+    Ok(run_rows
         .into_iter()
         .map(|row| {
             let period_start = row.get::<_, PrimitiveDateTime>(4).assume_utc();
@@ -418,8 +497,16 @@ pub async fn payroll_workspace(
                 paid_at: paid_at.map(vietnam_datetime_english),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_payroll_policies(scope: &Scope<'_>) -> ApiResult<Vec<PayrollPolicySummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let policy_rows = db
         .query(
             r#"SELECT
@@ -445,7 +532,7 @@ pub async fn payroll_workspace(
         )
         .await?;
 
-    let payroll_policies: Vec<PayrollPolicySummary> = policy_rows
+    Ok(policy_rows
         .into_iter()
         .map(|row| {
             let role_overrides: Option<Value> = row.get(10);
@@ -470,8 +557,17 @@ pub async fn payroll_workspace(
                 active: row.get(12),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_shifts(scope: &Scope<'_>) -> ApiResult<Vec<StaffShiftSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        self_scope,
+    } = *scope;
     let shift_limit: i64 = if self_scope { 120 } else { 40 };
     let shift_rows = db
         .query(
@@ -499,7 +595,7 @@ pub async fn payroll_workspace(
         )
         .await?;
 
-    let shifts: Vec<StaffShiftSummary> = shift_rows
+    Ok(shift_rows
         .into_iter()
         .map(|row| {
             let starts_at = row.get::<_, PrimitiveDateTime>(7).assume_utc();
@@ -519,8 +615,17 @@ pub async fn payroll_workspace(
                 notes: row.get(9),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_attendance_logs(scope: &Scope<'_>) -> ApiResult<Vec<AttendanceLogSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        self_scope,
+    } = *scope;
     let attendance_limit: i64 = if self_scope { 120 } else { 40 };
     let attendance_rows = db
         .query(
@@ -547,7 +652,7 @@ pub async fn payroll_workspace(
         )
         .await?;
 
-    let attendance_logs: Vec<AttendanceLogSummary> = attendance_rows
+    Ok(attendance_rows
         .into_iter()
         .map(|row| {
             let clock_in = row.get::<_, PrimitiveDateTime>(5).assume_utc();
@@ -568,8 +673,17 @@ pub async fn payroll_workspace(
                 note: row.get(8),
             }
         })
-        .collect();
+        .collect())
+}
 
+async fn load_leave_requests(scope: &Scope<'_>) -> ApiResult<Vec<LeaveRequestSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        self_scope,
+    } = *scope;
     let leave_rows = db
         .query(
             r#"SELECT
@@ -598,7 +712,7 @@ pub async fn payroll_workspace(
         )
         .await?;
 
-    let leave_requests: Vec<LeaveRequestSummary> = leave_rows
+    Ok(leave_rows
         .into_iter()
         .map(|row| {
             let starts_at = row.get::<_, PrimitiveDateTime>(7).assume_utc();
@@ -621,32 +735,7 @@ pub async fn payroll_workspace(
                 decision_note: row.get(11),
             }
         })
-        .collect();
-
-    let can_mutate = if self_scope {
-        auth.session.role != AppRole::Patient
-    } else {
-        has_any_role(auth.session.role_context(), MUTABLE_STAFF_ROLES)
-    };
-    let message = if staff.is_empty() {
-        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
-    } else {
-        None
-    };
-
-    Ok(Json(StaffPayrollWorkspace {
-        source: "database",
-        can_mutate,
-        can_manage_all_clinics: can_manage_all,
-        message,
-        staff,
-        accruals,
-        payroll_runs,
-        payroll_policies,
-        shifts,
-        attendance_logs,
-        leave_requests,
-    }))
+        .collect())
 }
 
 async fn reject_stale_leave_requests(

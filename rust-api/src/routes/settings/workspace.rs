@@ -229,200 +229,64 @@ pub async fn settings_workspace(
     } else {
         auth.accessible_clinic_ids.clone()
     };
+    let scope = Scope {
+        db: &db,
+        auth: &auth,
+        org_id,
+        settings_clinic_ids: &settings_clinic_ids,
+        can_manage_systems,
+        manages_all_clinics,
+    };
+    let organizations = load_organizations(&scope).await?;
+    let chains = load_chains(&scope).await?;
+    let clinics = load_clinics(&scope).await?;
+    let staff = load_staff(&scope).await?;
+    let archived_clinics = load_archived_clinics(&scope, &clinics).await?;
+    let audit_logs = load_audit_logs(&scope).await?;
+    let (recent_sent, recent_failed) = count_recent_notifications(&scope).await?;
 
-    // 1. Organizations
-    let org_rows = if can_manage_systems {
-        db.query(
-            r#"SELECT o."id", o."name", o."slug", o."primaryDomain", o."createdAt",
-                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."organizationId" = o."id"),
-                      (SELECT COUNT(*) FROM "User" u WHERE u."organizationId" = o."id"),
-                      (SELECT COUNT(*) FROM "User" u
-                       WHERE u."organizationId" = o."id"
-                         AND u."active" = true
-                         AND (u."role" = 'OWNER'::"UserRole"
-                              OR EXISTS (
-                                SELECT 1 FROM "UserRoleAssignment" ura
-                                WHERE ura."userId" = u."id"
-                                  AND ura."active" = true
-                                  AND ura."role" = 'OWNER'::"UserRole"
-                              )))
-               FROM "Organization" o
-               ORDER BY o."createdAt" DESC"#,
-            &[],
-        )
-        .await?
+    let notification_settings = NotificationSettingsSummary {
+        delivery_mode: notification_delivery_mode(state.config.is_production)
+            .unwrap_or_else(|_| "disabled".to_owned()),
+        resend_from_email: notification_from_email(),
+        recent_failed,
+        recent_sent,
+    };
+    let policies = load_source_commission_policies(&scope).await?;
+    let accruals = load_source_commission_accruals(&scope).await?;
+
+    let can_mutate = has_any_role(auth.session.role_context(), MUTABLE_SETTINGS_ROLES);
+    let message = if staff.is_empty() {
+        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
     } else {
-        db.query(
-            r#"SELECT o."id", o."name", o."slug", o."primaryDomain", o."createdAt",
-                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."organizationId" = o."id"),
-                      (SELECT COUNT(*) FROM "User" u WHERE u."organizationId" = o."id"),
-                      (SELECT COUNT(*) FROM "User" u
-                       WHERE u."organizationId" = o."id"
-                         AND u."active" = true
-                         AND (u."role" = 'OWNER'::"UserRole"
-                              OR EXISTS (
-                                SELECT 1 FROM "UserRoleAssignment" ura
-                                WHERE ura."userId" = u."id"
-                                  AND ura."active" = true
-                                  AND ura."role" = 'OWNER'::"UserRole"
-                              )))
-               FROM "Organization" o
-               WHERE o."id" = $1
-               ORDER BY o."createdAt" DESC"#,
-            &[org_id],
-        )
-        .await?
+        None
     };
 
-    let organizations: Vec<SettingsOrganizationOption> = org_rows
-        .into_iter()
-        .map(|r| {
-            let created = r.get::<_, PrimitiveDateTime>(4).assume_utc();
-            SettingsOrganizationOption {
-                id: r.get(0),
-                name: r.get(1),
-                slug: r.get(2),
-                primary_domain: r.get(3),
-                clinic_count: r.get(5),
-                user_count: r.get(6),
-                owner_count: r.get(7),
-                created_at: vietnam_datetime_english(created),
-            }
-        })
-        .collect();
+    Ok(Json(SettingsWorkspace {
+        source: "database",
+        can_mutate,
+        can_manage_systems,
+        message,
+        chains,
+        organizations,
+        clinics,
+        staff,
+        archived_clinics,
+        audit_logs,
+        notification_settings,
+        source_commission: SourceCommissionWorkspaceSummary { policies, accruals },
+    }))
+}
 
-    // 2. Chains
-    let chain_rows = if manages_all_clinics {
-        db.query(
-            r#"SELECT ch."id", ch."ownerId", u."fullName", u."email", ch."name",
-                      ch."legalName", ch."brandName", ch."taxCode", ch."phone",
-                      ch."email", ch."website", ch."specialty", ch."active",
-                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."chainId" = ch."id")
-               FROM "Chain" ch
-               LEFT JOIN "User" u ON u."id" = ch."ownerId"
-               WHERE ch."organizationId" = $1
-               ORDER BY ch."name" ASC"#,
-            &[org_id],
-        )
-        .await?
-    } else {
-        db.query(
-            r#"SELECT ch."id", ch."ownerId", u."fullName", u."email", ch."name",
-                      ch."legalName", ch."brandName", ch."taxCode", ch."phone",
-                      ch."email", ch."website", ch."specialty", ch."active",
-                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."chainId" = ch."id")
-               FROM "Chain" ch
-               LEFT JOIN "User" u ON u."id" = ch."ownerId"
-               WHERE ch."organizationId" = $1
-                 AND EXISTS (
-                   SELECT 1 FROM "Clinic" c2
-                   WHERE c2."chainId" = ch."id" AND c2."id" = ANY($2)
-                 )
-               ORDER BY ch."name" ASC"#,
-            &[org_id, &settings_clinic_ids],
-        )
-        .await?
-    };
-
-    let chains: Vec<SettingsChainOption> = chain_rows
-        .into_iter()
-        .map(|r| SettingsChainOption {
-            id: r.get(0),
-            owner_id: r.get(1),
-            owner_name: r.get(2),
-            owner_email: r.get(3),
-            name: r.get(4),
-            legal_name: r.get(5),
-            brand_name: r.get(6),
-            tax_code: r.get(7),
-            phone: r.get(8),
-            email: r.get(9),
-            website: r.get(10),
-            specialty: r.get(11),
-            active: r.get(12),
-            clinic_count: r.get(13),
-        })
-        .collect();
-
-    // 3. Clinics & Chairs
-    let clinic_rows = if can_manage_systems {
-        db.query(
-            r#"SELECT c."id", c."organizationId", o."name", c."chainId", ch."name",
-                      c."name", c."city", c."address", c."phone", c."active"
-               FROM "Clinic" c
-               JOIN "Organization" o ON o."id" = c."organizationId"
-               LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
-               ORDER BY c."name" ASC"#,
-            &[],
-        )
-        .await?
-    } else {
-        db.query(
-            r#"SELECT c."id", c."organizationId", o."name", c."chainId", ch."name",
-                      c."name", c."city", c."address", c."phone", c."active"
-               FROM "Clinic" c
-               JOIN "Organization" o ON o."id" = c."organizationId"
-               LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
-               WHERE c."organizationId" = $1
-                 AND c."id" = ANY($2)
-               ORDER BY c."name" ASC"#,
-            &[org_id, &settings_clinic_ids],
-        )
-        .await?
-    };
-
-    let visible_clinic_ids: Vec<String> = clinic_rows.iter().map(|r| r.get(0)).collect();
-    let mut chairs_by_clinic: HashMap<String, Vec<SettingsChairOption>> = HashMap::new();
-    if !visible_clinic_ids.is_empty() {
-        let chair_rows = db
-            .query(
-                r#"SELECT "id", "clinicId", "name", "specialty", "active", "operationalStatus"
-                   FROM "Chair"
-                   WHERE "clinicId" = ANY($1)
-                   ORDER BY "name" ASC"#,
-                &[&visible_clinic_ids],
-            )
-            .await?;
-        for r in chair_rows {
-            let cid: String = r.get(1);
-            let op_raw: String = r.get(5);
-            let op_status = if op_raw == "BUSY" { "BUSY" } else { "READY" };
-            chairs_by_clinic
-                .entry(cid.clone())
-                .or_default()
-                .push(SettingsChairOption {
-                    id: r.get(0),
-                    clinic_id: cid,
-                    name: r.get(2),
-                    specialty: r.get(3),
-                    active: r.get(4),
-                    operational_status: op_status,
-                });
-        }
-    }
-
-    let clinics: Vec<SettingsClinicOption> = clinic_rows
-        .into_iter()
-        .map(|r| {
-            let id: String = r.get(0);
-            let chairs = chairs_by_clinic.remove(&id).unwrap_or_default();
-            SettingsClinicOption {
-                id,
-                organization_id: r.get(1),
-                organization_name: r.get(2),
-                chain_id: r.get(3),
-                chain_name: r.get(4),
-                name: r.get(5),
-                city: r.get(6),
-                address: r.get(7),
-                phone: r.get(8),
-                active: r.get(9),
-                chairs,
-            }
-        })
-        .collect();
-
-    // 4. Staff members with profiles, memberships, role assignments, pending reset tokens
+async fn load_staff(scope: &Scope<'_>) -> ApiResult<Vec<StaffMemberSummary>> {
+    let Scope {
+        db,
+        auth,
+        org_id,
+        settings_clinic_ids,
+        manages_all_clinics,
+        ..
+    } = *scope;
     let user_rows = if manages_all_clinics {
         db.query(
             r#"SELECT u."id", u."fullName", u."email", u."phone", u."role"::text, u."active",
@@ -460,97 +324,11 @@ pub async fn settings_workspace(
     };
 
     let staff_user_ids: Vec<String> = user_rows.iter().map(|r| r.get(0)).collect();
-    let mut assignments_by_user: HashMap<String, Vec<StaffRoleAssignmentSummary>> = HashMap::new();
-    let mut clinics_by_user: HashMap<String, Vec<SettingsClinicOption>> = HashMap::new();
-    let mut pending_reset_users: HashSet<String> = HashSet::new();
+    let mut assignments_by_user = load_role_assignments(scope, &staff_user_ids).await?;
+    let mut clinics_by_user = load_staff_clinics(scope, &staff_user_ids).await?;
+    let pending_reset_users = load_pending_resets(scope, &staff_user_ids).await?;
 
-    if !staff_user_ids.is_empty() {
-        let ra_rows = db
-            .query(
-                r#"SELECT ura."id", ura."userId", ura."role"::text, ura."clinicId",
-                          c."name", ura."active"
-                   FROM "UserRoleAssignment" ura
-                   LEFT JOIN "Clinic" c ON c."id" = ura."clinicId"
-                   WHERE ura."userId" = ANY($1)
-                     AND ura."organizationId" = $2
-                   ORDER BY ura."role" ASC, ura."scopeKey" ASC"#,
-                &[&staff_user_ids, org_id],
-            )
-            .await?;
-        for r in ra_rows {
-            let uid: String = r.get(1);
-            let role_str: String = r.get(2);
-            if let Some(role) = AppRole::from_db_str(&role_str) {
-                let clinic_id: Option<String> = r.get(3);
-                let scope = if clinic_id.is_some() {
-                    "CLINIC"
-                } else {
-                    "GLOBAL"
-                };
-                assignments_by_user
-                    .entry(uid)
-                    .or_default()
-                    .push(StaffRoleAssignmentSummary {
-                        id: r.get(0),
-                        role,
-                        clinic_id,
-                        clinic_name: r.get(4),
-                        scope,
-                        active: r.get(5),
-                    });
-            }
-        }
-
-        let uc_rows = db
-            .query(
-                r#"SELECT uc."userId", c."id", c."organizationId", o."name", c."chainId",
-                          ch."name", c."name", c."city", c."address", c."phone", c."active"
-                   FROM "UserClinic" uc
-                   JOIN "Clinic" c ON c."id" = uc."clinicId"
-                   JOIN "Organization" o ON o."id" = c."organizationId"
-                   LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
-                   WHERE uc."userId" = ANY($1)
-                   ORDER BY c."name" ASC"#,
-                &[&staff_user_ids],
-            )
-            .await?;
-        for r in uc_rows {
-            let uid: String = r.get(0);
-            clinics_by_user
-                .entry(uid)
-                .or_default()
-                .push(SettingsClinicOption {
-                    id: r.get(1),
-                    organization_id: r.get(2),
-                    organization_name: r.get(3),
-                    chain_id: r.get(4),
-                    chain_name: r.get(5),
-                    name: r.get(6),
-                    city: r.get(7),
-                    address: r.get(8),
-                    phone: r.get(9),
-                    active: r.get(10),
-                    chairs: Vec::new(),
-                });
-        }
-
-        let now_p = to_utc_primitive(OffsetDateTime::now_utc());
-        let reset_rows = db
-            .query(
-                r#"SELECT DISTINCT "userId"
-                   FROM "PasswordResetToken"
-                   WHERE "userId" = ANY($1)
-                     AND "usedAt" IS NULL
-                     AND "expiresAt" > $2"#,
-                &[&staff_user_ids, &now_p],
-            )
-            .await?;
-        for r in reset_rows {
-            pending_reset_users.insert(r.get(0));
-        }
-    }
-
-    let staff: Vec<StaffMemberSummary> = user_rows
+    Ok(user_rows
         .into_iter()
         .map(|r| {
             let uid: String = r.get(0);
@@ -612,9 +390,361 @@ pub async fn settings_workspace(
                 last_login_at: last_login.map(vietnam_datetime_english),
             }
         })
-        .collect();
+        .collect())
+}
 
-    // 5. Archived clinic summaries
+/// What the reader may see: their clinics, every clinic of the organization, or every organization.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    auth: &'a AuthContext,
+    org_id: &'a String,
+    settings_clinic_ids: &'a Vec<String>,
+    can_manage_systems: bool,
+    manages_all_clinics: bool,
+}
+
+async fn load_organizations(scope: &Scope<'_>) -> ApiResult<Vec<SettingsOrganizationOption>> {
+    let Scope {
+        db,
+        org_id,
+        can_manage_systems,
+        ..
+    } = *scope;
+    let org_rows = if can_manage_systems {
+        db.query(
+            r#"SELECT o."id", o."name", o."slug", o."primaryDomain", o."createdAt",
+                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."organizationId" = o."id"),
+                      (SELECT COUNT(*) FROM "User" u WHERE u."organizationId" = o."id"),
+                      (SELECT COUNT(*) FROM "User" u
+                       WHERE u."organizationId" = o."id"
+                         AND u."active" = true
+                         AND (u."role" = 'OWNER'::"UserRole"
+                              OR EXISTS (
+                                SELECT 1 FROM "UserRoleAssignment" ura
+                                WHERE ura."userId" = u."id"
+                                  AND ura."active" = true
+                                  AND ura."role" = 'OWNER'::"UserRole"
+                              )))
+               FROM "Organization" o
+               ORDER BY o."createdAt" DESC"#,
+            &[],
+        )
+        .await?
+    } else {
+        db.query(
+            r#"SELECT o."id", o."name", o."slug", o."primaryDomain", o."createdAt",
+                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."organizationId" = o."id"),
+                      (SELECT COUNT(*) FROM "User" u WHERE u."organizationId" = o."id"),
+                      (SELECT COUNT(*) FROM "User" u
+                       WHERE u."organizationId" = o."id"
+                         AND u."active" = true
+                         AND (u."role" = 'OWNER'::"UserRole"
+                              OR EXISTS (
+                                SELECT 1 FROM "UserRoleAssignment" ura
+                                WHERE ura."userId" = u."id"
+                                  AND ura."active" = true
+                                  AND ura."role" = 'OWNER'::"UserRole"
+                              )))
+               FROM "Organization" o
+               WHERE o."id" = $1
+               ORDER BY o."createdAt" DESC"#,
+            &[org_id],
+        )
+        .await?
+    };
+
+    Ok(org_rows
+        .into_iter()
+        .map(|r| {
+            let created = r.get::<_, PrimitiveDateTime>(4).assume_utc();
+            SettingsOrganizationOption {
+                id: r.get(0),
+                name: r.get(1),
+                slug: r.get(2),
+                primary_domain: r.get(3),
+                clinic_count: r.get(5),
+                user_count: r.get(6),
+                owner_count: r.get(7),
+                created_at: vietnam_datetime_english(created),
+            }
+        })
+        .collect())
+}
+
+async fn load_chains(scope: &Scope<'_>) -> ApiResult<Vec<SettingsChainOption>> {
+    let Scope {
+        db,
+        org_id,
+        settings_clinic_ids,
+        manages_all_clinics,
+        ..
+    } = *scope;
+    let chain_rows = if manages_all_clinics {
+        db.query(
+            r#"SELECT ch."id", ch."ownerId", u."fullName", u."email", ch."name",
+                      ch."legalName", ch."brandName", ch."taxCode", ch."phone",
+                      ch."email", ch."website", ch."specialty", ch."active",
+                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."chainId" = ch."id")
+               FROM "Chain" ch
+               LEFT JOIN "User" u ON u."id" = ch."ownerId"
+               WHERE ch."organizationId" = $1
+               ORDER BY ch."name" ASC"#,
+            &[org_id],
+        )
+        .await?
+    } else {
+        db.query(
+            r#"SELECT ch."id", ch."ownerId", u."fullName", u."email", ch."name",
+                      ch."legalName", ch."brandName", ch."taxCode", ch."phone",
+                      ch."email", ch."website", ch."specialty", ch."active",
+                      (SELECT COUNT(*) FROM "Clinic" c WHERE c."chainId" = ch."id")
+               FROM "Chain" ch
+               LEFT JOIN "User" u ON u."id" = ch."ownerId"
+               WHERE ch."organizationId" = $1
+                 AND EXISTS (
+                   SELECT 1 FROM "Clinic" c2
+                   WHERE c2."chainId" = ch."id" AND c2."id" = ANY($2)
+                 )
+               ORDER BY ch."name" ASC"#,
+            &[org_id, &settings_clinic_ids],
+        )
+        .await?
+    };
+
+    Ok(chain_rows
+        .into_iter()
+        .map(|r| SettingsChainOption {
+            id: r.get(0),
+            owner_id: r.get(1),
+            owner_name: r.get(2),
+            owner_email: r.get(3),
+            name: r.get(4),
+            legal_name: r.get(5),
+            brand_name: r.get(6),
+            tax_code: r.get(7),
+            phone: r.get(8),
+            email: r.get(9),
+            website: r.get(10),
+            specialty: r.get(11),
+            active: r.get(12),
+            clinic_count: r.get(13),
+        })
+        .collect())
+}
+
+async fn load_clinics(scope: &Scope<'_>) -> ApiResult<Vec<SettingsClinicOption>> {
+    let Scope {
+        db,
+        org_id,
+        settings_clinic_ids,
+        can_manage_systems,
+        ..
+    } = *scope;
+    let clinic_rows = if can_manage_systems {
+        db.query(
+            r#"SELECT c."id", c."organizationId", o."name", c."chainId", ch."name",
+                      c."name", c."city", c."address", c."phone", c."active"
+               FROM "Clinic" c
+               JOIN "Organization" o ON o."id" = c."organizationId"
+               LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
+               ORDER BY c."name" ASC"#,
+            &[],
+        )
+        .await?
+    } else {
+        db.query(
+            r#"SELECT c."id", c."organizationId", o."name", c."chainId", ch."name",
+                      c."name", c."city", c."address", c."phone", c."active"
+               FROM "Clinic" c
+               JOIN "Organization" o ON o."id" = c."organizationId"
+               LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
+               WHERE c."organizationId" = $1
+                 AND c."id" = ANY($2)
+               ORDER BY c."name" ASC"#,
+            &[org_id, &settings_clinic_ids],
+        )
+        .await?
+    };
+
+    let visible_clinic_ids: Vec<String> = clinic_rows.iter().map(|r| r.get(0)).collect();
+    let mut chairs_by_clinic: HashMap<String, Vec<SettingsChairOption>> = HashMap::new();
+    if !visible_clinic_ids.is_empty() {
+        let chair_rows = db
+            .query(
+                r#"SELECT "id", "clinicId", "name", "specialty", "active", "operationalStatus"
+                   FROM "Chair"
+                   WHERE "clinicId" = ANY($1)
+                   ORDER BY "name" ASC"#,
+                &[&visible_clinic_ids],
+            )
+            .await?;
+        for r in chair_rows {
+            let cid: String = r.get(1);
+            let op_raw: String = r.get(5);
+            let op_status = if op_raw == "BUSY" { "BUSY" } else { "READY" };
+            chairs_by_clinic
+                .entry(cid.clone())
+                .or_default()
+                .push(SettingsChairOption {
+                    id: r.get(0),
+                    clinic_id: cid,
+                    name: r.get(2),
+                    specialty: r.get(3),
+                    active: r.get(4),
+                    operational_status: op_status,
+                });
+        }
+    }
+
+    Ok(clinic_rows
+        .into_iter()
+        .map(|r| {
+            let id: String = r.get(0);
+            let chairs = chairs_by_clinic.remove(&id).unwrap_or_default();
+            SettingsClinicOption {
+                id,
+                organization_id: r.get(1),
+                organization_name: r.get(2),
+                chain_id: r.get(3),
+                chain_name: r.get(4),
+                name: r.get(5),
+                city: r.get(6),
+                address: r.get(7),
+                phone: r.get(8),
+                active: r.get(9),
+                chairs,
+            }
+        })
+        .collect())
+}
+
+async fn load_role_assignments(
+    scope: &Scope<'_>,
+    staff_user_ids: &[String],
+) -> ApiResult<HashMap<String, Vec<StaffRoleAssignmentSummary>>> {
+    let Scope { db, org_id, .. } = *scope;
+    let mut assignments_by_user: HashMap<String, Vec<StaffRoleAssignmentSummary>> = HashMap::new();
+    if staff_user_ids.is_empty() {
+        return Ok(assignments_by_user);
+    }
+    let ra_rows = db
+        .query(
+            r#"SELECT ura."id", ura."userId", ura."role"::text, ura."clinicId",
+                      c."name", ura."active"
+               FROM "UserRoleAssignment" ura
+               LEFT JOIN "Clinic" c ON c."id" = ura."clinicId"
+               WHERE ura."userId" = ANY($1)
+                 AND ura."organizationId" = $2
+               ORDER BY ura."role" ASC, ura."scopeKey" ASC"#,
+            &[&staff_user_ids, org_id],
+        )
+        .await?;
+    for r in ra_rows {
+        let uid: String = r.get(1);
+        let role_str: String = r.get(2);
+        if let Some(role) = AppRole::from_db_str(&role_str) {
+            let clinic_id: Option<String> = r.get(3);
+            let scope = if clinic_id.is_some() {
+                "CLINIC"
+            } else {
+                "GLOBAL"
+            };
+            assignments_by_user
+                .entry(uid)
+                .or_default()
+                .push(StaffRoleAssignmentSummary {
+                    id: r.get(0),
+                    role,
+                    clinic_id,
+                    clinic_name: r.get(4),
+                    scope,
+                    active: r.get(5),
+                });
+        }
+    }
+
+    Ok(assignments_by_user)
+}
+
+async fn load_staff_clinics(
+    scope: &Scope<'_>,
+    staff_user_ids: &[String],
+) -> ApiResult<HashMap<String, Vec<SettingsClinicOption>>> {
+    let db = scope.db;
+    let mut clinics_by_user: HashMap<String, Vec<SettingsClinicOption>> = HashMap::new();
+    if staff_user_ids.is_empty() {
+        return Ok(clinics_by_user);
+    }
+
+    let uc_rows = db
+        .query(
+            r#"SELECT uc."userId", c."id", c."organizationId", o."name", c."chainId",
+                      ch."name", c."name", c."city", c."address", c."phone", c."active"
+               FROM "UserClinic" uc
+               JOIN "Clinic" c ON c."id" = uc."clinicId"
+               JOIN "Organization" o ON o."id" = c."organizationId"
+               LEFT JOIN "Chain" ch ON ch."id" = c."chainId"
+               WHERE uc."userId" = ANY($1)
+               ORDER BY c."name" ASC"#,
+            &[&staff_user_ids],
+        )
+        .await?;
+    for r in uc_rows {
+        let uid: String = r.get(0);
+        clinics_by_user
+            .entry(uid)
+            .or_default()
+            .push(SettingsClinicOption {
+                id: r.get(1),
+                organization_id: r.get(2),
+                organization_name: r.get(3),
+                chain_id: r.get(4),
+                chain_name: r.get(5),
+                name: r.get(6),
+                city: r.get(7),
+                address: r.get(8),
+                phone: r.get(9),
+                active: r.get(10),
+                chairs: Vec::new(),
+            });
+    }
+
+    Ok(clinics_by_user)
+}
+
+async fn load_pending_resets(
+    scope: &Scope<'_>,
+    staff_user_ids: &[String],
+) -> ApiResult<HashSet<String>> {
+    let db = scope.db;
+    let mut pending_reset_users: HashSet<String> = HashSet::new();
+    if staff_user_ids.is_empty() {
+        return Ok(pending_reset_users);
+    }
+
+    let now_p = to_utc_primitive(OffsetDateTime::now_utc());
+    let reset_rows = db
+        .query(
+            r#"SELECT DISTINCT "userId"
+               FROM "PasswordResetToken"
+               WHERE "userId" = ANY($1)
+                 AND "usedAt" IS NULL
+                 AND "expiresAt" > $2"#,
+            &[&staff_user_ids, &now_p],
+        )
+        .await?;
+    for r in reset_rows {
+        pending_reset_users.insert(r.get(0));
+    }
+
+    Ok(pending_reset_users)
+}
+
+async fn load_archived_clinics(
+    scope: &Scope<'_>,
+    clinics: &[SettingsClinicOption],
+) -> ApiResult<Vec<ArchivedClinicSummary>> {
+    let db = scope.db;
     let mut archived_clinics = Vec::new();
     for clinic in clinics.iter().filter(|c| !c.active) {
         let row = db
@@ -659,7 +789,11 @@ pub async fn settings_workspace(
         });
     }
 
-    // 6. Recent audit logs (limit 8)
+    Ok(archived_clinics)
+}
+
+async fn load_audit_logs(scope: &Scope<'_>) -> ApiResult<Vec<AuditLogSummary>> {
+    let Scope { db, org_id, .. } = *scope;
     let audit_rows = db
         .query(
             r#"SELECT a."id", u."fullName", a."action", a."entityType", a."createdAt"
@@ -671,7 +805,7 @@ pub async fn settings_workspace(
             &[org_id],
         )
         .await?;
-    let audit_logs: Vec<AuditLogSummary> = audit_rows
+    Ok(audit_rows
         .into_iter()
         .map(|r| {
             let actor: Option<String> = r.get(1);
@@ -684,9 +818,12 @@ pub async fn settings_workspace(
                 created_at: vietnam_datetime_english(created),
             }
         })
-        .collect();
+        .collect())
+}
 
-    // 7. Notification counts (last 7 days)
+/// Sent and failed over the last 7 days.
+async fn count_recent_notifications(scope: &Scope<'_>) -> ApiResult<(i64, i64)> {
+    let Scope { db, org_id, .. } = *scope;
     let seven_days_ago = to_utc_primitive(OffsetDateTime::now_utc() - Duration::days(7));
     let notif_rows = db
         .query(
@@ -710,15 +847,13 @@ pub async fn settings_workspace(
         }
     }
 
-    let notification_settings = NotificationSettingsSummary {
-        delivery_mode: notification_delivery_mode(state.config.is_production)
-            .unwrap_or_else(|_| "disabled".to_owned()),
-        resend_from_email: notification_from_email(),
-        recent_failed,
-        recent_sent,
-    };
+    Ok((recent_sent, recent_failed))
+}
 
-    // 8. Source commission workspace
+async fn load_source_commission_policies(
+    scope: &Scope<'_>,
+) -> ApiResult<Vec<SourceCommissionPolicySummary>> {
+    let Scope { db, org_id, .. } = *scope;
     let policy_rows = db
         .query(
             r#"SELECT "id", "source", "name", "ownerLabel",
@@ -732,7 +867,7 @@ pub async fn settings_workspace(
             &[org_id],
         )
         .await?;
-    let policies: Vec<SourceCommissionPolicySummary> = policy_rows
+    Ok(policy_rows
         .into_iter()
         .map(|r| SourceCommissionPolicySummary {
             id: r.get(0),
@@ -746,8 +881,15 @@ pub async fn settings_workspace(
             active: r.get(8),
             notes: r.get(9),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_source_commission_accruals(
+    scope: &Scope<'_>,
+) -> ApiResult<Vec<SourceCommissionAccrualSummary>> {
+    let Scope {
+        db, auth, org_id, ..
+    } = *scope;
     let accrual_rows = db
         .query(
             r#"SELECT a."id", a."clinicId", c."name", a."patientId", p."fullName",
@@ -766,7 +908,7 @@ pub async fn settings_workspace(
             &[org_id, &auth.accessible_clinic_ids],
         )
         .await?;
-    let accruals: Vec<SourceCommissionAccrualSummary> = accrual_rows
+    Ok(accrual_rows
         .into_iter()
         .map(|r| {
             let earned = r.get::<_, PrimitiveDateTime>(10).assume_utc();
@@ -784,29 +926,7 @@ pub async fn settings_workspace(
                 earned_at: vietnam_date(earned),
             }
         })
-        .collect();
-
-    let can_mutate = has_any_role(auth.session.role_context(), MUTABLE_SETTINGS_ROLES);
-    let message = if staff.is_empty() {
-        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
-    } else {
-        None
-    };
-
-    Ok(Json(SettingsWorkspace {
-        source: "database",
-        can_mutate,
-        can_manage_systems,
-        message,
-        chains,
-        organizations,
-        clinics,
-        staff,
-        archived_clinics,
-        audit_logs,
-        notification_settings,
-        source_commission: SourceCommissionWorkspaceSummary { policies, accruals },
-    }))
+        .collect())
 }
 
 fn notification_from_email() -> Option<String> {

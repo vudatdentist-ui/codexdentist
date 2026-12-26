@@ -1,6 +1,7 @@
 // Scheduling, stock, lab, sterilization, bank transfer and file-retention rules, exercised
 // through the production server. JOB_SECRET and PATIENT_FILE_STORAGE_DIR are the server's.
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { act, action, call, workspace } from "./api-client.mjs";
@@ -41,6 +42,19 @@ try {
     assert.equal(await prisma.appointment.count({ where: { providerId: dentist.id } }), 2);
     assert.ok((await book(0, { patientId: strangerPatient.id, startTime: "15:00" })).status >= 400, "another clinic's patient cannot be booked");
     console.log("ok simultaneous bookings never overlap");
+  }
+
+  // A recall is a call to one's own patient, once, while nothing is booked.
+  {
+    const [waiting, moved] = [await addPatient(), await addPatient({ clinicId: otherClinicId })];
+    for (const { id: patientId } of [waiting, waiting, moved]) await prisma.treatmentService.create({ data: { organizationId, clinicId, patientId, createdById: owner.id, serviceCode: `RC-${randomUUID()}`, serviceName: "Recall", targetSummary: "R11", teeth: ["R11"], finalPrice: 1000, currentProgressPercent: 33.5, status: "IN_PROGRESS" } });
+    const recalls = async () => (await prisma.crmActivity.findMany({ where: { organizationId, subject: { startsWith: "Recall:" } } })).map((row) => [row.patientId, row.clinicId, row.body.endsWith("- 33.5%")]);
+    await act(manager.cookie, "crm/generateCrmRecallTasksAction", {});
+    assert.deepEqual(await recalls(), [[waiting.id, clinicId, true]], "a manager's recalls stay in the manager's clinics");
+    await act(owner.cookie, "crm/generateCrmRecallTasksAction", {});
+    await job("recalls", { organizationId });
+    assert.deepEqual((await recalls()).map(([id]) => id).sort(), [waiting.id, moved.id].sort(), "nobody is called twice, whoever asks");
+    console.log("ok recalls reach each patient once, from their own clinic");
   }
 
   // Stock never goes below zero and codes stay unique, also when many people press at once.

@@ -86,6 +86,66 @@ pub async fn task_inbox(
 
     let db = state.pool.get().await?;
     let mut items: Vec<TaskInboxItemSummary> = Vec::new();
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+        user_id,
+        now,
+        now_p,
+        tomorrow_p,
+    };
+    items.extend(work_items(&scope).await?);
+    items.extend(crm_follow_ups(&scope).await?);
+    items.extend(unpaid_invoices(&scope).await?);
+    items.extend(low_stock(&scope).await?);
+    items.extend(leave_to_decide(&scope).await?);
+    items.extend(upcoming_appointments(&scope).await?);
+    items.extend(learning_to_finish(&scope).await?);
+    items.extend(notifications_to_send(&scope).await?);
+
+    items.sort_by_key(|item| priority_rank(item.priority));
+    items.truncate(60);
+    let chains = load_chains(&scope).await?;
+    let clinics = load_clinics(&scope).await?;
+    let patients = load_patients(&scope).await?;
+    let users = load_users(&scope).await?;
+
+    let can_mutate = has_any_role(auth.session.role_context(), MUTABLE_TASK_ROLES);
+
+    Ok(Json(TaskInboxWorkspace {
+        source: "database",
+        can_mutate,
+        message: None,
+        generated_at: vietnam_datetime_short(now),
+        chains,
+        clinics,
+        patients,
+        users,
+        items,
+    }))
+}
+
+/// Whose tasks the inbox shows, and as of when.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+    user_id: &'a String,
+    now: OffsetDateTime,
+    now_p: PrimitiveDateTime,
+    tomorrow_p: PrimitiveDateTime,
+}
+
+async fn work_items(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let work_rows = db
         .query(
@@ -147,6 +207,19 @@ pub async fn task_inbox(
             action_url: Some("/dashboard".to_owned()),
         });
     }
+    Ok(items)
+}
+
+async fn crm_follow_ups(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        now,
+        tomorrow_p,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let crm_rows = db
         .query(
@@ -212,6 +285,18 @@ pub async fn task_inbox(
             action_url: Some("/crm".to_owned()),
         });
     }
+    Ok(items)
+}
+
+async fn unpaid_invoices(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        now_p,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let invoice_rows = db
         .query(
@@ -264,6 +349,17 @@ pub async fn task_inbox(
             action_url: Some("/billing".to_owned()),
         });
     }
+    Ok(items)
+}
+
+async fn low_stock(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let inventory_rows = db
         .query(
@@ -314,6 +410,17 @@ pub async fn task_inbox(
             action_url: Some("/inventory".to_owned()),
         });
     }
+    Ok(items)
+}
+
+async fn leave_to_decide(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let leave_rows = db
         .query(
@@ -368,6 +475,18 @@ pub async fn task_inbox(
             action_url: Some("/staff".to_owned()),
         });
     }
+    Ok(items)
+}
+
+async fn upcoming_appointments(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        tomorrow_p,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let appt_rows = db
         .query(
@@ -416,6 +535,17 @@ pub async fn task_inbox(
             action_url: Some("/schedule".to_owned()),
         });
     }
+    Ok(items)
+}
+
+async fn learning_to_finish(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        user_id,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let learning_rows = db
         .query(
@@ -463,6 +593,18 @@ pub async fn task_inbox(
             action_url: Some("/learning".to_owned()),
         });
     }
+    Ok(items)
+}
+
+async fn notifications_to_send(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxItemSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        user_id,
+        ..
+    } = *scope;
+    let mut items = Vec::new();
 
     let excluded_templates: Vec<String> = CREDENTIAL_TEMPLATE_KEYS
         .iter()
@@ -555,10 +697,16 @@ pub async fn task_inbox(
             action_url,
         });
     }
+    Ok(items)
+}
 
-    items.sort_by_key(|item| priority_rank(item.priority));
-    items.truncate(60);
-
+async fn load_chains(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let chain_rows = db
         .query(
             r#"SELECT ch."id", ch."name"
@@ -574,14 +722,22 @@ pub async fn task_inbox(
             &[org_id, clinic_ids],
         )
         .await?;
-    let chains: Vec<TaskInboxOption> = chain_rows
+    Ok(chain_rows
         .into_iter()
         .map(|row| TaskInboxOption {
             id: row.get(0),
             name: row.get(1),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_clinics(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let clinic_rows = db
         .query(
             r#"SELECT "id", "name"
@@ -592,14 +748,22 @@ pub async fn task_inbox(
             &[org_id, clinic_ids],
         )
         .await?;
-    let clinics: Vec<TaskInboxOption> = clinic_rows
+    Ok(clinic_rows
         .into_iter()
         .map(|row| TaskInboxOption {
             id: row.get(0),
             name: row.get(1),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxPatientOption>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
     let patient_rows = db
         .query(
             r#"SELECT "id", "fullName", "phone", "clinicId"
@@ -611,7 +775,7 @@ pub async fn task_inbox(
             &[org_id, clinic_ids],
         )
         .await?;
-    let patients: Vec<TaskInboxPatientOption> = patient_rows
+    Ok(patient_rows
         .into_iter()
         .map(|row| TaskInboxPatientOption {
             id: row.get(0),
@@ -619,8 +783,11 @@ pub async fn task_inbox(
             phone: row.get(2),
             clinic_id: row.get(3),
         })
-        .collect();
+        .collect())
+}
 
+async fn load_users(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxUserOption>> {
+    let Scope { db, org_id, .. } = *scope;
     let user_rows = db
         .query(
             r#"SELECT
@@ -644,7 +811,7 @@ pub async fn task_inbox(
             &[org_id],
         )
         .await?;
-    let users: Vec<TaskInboxUserOption> = user_rows
+    Ok(user_rows
         .into_iter()
         .map(|row| TaskInboxUserOption {
             id: row.get(0),
@@ -652,21 +819,7 @@ pub async fn task_inbox(
             role: row.get(2),
             clinic_ids: row.get(3),
         })
-        .collect();
-
-    let can_mutate = has_any_role(auth.session.role_context(), MUTABLE_TASK_ROLES);
-
-    Ok(Json(TaskInboxWorkspace {
-        source: "database",
-        can_mutate,
-        message: None,
-        generated_at: vietnam_datetime_short(now),
-        chains,
-        clinics,
-        patients,
-        users,
-        items,
-    }))
+        .collect())
 }
 
 fn metadata_action_url(metadata: Option<&Value>) -> Option<String> {

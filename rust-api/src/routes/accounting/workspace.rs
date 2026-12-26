@@ -3,7 +3,7 @@ use super::periods::{month_bounds_utc, normalize_accounting_period_month};
 use crate::AppState;
 use crate::dates::{iso_utc, vietnam_date_key, vietnam_datetime_english};
 use crate::db::to_utc_primitive;
-use crate::error::ApiError;
+use crate::error::{ApiError, ApiResult};
 use crate::money::cents_to_f64;
 use crate::permissions::{ViewKey, has_any_role};
 use crate::session::AuthContext;
@@ -137,7 +137,79 @@ pub async fn accounting_workspace(
     let clinic_ids = &auth.accessible_clinic_ids;
 
     let db = state.pool.get().await?;
+    let scope = Scope {
+        db: &db,
+        org_id,
+        clinic_ids,
+        period_month: &period_month,
+        start_prim,
+        end_prim,
+    };
+    let categories = load_categories(&scope).await?;
 
+    let category_by_code: CategoryByCode<'_> = categories
+        .iter()
+        .map(|c| {
+            (
+                c.code.as_str(),
+                (c.id.as_str(), c.code.as_str(), c.name.as_str()),
+            )
+        })
+        .collect();
+    let mut all_entries = load_manual_entries(&scope).await?;
+    all_entries.extend(receipt_income(&scope, &category_by_code).await?);
+    all_entries.extend(payroll_expenses(&scope, &category_by_code).await?);
+    all_entries.extend(purchase_expenses(&scope, &category_by_code).await?);
+
+    all_entries.sort_by_key(|left| std::cmp::Reverse(left.occurred_at_ts));
+    let budget_targets = load_budget_targets(&scope).await?;
+    let clinics_count = count_clinics(&scope).await?;
+
+    let (summary, collections_cents) = build_accounting_summary(&period_month, &all_entries);
+    let pnl_lines = build_pnl_lines(
+        &all_entries,
+        &categories,
+        &budget_targets,
+        collections_cents,
+    );
+
+    let can_mutate =
+        has_any_role(auth.session.role_context(), MUTABLE_ACCOUNTING_ROLES) && clinics_count > 0;
+    let message = if clinics_count == 0 {
+        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
+    } else {
+        None
+    };
+
+    Ok(Json(AccountingWorkspace {
+        source: "database",
+        can_mutate,
+        message,
+        generated_at: vietnam_datetime_english(now),
+        period_month,
+        categories,
+        entries: all_entries,
+        budget_targets,
+        pnl_lines,
+        summary,
+    }))
+}
+
+/// Category id, code and name, by code.
+type CategoryByCode<'a> = HashMap<&'a str, (&'a str, &'a str, &'a str)>;
+
+/// Whose books, and for which month.
+struct Scope<'a> {
+    db: &'a deadpool_postgres::Client,
+    org_id: &'a String,
+    clinic_ids: &'a Vec<String>,
+    period_month: &'a String,
+    start_prim: PrimitiveDateTime,
+    end_prim: PrimitiveDateTime,
+}
+
+async fn load_categories(scope: &Scope<'_>) -> ApiResult<Vec<AccountingCategorySummary>> {
+    let Scope { db, org_id, .. } = *scope;
     let category_rows = db
         .query(
             r#"SELECT
@@ -153,7 +225,7 @@ pub async fn accounting_workspace(
         )
         .await?;
 
-    let categories: Vec<AccountingCategorySummary> = category_rows
+    Ok(category_rows
         .into_iter()
         .map(|row| {
             let kind_raw: String = row.get(4);
@@ -171,18 +243,18 @@ pub async fn accounting_workspace(
                 active: row.get(8),
             }
         })
-        .collect();
+        .collect())
+}
 
-    let category_by_code: HashMap<&str, (&str, &str, &str)> = categories
-        .iter()
-        .map(|c| {
-            (
-                c.code.as_str(),
-                (c.id.as_str(), c.code.as_str(), c.name.as_str()),
-            )
-        })
-        .collect();
-
+async fn load_manual_entries(scope: &Scope<'_>) -> ApiResult<Vec<AccountingEntrySummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        start_prim,
+        end_prim,
+        ..
+    } = *scope;
     let entry_rows = db
         .query(
             r#"SELECT
@@ -261,6 +333,24 @@ pub async fn accounting_workspace(
         });
     }
 
+    Ok(all_entries)
+}
+
+/// Money received, as income of the month.
+async fn receipt_income(
+    scope: &Scope<'_>,
+    category_by_code: &CategoryByCode<'_>,
+) -> ApiResult<Vec<AccountingEntrySummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        start_prim,
+        end_prim,
+        ..
+    } = *scope;
+    let mut all_entries = Vec::new();
+
     if !clinic_ids.is_empty()
         && let Some(&(cat_id, cat_code, cat_name)) = category_by_code.get("COLLECTIONS")
     {
@@ -327,6 +417,23 @@ pub async fn accounting_workspace(
             });
         }
     }
+    Ok(all_entries)
+}
+
+/// Payroll of the month, as expenses.
+async fn payroll_expenses(
+    scope: &Scope<'_>,
+    category_by_code: &CategoryByCode<'_>,
+) -> ApiResult<Vec<AccountingEntrySummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        start_prim,
+        end_prim,
+        ..
+    } = *scope;
+    let mut all_entries = Vec::new();
 
     if let Some(&(cat_id, cat_code, cat_name)) = category_by_code.get("CLINICAL_PAYROLL") {
         let payroll_rows = db
@@ -391,6 +498,23 @@ pub async fn accounting_workspace(
             });
         }
     }
+    Ok(all_entries)
+}
+
+/// Stock bought in the month, as expenses.
+async fn purchase_expenses(
+    scope: &Scope<'_>,
+    category_by_code: &CategoryByCode<'_>,
+) -> ApiResult<Vec<AccountingEntrySummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        start_prim,
+        end_prim,
+        ..
+    } = *scope;
+    let mut all_entries = Vec::new();
 
     if let Some(&(cat_id, cat_code, cat_name)) = category_by_code.get("SUPPLIES") {
         let po_rows = db
@@ -461,9 +585,17 @@ pub async fn accounting_workspace(
             });
         }
     }
+    Ok(all_entries)
+}
 
-    all_entries.sort_by_key(|left| std::cmp::Reverse(left.occurred_at_ts));
-
+async fn load_budget_targets(scope: &Scope<'_>) -> ApiResult<Vec<AccountingBudgetTargetSummary>> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        period_month,
+        ..
+    } = *scope;
     let budget_rows = db
         .query(
             r#"SELECT
@@ -481,7 +613,7 @@ pub async fn accounting_workspace(
         )
         .await?;
 
-    let budget_targets: Vec<AccountingBudgetTargetSummary> = budget_rows
+    Ok(budget_rows
         .into_iter()
         .map(|row| {
             let target_bp: i64 = row.get(4);
@@ -495,9 +627,17 @@ pub async fn accounting_workspace(
                 warning_percent: warning_bp.map(cents_to_f64),
             }
         })
-        .collect();
+        .collect())
+}
 
-    let clinics_count: i64 = if clinic_ids.is_empty() {
+async fn count_clinics(scope: &Scope<'_>) -> ApiResult<i64> {
+    let Scope {
+        db,
+        org_id,
+        clinic_ids,
+        ..
+    } = *scope;
+    Ok(if clinic_ids.is_empty() {
         0
     } else {
         db.query_one(
@@ -509,36 +649,7 @@ pub async fn accounting_workspace(
         )
         .await?
         .get(0)
-    };
-
-    let (summary, collections_cents) = build_accounting_summary(&period_month, &all_entries);
-    let pnl_lines = build_pnl_lines(
-        &all_entries,
-        &categories,
-        &budget_targets,
-        collections_cents,
-    );
-
-    let can_mutate =
-        has_any_role(auth.session.role_context(), MUTABLE_ACCOUNTING_ROLES) && clinics_count > 0;
-    let message = if clinics_count == 0 {
-        Some("Chưa có dữ liệu trong phạm vi hiện tại.".to_owned())
-    } else {
-        None
-    };
-
-    Ok(Json(AccountingWorkspace {
-        source: "database",
-        can_mutate,
-        message,
-        generated_at: vietnam_datetime_english(now),
-        period_month,
-        categories,
-        entries: all_entries,
-        budget_targets,
-        pnl_lines,
-        summary,
-    }))
+    })
 }
 
 fn build_accounting_summary(
