@@ -442,10 +442,15 @@ pub const MUTABLE_TASK_ROLES: &[AppRole] = &[
     AppRole::Billing,
 ];
 
+pub const MANAGER_ROLES: &[AppRole] =
+    &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::error::ApiError;
+    use crate::session::{AppSession, AppSessionClinic, AuthContext};
 
     fn single_role_ctx(role: AppRole) -> RoleContext<'static> {
         RoleContext {
@@ -655,5 +660,120 @@ mod tests {
             ..ctx
         };
         assert!(can_use_all_clinics(global_ctx));
+    }
+
+    #[test]
+    fn refund_permission_boundary_blocks_clinic_manager_and_front_desk() {
+        let role_ctx = |role: AppRole| RoleContext {
+            legacy_role: role,
+            roles: &[],
+            role_assignments: &[],
+            organization_id: "org_1",
+            active_clinic_id: Some("clinic_1"),
+        };
+
+        assert!(can_perform_action(
+            role_ctx(AppRole::Owner),
+            ActionKey::BillingPaymentRefund
+        ));
+        assert!(can_perform_action(
+            role_ctx(AppRole::AreaManager),
+            ActionKey::BillingPaymentRefund
+        ));
+        assert!(can_perform_action(
+            role_ctx(AppRole::Billing),
+            ActionKey::BillingPaymentRefund
+        ));
+        assert!(!can_perform_action(
+            role_ctx(AppRole::ClinicManager),
+            ActionKey::BillingPaymentRefund
+        ));
+        assert!(!can_perform_action(
+            role_ctx(AppRole::FrontDesk),
+            ActionKey::BillingPaymentRefund
+        ));
+        assert!(!can_perform_action(
+            role_ctx(AppRole::Dentist),
+            ActionKey::BillingPaymentRefund
+        ));
+    }
+
+    fn make_auth(role: AppRole, user_id: &str, clinics: &[&str]) -> AuthContext {
+        let session = AppSession {
+            session_id: "sess_1".to_owned(),
+            user_id: user_id.to_owned(),
+            email: format!("{user_id}@clinic.vn"),
+            full_name: "Test Staff".to_owned(),
+            role,
+            roles: vec![role],
+            role_assignments: vec![RoleAssignment {
+                role,
+                organization_id: "org_1".to_owned(),
+                clinic_id: if matches!(role, AppRole::Owner | AppRole::AreaManager) {
+                    None
+                } else {
+                    clinics.first().map(|s| (*s).to_owned())
+                },
+            }],
+            organization_id: "org_1".to_owned(),
+            organization_name: "Test Dental".to_owned(),
+            organization_slug: Some("testdental".to_owned()),
+            organization_domain: Some("testdental.codexdentist.com".to_owned()),
+            is_demo: false,
+            workspace_expires_at: None,
+            clinic_ids: clinics.iter().map(|s| (*s).to_owned()).collect(),
+            clinics: clinics
+                .iter()
+                .map(|id| AppSessionClinic {
+                    id: (*id).to_owned(),
+                    name: (*id).to_owned(),
+                    city: "HCMC".to_owned(),
+                })
+                .collect(),
+            active_clinic_id: clinics.first().map(|s| (*s).to_owned()),
+            expires_at: 2_000_000_000_000,
+        };
+        AuthContext {
+            effective_roles: vec![role],
+            accessible_clinic_ids: clinics.iter().map(|s| (*s).to_owned()).collect(),
+            session,
+        }
+    }
+
+    #[test]
+    fn rbac_enforces_staff_payroll_and_employee_app_boundaries() {
+        let owner = make_auth(AppRole::Owner, "u_owner", &["c1", "c2"]);
+        let manager = make_auth(AppRole::ClinicManager, "u_mgr", &["c1"]);
+        let dentist = make_auth(AppRole::Dentist, "u_doc", &["c1"]);
+        let patient = make_auth(AppRole::Patient, "u_pat", &["c1"]);
+
+        assert!(owner.require_view(ViewKey::Staff).is_ok());
+        assert!(owner.require_action(ActionKey::StaffManage).is_ok());
+        assert!(owner.require_action(ActionKey::PayrollManage).is_ok());
+
+        assert!(manager.require_view(ViewKey::Staff).is_ok());
+        assert!(manager.require_action(ActionKey::StaffManage).is_ok());
+        assert!(manager.require_action(ActionKey::PayrollManage).is_ok());
+
+        // Clinical staff cannot manage staff/payroll, but CAN use EmployeeApp
+        assert_eq!(
+            dentist.require_view(ViewKey::Staff),
+            Err(ApiError::Forbidden)
+        );
+        assert_eq!(
+            dentist.require_action(ActionKey::StaffManage),
+            Err(ApiError::Forbidden)
+        );
+        assert_eq!(
+            dentist.require_action(ActionKey::PayrollManage),
+            Err(ApiError::Forbidden)
+        );
+        assert!(dentist.require_view(ViewKey::EmployeeApp).is_ok());
+
+        // Patients cannot access EmployeeApp or Staff
+        assert_eq!(
+            patient.require_view(ViewKey::EmployeeApp),
+            Err(ApiError::Forbidden)
+        );
     }
 }

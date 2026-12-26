@@ -158,8 +158,10 @@ src/
 └── lib/              # general formatting and view models; migrate deliberately
 ```
 
-In Rust, `rust-api/src/routes` holds the HTTP handlers with their commands and queries, and the
-modules beside it hold what they share (permissions, sessions, storage, mail, purge, money).
+In Rust, `rust-api/src/routes` has one folder per business area and one file per subject in it
+(`billing/refunds.rs`, `staff/payroll_runs.rs`): the HTTP handlers with their commands and queries.
+`workspace.rs` in a folder answers the area's screen. The modules beside `routes` hold what the areas
+share (permissions, access, sessions, storage, mail, purge, money, dates, form input).
 
 ### Dependency direction
 

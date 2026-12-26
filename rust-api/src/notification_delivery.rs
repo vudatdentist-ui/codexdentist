@@ -125,7 +125,8 @@ async fn deliver_credential(
     state: &AppState,
     item: &CredentialDelivery,
 ) -> ApiResult<&'static str> {
-    let mode = crate::routes::jobs_exports::notification_delivery_mode(state.config.is_production)?;
+    let mode =
+        crate::routes::jobs::notifications::notification_delivery_mode(state.config.is_production)?;
     if mode == "disabled" {
         return Ok("disabled");
     }

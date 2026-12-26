@@ -45,3 +45,25 @@ pub fn treatment_status_label(status: &str) -> &'static str {
         _ => "Draft",
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    use time::macros::datetime;
+
+    #[test]
+    fn invoice_status_label_respects_overdue_and_terminal_states() {
+        let now = datetime!(2026-05-10 10:00:00 UTC);
+        let past = datetime!(2026-05-01 10:00:00 UTC);
+        let future = datetime!(2026-05-20 10:00:00 UTC);
+
+        assert_eq!(invoice_status_label("OPEN", past, now), "Overdue");
+        assert_eq!(invoice_status_label("PARTIAL", past, now), "Overdue");
+        assert_eq!(invoice_status_label("PAID", past, now), "Paid");
+        assert_eq!(invoice_status_label("VOID", past, now), "Void");
+        assert_eq!(invoice_status_label("OPEN", future, now), "Open");
+        assert_eq!(invoice_status_label("DRAFT", future, now), "Draft");
+    }
+}

@@ -4,11 +4,17 @@ use crate::error::{ApiError, ApiResult};
 use serde::Deserialize;
 
 /// The most characters each kind of field keeps.
+pub const MAX_ARTICLE_LEN: usize = 10_000;
 pub const MAX_CODE_LEN: usize = 64;
+pub const MAX_DESCRIPTION_LEN: usize = 1000;
 pub const MAX_EMAIL_LEN: usize = 254;
 pub const MAX_ID_LEN: usize = 128;
 pub const MAX_NAME_LEN: usize = 200;
+pub const MAX_NOTE_LEN: usize = 2000;
 pub const MAX_PHONE_LEN: usize = 64;
+pub const MAX_TEXT_LEN: usize = 500;
+pub const MAX_TITLE_LEN: usize = 300;
+pub const MAX_URL_LEN: usize = 2000;
 
 /// Trimmed text that must be there. Lengths count characters, not bytes, so
 /// Vietnamese names get the same room as any other.
@@ -196,6 +202,98 @@ pub fn non_negative_decimal(input: &FlexibleNumber, invalid: &'static str) -> Ap
         Some(value) if (0.0..=MAX_DECIMAL).contains(&value) => Ok(round_2(value)),
         _ => Err(ApiError::BadRequest(invalid)),
     }
+}
+
+pub fn is_safe_relative_path(value: &str) -> bool {
+    value.starts_with('/')
+        && !value.starts_with("//")
+        && !value.contains('\r')
+        && !value.contains('\n')
+}
+
+pub fn validate_optional_safe_url(raw: Option<String>) -> ApiResult<Option<String>> {
+    let Some(url) = raw else {
+        return Ok(None);
+    };
+    if is_safe_relative_path(&url) || url.starts_with("https://") || url.starts_with("http://") {
+        Ok(Some(url))
+    } else {
+        Err(ApiError::BadRequest(
+            "URL must use http, https, or a relative path.",
+        ))
+    }
+}
+
+pub fn optional_number(
+    input: Option<&FlexibleNumber>,
+    invalid: &'static str,
+) -> ApiResult<Option<f64>> {
+    let number = match input {
+        None => return Ok(None),
+        Some(FlexibleNumber::String(raw)) if raw.trim().is_empty() => return Ok(None),
+        Some(FlexibleNumber::Number(number)) => Some(*number),
+        Some(FlexibleNumber::String(raw)) => raw.trim().parse().ok(),
+    };
+    match number {
+        Some(value) if value.is_finite() => Ok(Some(value)),
+        _ => Err(ApiError::BadRequest(invalid)),
+    }
+}
+
+/// Optional text cut to what the field keeps.
+pub fn shortened_text(value: Option<&str>, max_chars: usize) -> Option<String> {
+    let trimmed = value?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.chars().take(max_chars).collect())
+}
+
+pub fn shortened_required_text(value: &str, max_chars: usize) -> Option<String> {
+    let normalized: String = value.trim().chars().take(max_chars).collect();
+    if normalized.is_empty() {
+        None
+    } else {
+        Some(normalized)
+    }
+}
+
+/// A request that only moves a record to another state.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusChange {
+    pub status: String,
+}
+
+pub fn optional_non_negative_decimal(
+    input: Option<&FlexibleNumber>,
+    msg: &'static str,
+) -> ApiResult<Option<f64>> {
+    match input {
+        None => Ok(None),
+        Some(FlexibleNumber::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(other) => Ok(Some(non_negative_decimal(other, msg)?)),
+    }
+}
+
+pub fn optional_non_negative_int(input: Option<&FlexibleNumber>) -> Option<i32> {
+    let val = match input? {
+        FlexibleNumber::Number(n) if n.is_finite() && *n >= 0.0 => n.trunc(),
+        FlexibleNumber::String(s) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let parsed = trimmed.parse::<i32>().ok()?;
+            return (parsed >= 0).then_some(parsed);
+        }
+        _ => return None,
+    };
+    if val > f64::from(i32::MAX) {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Some(val as i32)
 }
 
 #[cfg(test)]

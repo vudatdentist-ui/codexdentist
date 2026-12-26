@@ -56,3 +56,25 @@ pub fn slugify(value: &str) -> String {
         .trim_end_matches('-')
         .to_owned()
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vietnamese_slugify_and_tenant_slug_validation_match_ts() {
+        assert_eq!(
+            slugify("Nha Khoa Sài Gòn Đệ Nhất"),
+            "nha-khoa-sai-gon-de-nhat"
+        );
+        assert_eq!(slugify("  Phòng Khám 123!! "), "phong-kham-123");
+        assert!(is_valid_tenant_slug("nha-khoa-sai-gon"));
+        assert!(!is_valid_tenant_slug("ab"));
+        assert!(!is_valid_tenant_slug("admin"));
+        assert!(!is_valid_tenant_slug("demo"));
+        assert!(!is_valid_tenant_slug("bad--slug"));
+        assert!(!is_valid_tenant_slug("-leading"));
+        assert!(!is_valid_tenant_slug("trailing-"));
+    }
+}

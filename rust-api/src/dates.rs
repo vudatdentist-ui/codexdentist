@@ -196,6 +196,7 @@ pub fn age_in_years(born: OffsetDateTime, now: OffsetDateTime) -> u32 {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::money::format_vnd;
     use time::macros::{date, datetime};
 
     #[test]
@@ -272,5 +273,40 @@ mod tests {
         assert_eq!(age_in_years(born, datetime!(2026-05-09 16:59 UTC)), 35);
         assert_eq!(age_in_years(born, datetime!(2026-05-09 17:00 UTC)), 36);
         assert_eq!(age_in_years(born, datetime!(1980-01-01 00:00 UTC)), 0);
+    }
+
+    #[test]
+    fn dates_are_vietnam_dates_and_moments_are_utc() {
+        let dt = datetime!(2026-01-05 01:05:00 UTC);
+        assert_eq!(vietnam_date_short(dt), "5/1/26");
+        assert_eq!(vietnam_datetime_short(dt), "08:05 5/1/26");
+        assert_eq!(vietnam_date_key(dt), "2026-01-05");
+        assert_eq!(iso_utc(dt), "2026-01-05T01:05:00.000Z");
+
+        // Midnight on 1 January in Vietnam: a date input must show that day, not the UTC one.
+        let boundary = datetime!(2026-12-31 17:00:00 UTC);
+        assert_eq!(vietnam_date_short(boundary), "1/1/27");
+        assert_eq!(vietnam_datetime_short(boundary), "00:00 1/1/27");
+        assert_eq!(vietnam_date_key(boundary), "2027-01-01");
+        assert_eq!(iso_utc(boundary), "2026-12-31T17:00:00.000Z");
+    }
+
+    #[test]
+    fn formats_vietnam_dates_matching_node_intl() {
+        let dt = datetime!(2026-04-05 02:07:00 UTC);
+        assert_eq!(vietnam_date_key(dt), "2026-04-05");
+        assert_eq!(vietnam_datetime_english(dt), "5 Apr 2026, 09:07");
+        assert_eq!(iso_utc(dt), "2026-04-05T02:07:00.000Z");
+
+        let sept = datetime!(2026-09-05 02:07:00 UTC);
+        assert_eq!(vietnam_datetime_english(sept), "5 Sept 2026, 09:07");
+    }
+
+    #[test]
+    fn formats_vietnam_short_dates_and_vnd_matching_node() {
+        let dt = datetime!(2026-04-05 02:07:00 UTC);
+        assert_eq!(vietnam_date_short(dt), "5/4/26");
+        assert_eq!(vietnam_datetime_short(dt), "09:07 5/4/26");
+        assert_eq!(format_vnd(12_345_678.0), "12.345.678\u{00a0}₫");
     }
 }

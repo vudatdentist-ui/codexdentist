@@ -1,3 +1,4 @@
+pub mod access;
 pub mod config;
 pub mod csv;
 pub mod dates;
@@ -11,7 +12,6 @@ pub mod migrate;
 pub mod money;
 pub mod notification_delivery;
 pub mod object_storage;
-pub mod patient_access;
 pub mod permissions;
 pub mod private_tls;
 pub mod retry;
@@ -89,32 +89,35 @@ pub fn build_router(state: AppState) -> Router {
         .route("/actions/app/logoutAction", post(routes::auth::logout))
         .route(
             "/odontogram-assets/{fileName}",
-            get(routes::jobs_exports::odontogram_asset),
+            get(routes::media::odontogram::odontogram_asset),
         )
-        .route("/workspaces/dashboard", get(routes::workspaces::dashboard))
+        .route(
+            "/workspaces/dashboard",
+            get(routes::dashboard::workspace::dashboard),
+        )
         .route(
             "/workspaces/task-inbox",
-            get(routes::workspaces::task_inbox),
+            get(routes::tasks::workspace::task_inbox),
         )
         .route(
             "/workspaces/patients",
-            get(routes::patients_ws::patients_workspace),
+            get(routes::patients::workspace::patients_workspace),
         )
         .route(
             "/workspaces/staff-directory",
-            get(routes::patients_ws::staff_directory),
+            get(routes::patients::staff_directory::staff_directory),
         )
         .route(
             "/workspaces/schedule",
-            get(routes::schedule_ws::schedule_workspace),
+            get(routes::schedule::workspace::schedule_workspace),
         )
         .route(
             "/workspaces/services",
-            get(routes::services_ws::services_workspace),
+            get(routes::services::workspace::services_workspace),
         )
         .route(
             "/workspaces/reports",
-            get(routes::reports_ws::reports_workspace),
+            get(routes::reports::workspace::reports_workspace),
         )
         // Wave B — Clinical, Treatment, Journey, Forms & Patient Files (Read)
         .route(
@@ -131,52 +134,52 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/workspaces/forms",
-            get(routes::forms_files_ws::forms_workspace),
+            get(routes::forms::workspace::forms_workspace),
         )
         .route(
             "/workspaces/patient-files",
-            get(routes::forms_files_ws::patient_files_workspace),
+            get(routes::files::workspace::patient_files_workspace),
         )
         // Wave B — Patients & Schedule Actions
         .route(
             "/actions/patients/createPatientAction",
-            post(routes::patients_actions::create_patient),
+            post(routes::patients::records::create_patient),
         )
         .route(
             "/actions/patients/updatePatientAction",
-            post(routes::patients_actions::update_patient),
+            post(routes::patients::records::update_patient),
         )
         .route(
             "/actions/patients/updatePatientConsentAction",
-            post(routes::patients_actions::update_patient_consent),
+            post(routes::patients::consent::update_patient_consent),
         )
         .route(
             "/actions/patients/updatePatientLeadSourceAction",
-            post(routes::patients_actions::update_patient_lead_source),
+            post(routes::patients::lead_source::update_patient_lead_source),
         )
         .route(
             "/actions/schedule/createAppointmentAction",
-            post(routes::schedule_actions::create_appointment),
+            post(routes::schedule::booking::create_appointment),
         )
         .route(
             "/actions/schedule/updateAppointmentStatusAction",
-            post(routes::schedule_actions::update_appointment_status),
+            post(routes::schedule::status::update_appointment_status),
         )
         .route(
             "/actions/schedule/rescheduleAppointmentAction",
-            post(routes::schedule_actions::reschedule_appointment),
+            post(routes::schedule::booking::reschedule_appointment),
         )
         .route(
             "/actions/schedule/cancelAppointmentAction",
-            post(routes::schedule_actions::cancel_appointment),
+            post(routes::schedule::status::cancel_appointment),
         )
         .route(
             "/actions/schedule/updateChairOperationalStatusAction",
-            post(routes::schedule_actions::update_chair_operational_status),
+            post(routes::schedule::availability::update_chair_operational_status),
         )
         .route(
             "/actions/schedule/updateProviderOperationalStatusAction",
-            post(routes::schedule_actions::update_provider_operational_status),
+            post(routes::schedule::availability::update_provider_operational_status),
         )
         // Wave B — Clinical, Odontogram, Treatment & Journey Actions
         .route(
@@ -246,539 +249,543 @@ pub fn build_router(state: AppState) -> Router {
         // Wave B — Forms & Patient Files Actions + Binary Download
         .route(
             "/actions/forms/createFormTemplateAction",
-            post(routes::forms_files_actions::create_form_template),
+            post(routes::forms::templates::create_form_template),
         )
         .route(
             "/actions/forms/assignPatientFormAction",
-            post(routes::forms_files_actions::assign_patient_form),
+            post(routes::forms::patient_forms::assign_patient_form),
         )
         .route(
             "/actions/forms/completePatientFormAction",
-            post(routes::forms_files_actions::complete_patient_form),
+            post(routes::forms::patient_forms::complete_patient_form),
         )
         .route(
             "/actions/forms/voidPatientFormAction",
-            post(routes::forms_files_actions::void_patient_form),
+            post(routes::forms::patient_forms::void_patient_form),
         )
         .route(
             "/actions/patient-files/createPatientFileAction",
-            post(routes::forms_files_actions::create_patient_file),
+            post(routes::files::uploads::create_patient_file),
         )
         .route(
             "/actions/patient-files/updatePatientFileGovernanceAction",
-            post(routes::forms_files_actions::update_patient_file_governance),
+            post(routes::files::governance::update_patient_file_governance),
         )
         .route(
             "/actions/patient-files/deletePatientFileAction",
-            post(routes::forms_files_actions::delete_patient_file),
+            post(routes::files::governance::delete_patient_file),
         )
         .route(
             "/patient-files/{fileId}",
-            get(routes::forms_files_actions::download_patient_file),
+            get(routes::files::download::download_patient_file),
         )
         // Wave C — Finance, Billing, Accounting, Payroll, Inventory, Pharmacy & Services
         .route(
             "/workspaces/billing",
-            get(routes::billing_ws::billing_workspace),
+            get(routes::billing::workspace::billing_workspace),
         )
         .route(
             "/billing/print/{invoiceNo}",
-            get(routes::billing_ws::printable_invoice),
+            get(routes::billing::documents::printable_invoice),
         )
         .route(
             "/billing/export",
-            get(routes::billing_ws::export_billing_csv),
+            get(routes::billing::documents::export_billing_csv),
         )
         .route(
             "/actions/billing/createInvoiceAction",
-            post(routes::billing_actions::create_invoice).layer(retry()),
+            post(routes::billing::invoices::create_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/recordPaymentAction",
-            post(routes::billing_actions::record_payment).layer(retry()),
+            post(routes::billing::receipts::record_payment).layer(retry()),
         )
         .route(
             "/actions/billing/recordServiceReceiptAction",
-            post(routes::billing_actions::record_service_receipt).layer(retry()),
+            post(routes::billing::receipts::record_service_receipt).layer(retry()),
         )
         .route(
             "/actions/billing/recordServiceReceiptAndInvoiceAction",
-            post(routes::billing_actions::record_service_receipt_and_invoice).layer(retry()),
+            post(routes::billing::receipts::record_service_receipt_and_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/recordPatientReceiptAction",
-            post(routes::billing_actions::record_patient_receipt).layer(retry()),
+            post(routes::billing::receipts::record_patient_receipt).layer(retry()),
         )
         .route(
             "/actions/billing/issueServiceInvoiceAction",
-            post(routes::billing_actions::issue_service_invoice).layer(retry()),
+            post(routes::billing::invoices::issue_service_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/voidInvoiceAction",
-            post(routes::billing_actions::void_invoice).layer(retry()),
+            post(routes::billing::voids::void_invoice).layer(retry()),
         )
         .route(
             "/actions/billing/adjustInvoiceAmountAction",
-            post(routes::billing_actions::adjust_invoice_amount).layer(retry()),
+            post(routes::billing::invoices::adjust_invoice_amount).layer(retry()),
         )
         .route(
             "/actions/billing/recordInvoiceRefundAction",
-            post(routes::billing_actions::record_invoice_refund).layer(retry()),
+            post(routes::billing::refunds::record_invoice_refund).layer(retry()),
         )
         .route(
             "/actions/billing/createPaymentPlanReminderAction",
-            post(routes::billing_actions::create_payment_plan_reminder),
+            post(routes::billing::payment_plans::create_payment_plan_reminder),
         )
         .route(
             "/actions/billing/createPaymentPlanAction",
-            post(routes::billing_actions::create_payment_plan).layer(retry()),
+            post(routes::billing::payment_plans::create_payment_plan).layer(retry()),
         )
         .route(
             "/workspaces/accounting",
-            get(routes::accounting_payroll::accounting_workspace),
+            get(routes::accounting::workspace::accounting_workspace),
         )
         .route(
             "/actions/accounting/updateAccountingBudgetTargetAction",
-            post(routes::accounting_payroll::update_accounting_budget_target),
+            post(routes::accounting::budget::update_accounting_budget_target),
         )
         .route(
             "/workspaces/staff",
-            get(routes::accounting_payroll::payroll_workspace),
+            get(routes::staff::workspace::payroll_workspace),
         )
         .route(
             "/workspaces/payroll",
-            get(routes::accounting_payroll::payroll_workspace),
+            get(routes::staff::workspace::payroll_workspace),
         )
         .route(
             "/staff/payroll-export",
-            get(routes::accounting_payroll::export_payroll_csv),
+            get(routes::staff::payroll_exports::export_payroll_csv),
         )
         .route(
             "/staff/payroll-policy-export",
-            get(routes::accounting_payroll::export_payroll_policy_csv),
+            get(routes::staff::payroll_exports::export_payroll_policy_csv),
         )
         .route(
             "/workspaces/inventory",
-            get(routes::inventory_pharmacy::inventory_workspace),
+            get(routes::inventory::workspace::inventory_workspace),
         )
         .route(
             "/actions/inventory/createInventorySupplierAction",
-            post(routes::inventory_pharmacy::create_inventory_supplier),
+            post(routes::inventory::suppliers::create_inventory_supplier),
         )
         .route(
             "/actions/inventory/createInventoryItemGroupAction",
-            post(routes::inventory_pharmacy::create_inventory_item_group),
+            post(routes::inventory::labels::create_inventory_item_group),
         )
         .route(
             "/actions/inventory/createInventoryTagAction",
-            post(routes::inventory_pharmacy::create_inventory_tag),
+            post(routes::inventory::labels::create_inventory_tag),
         )
         .route(
             "/actions/inventory/deactivateInventoryItemGroupAction",
-            post(routes::inventory_pharmacy::deactivate_inventory_item_group),
+            post(routes::inventory::labels::deactivate_inventory_item_group),
         )
         .route(
             "/actions/inventory/deactivateInventoryTagAction",
-            post(routes::inventory_pharmacy::deactivate_inventory_tag),
+            post(routes::inventory::labels::deactivate_inventory_tag),
         )
         .route(
             "/actions/inventory/deactivateInventorySupplierAction",
-            post(routes::inventory_pharmacy::deactivate_inventory_supplier),
+            post(routes::inventory::suppliers::deactivate_inventory_supplier),
         )
         .route(
             "/actions/inventory/createInventoryItemAction",
-            post(routes::inventory_pharmacy::create_inventory_item),
+            post(routes::inventory::items::create_inventory_item),
         )
         .route(
             "/actions/inventory/updateInventoryItemAction",
-            post(routes::inventory_pharmacy::update_inventory_item),
+            post(routes::inventory::items::update_inventory_item),
         )
         .route(
             "/actions/inventory/updateEquipmentAssetAction",
-            post(routes::inventory_pharmacy::update_equipment_asset),
+            post(routes::inventory::equipment::update_equipment_asset),
         )
         .route(
             "/actions/inventory/recordInventoryMovementAction",
-            post(routes::inventory_pharmacy::record_inventory_movement),
+            post(routes::inventory::movements::record_inventory_movement),
         )
         .route(
             "/actions/inventory/createPurchaseOrderAction",
-            post(routes::inventory_pharmacy::create_purchase_order),
+            post(routes::inventory::purchase_orders::create_purchase_order),
         )
         .route(
             "/actions/inventory/receivePurchaseOrderAction",
-            post(routes::inventory_pharmacy::receive_purchase_order),
+            post(routes::inventory::purchase_orders::receive_purchase_order),
         )
         .route(
             "/workspaces/pharmacy",
-            get(routes::inventory_pharmacy::pharmacy_workspace),
+            get(routes::pharmacy::workspace::pharmacy_workspace),
         )
         .route(
             "/pharmacy/print/{prescriptionNo}",
-            get(routes::inventory_pharmacy::printable_prescription),
+            get(routes::pharmacy::documents::printable_prescription),
         )
         .route(
             "/pharmacy/template-print/{templateId}",
-            get(routes::inventory_pharmacy::printable_prescription_template),
+            get(routes::pharmacy::documents::printable_prescription_template),
         )
         .route(
             "/actions/pharmacy/createMedicationAction",
-            post(routes::inventory_pharmacy::create_medication),
+            post(routes::pharmacy::medications::create_medication),
         )
         .route(
             "/actions/pharmacy/createPrescriptionTemplateAction",
-            post(routes::inventory_pharmacy::create_prescription_template),
+            post(routes::pharmacy::templates::create_prescription_template),
         )
         .route(
             "/actions/pharmacy/createPrescriptionAction",
-            post(routes::inventory_pharmacy::create_prescription),
+            post(routes::pharmacy::prescriptions::create_prescription),
         )
         .route(
             "/actions/pharmacy/signPrescriptionAction",
-            post(routes::inventory_pharmacy::sign_prescription),
+            post(routes::pharmacy::prescriptions::sign_prescription),
         )
         .route(
             "/actions/pharmacy/markPrescriptionPrintedAction",
-            post(routes::inventory_pharmacy::mark_prescription_printed),
+            post(routes::pharmacy::prescriptions::mark_prescription_printed),
         )
         .route(
             "/actions/pharmacy/dispensePrescriptionAction",
-            post(routes::inventory_pharmacy::dispense_prescription),
+            post(routes::pharmacy::prescriptions::dispense_prescription),
         )
         .route(
             "/actions/pharmacy/cancelPrescriptionAction",
-            post(routes::inventory_pharmacy::cancel_prescription),
+            post(routes::pharmacy::prescriptions::cancel_prescription),
         )
         .route(
             "/actions/services/createServiceCatalogItemAction",
-            post(routes::services_actions::create_service_catalog_item),
+            post(routes::services::catalog::create_service_catalog_item),
         )
         .route(
             "/actions/services/updateServiceCatalogItemAction",
-            post(routes::services_actions::update_service_catalog_item),
+            post(routes::services::catalog::update_service_catalog_item),
         )
         .route(
             "/actions/services/deleteServiceCatalogItemAction",
-            post(routes::services_actions::delete_service_catalog_item),
+            post(routes::services::catalog::delete_service_catalog_item),
         )
         .route(
             "/actions/services/addServiceStepAction",
-            post(routes::services_actions::add_service_step),
+            post(routes::services::steps::add_service_step),
         )
         .route(
             "/actions/services/updateServiceStepAction",
-            post(routes::services_actions::update_service_step),
+            post(routes::services::steps::update_service_step),
         )
         .route(
             "/actions/services/addServiceMaterialAction",
-            post(routes::services_actions::add_service_material),
+            post(routes::services::materials::add_service_material),
         )
         .route(
             "/actions/services/createCompensationPolicyAction",
-            post(routes::services_actions::create_compensation_policy),
+            post(routes::services::compensation::create_compensation_policy),
         )
         .route(
             "/actions/services/deleteCompensationPolicyAction",
-            post(routes::services_actions::delete_compensation_policy),
+            post(routes::services::compensation::delete_compensation_policy),
         )
         // Wave D — Kept Services (Bank Transfer VietQR, Lab, Sterilization) & CSV/Binary Exports
         .route(
             "/integrations/bank-transfer/settings",
-            get(routes::services_kept::get_bank_transfer_settings)
-                .post(routes::services_kept::save_bank_transfer_settings),
+            get(routes::bank_transfer::settings::get_bank_transfer_settings)
+                .post(routes::bank_transfer::settings::save_bank_transfer_settings),
         )
         .route(
             "/integrations/bank-transfer/qr",
-            post(routes::services_kept::generate_bank_transfer_qr),
+            post(routes::bank_transfer::qr::generate_bank_transfer_qr),
         )
         .route(
             "/lab/cases",
-            get(routes::services_kept::list_lab_cases).post(routes::services_kept::create_lab_case),
+            get(routes::lab::cases::list_lab_cases).post(routes::lab::cases::create_lab_case),
         )
         .route(
             "/lab/cases/{caseId}/status",
-            post(routes::services_kept::update_lab_case_status),
+            post(routes::lab::cases::update_lab_case_status),
         )
         .route(
             "/lab/patients",
-            post(routes::services_kept::search_lab_patients),
+            post(routes::lab::cases::search_lab_patients),
         )
         .route(
             "/sterilization/cycles",
-            get(routes::services_kept::list_sterilization_cycles)
-                .post(routes::services_kept::create_sterilization_cycle),
+            get(routes::sterilization::cycles::list_sterilization_cycles)
+                .post(routes::sterilization::cycles::create_sterilization_cycle),
         )
         .route(
             "/sterilization/cycles/{cycleId}/status",
-            post(routes::services_kept::update_sterilization_cycle_status),
+            post(routes::sterilization::cycles::update_sterilization_cycle_status),
         )
         .route(
             "/sterilization/instruments",
-            get(routes::services_kept::list_sterilization_instruments)
-                .post(routes::services_kept::create_sterilization_instrument),
+            get(routes::sterilization::instruments::list_sterilization_instruments)
+                .post(routes::sterilization::instruments::create_sterilization_instrument),
         )
         .route(
             "/reports/export",
-            get(routes::jobs_exports::export_reports_csv),
+            get(routes::exports::reports::export_reports_csv),
         )
         .route(
             "/settings/source-commission-export",
-            get(routes::jobs_exports::export_source_commission_csv),
+            get(routes::exports::source_commission::export_source_commission_csv),
         )
         .route(
             "/accounting-attachments/{entryId}",
-            get(routes::jobs_exports::download_accounting_attachment),
+            get(routes::media::attachments::download_accounting_attachment),
         )
         .route(
             "/learning-assets/{assetId}",
-            get(routes::jobs_exports::download_learning_asset),
+            get(routes::media::attachments::download_learning_asset),
         )
         .route(
             "/staff-avatars/{userId}",
-            get(routes::jobs_exports::download_staff_avatar),
+            get(routes::media::avatars::download_staff_avatar),
         )
         // Wave E (Part 2) — Learning, Community, Patient Portal, Notifications, Dashboard & Public Auth
         .route(
             "/workspaces/learning",
-            get(routes::portal_community_public::learning_workspace),
+            get(routes::learning::workspace::learning_workspace),
         )
         .route(
             "/actions/learning/assignLearningContentAction",
-            post(routes::portal_community_public::assign_learning_content),
+            post(routes::learning::enrollments::assign_learning_content),
         )
         .route(
             "/actions/learning/updateLearningEnrollmentStatusAction",
-            post(routes::portal_community_public::update_learning_enrollment_status),
+            post(routes::learning::enrollments::update_learning_enrollment_status),
         )
         .route(
             "/workspaces/community",
-            get(routes::portal_community_public::community_workspace),
+            get(routes::community::workspace::community_workspace),
         )
         .route(
             "/actions/community/createCommunityPostAction",
-            post(routes::portal_community_public::create_community_post),
+            post(routes::community::posts::create_community_post),
         )
         .route(
             "/actions/community/addCommunityCommentAction",
-            post(routes::portal_community_public::add_community_comment),
+            post(routes::community::posts::add_community_comment),
         )
         .route(
             "/actions/community/deleteCommunityPostAction",
-            post(routes::portal_community_public::delete_community_post),
+            post(routes::community::posts::delete_community_post),
         )
         .route(
             "/workspaces/patient-app",
-            get(routes::portal_community_public::patient_portal_workspace),
+            get(routes::portal::workspace::patient_portal_workspace),
         )
         .route(
             "/actions/patient-app/confirmPortalAppointmentAction",
-            post(routes::portal_community_public::confirm_portal_appointment).layer(retry()),
+            post(routes::portal::requests::confirm_portal_appointment).layer(retry()),
         )
         .route(
             "/actions/patient-app/payPortalInvoiceAction",
-            post(routes::portal_community_public::pay_portal_invoice).layer(retry()),
+            post(routes::portal::requests::pay_portal_invoice).layer(retry()),
         )
         .route(
             "/actions/patient-app/acceptPortalTreatmentAction",
-            post(routes::portal_community_public::accept_portal_treatment).layer(retry()),
+            post(routes::portal::requests::accept_portal_treatment).layer(retry()),
         )
         .route(
             "/actions/patient-app/renewPortalConsentAction",
-            post(routes::portal_community_public::renew_portal_consent),
+            post(routes::portal::requests::renew_portal_consent),
         )
         .route(
             "/actions/notifications/createInAppNotificationAction",
-            post(routes::portal_community_public::create_in_app_notification),
+            post(routes::tasks::notifications::create_in_app_notification),
         )
         .route(
             "/actions/dashboard/createWorkItemAction",
-            post(routes::portal_community_public::create_work_item),
+            post(routes::tasks::work_items::create_work_item),
         )
         .route(
             "/actions/dashboard/completeWorkItemAction",
-            post(routes::portal_community_public::complete_work_item),
+            post(routes::tasks::work_items::complete_work_item),
         )
         .route(
             "/actions/dashboard/retryFailedNotificationAction",
-            post(routes::portal_community_public::retry_failed_notification),
+            post(routes::tasks::notifications::retry_failed_notification),
         )
         .route(
             "/actions/reset-password/resetPasswordAction",
-            post(routes::portal_community_public::reset_password_action),
+            post(routes::onboarding::password_reset::reset_password_action),
         )
         .route(
             "/actions/signup/createTrialAccountAction",
-            post(routes::portal_community_public::signup_trial_action),
+            post(routes::onboarding::trial::signup_trial_action),
         )
         .route(
             "/actions/setup/completeFirstRunSetupAction",
-            post(routes::portal_community_public::setup_initial_action),
+            post(routes::onboarding::first_run::setup_initial_action),
         )
         .route(
             "/actions/demo/startDemoWorkspaceAction",
-            post(routes::portal_community_public::start_demo_action),
+            post(routes::onboarding::demo::start_demo_action),
         )
         // Wave E (Part 1) — Staff, Employee App, Settings & CRM
         .route(
             "/actions/staff/createPayrollRunFromAccrualsAction",
-            post(routes::staff_employee_actions::create_payroll_run_from_accruals),
+            post(routes::staff::payroll_runs::create_payroll_run_from_accruals),
         )
         .route(
             "/actions/staff/updatePayrollPolicyAction",
-            post(routes::staff_employee_actions::update_payroll_policy),
+            post(routes::staff::payroll_policies::update_payroll_policy),
         )
         .route(
             "/actions/staff/importPayrollPoliciesAction",
-            post(routes::staff_employee_actions::import_payroll_policies),
+            post(routes::staff::payroll_policies::import_payroll_policies),
         )
         .route(
             "/actions/staff/createStaffShiftAction",
-            post(routes::staff_employee_actions::create_staff_shift),
+            post(routes::staff::attendance::create_staff_shift),
         )
         .route(
             "/actions/staff/clockInStaffAction",
-            post(routes::staff_employee_actions::clock_in_staff),
+            post(routes::staff::attendance::clock_in_staff),
         )
         .route(
             "/actions/staff/clockOutStaffAction",
-            post(routes::staff_employee_actions::clock_out_staff),
+            post(routes::staff::attendance::clock_out_staff),
         )
         .route(
             "/actions/staff/createLeaveRequestAction",
-            post(routes::staff_employee_actions::create_leave_request),
+            post(routes::staff::leave::create_leave_request),
         )
         .route(
             "/actions/staff/updateLeaveRequestStatusAction",
-            post(routes::staff_employee_actions::update_leave_request_status),
+            post(routes::staff::leave::update_leave_request_status),
         )
         .route(
             "/actions/staff/adjustAttendanceLogAction",
-            post(routes::staff_employee_actions::adjust_attendance_log),
+            post(routes::staff::attendance::adjust_attendance_log),
         )
         .route(
             "/actions/staff/approvePayrollRunAction",
-            post(routes::staff_employee_actions::approve_payroll_run),
+            post(routes::staff::payroll_runs::approve_payroll_run),
         )
         .route(
             "/actions/staff/markPayrollRunPaidAction",
-            post(routes::staff_employee_actions::mark_payroll_run_paid),
+            post(routes::staff::payroll_runs::mark_payroll_run_paid),
         )
         .route(
             "/actions/staff/voidPayrollRunAction",
-            post(routes::staff_employee_actions::void_payroll_run),
+            post(routes::staff::payroll_runs::void_payroll_run),
         )
         .route(
             "/actions/employee-app/clockInCurrentStaffAction",
-            post(routes::staff_employee_actions::clock_in_current_staff),
+            post(routes::staff::self_service::clock_in_current_staff),
         )
         .route(
             "/actions/employee-app/clockOutCurrentStaffAction",
-            post(routes::staff_employee_actions::clock_out_current_staff),
+            post(routes::staff::self_service::clock_out_current_staff),
         )
         .route(
             "/actions/employee-app/createCurrentStaffLeaveRequestAction",
-            post(routes::staff_employee_actions::create_current_staff_leave_request),
+            post(routes::staff::self_service::create_current_staff_leave_request),
         )
         .route(
             "/workspaces/settings",
-            get(routes::settings_crm::settings_workspace),
+            get(routes::settings::workspace::settings_workspace),
         )
         .route(
             "/actions/settings/createOrganizationAction",
-            post(routes::settings_crm::create_organization),
+            post(routes::settings::organizations::create_organization),
         )
         .route(
             "/actions/settings/createStaffAction",
-            post(routes::settings_crm::create_staff),
+            post(routes::settings::staff_accounts::create_staff),
         )
         .route(
             "/actions/settings/createStaffPasswordSetupLinkAction",
-            post(routes::settings_crm::create_staff_password_setup_link),
+            post(routes::settings::staff_accounts::create_staff_password_setup_link),
         )
         .route(
             "/actions/settings/createClinicAction",
-            post(routes::settings_crm::create_clinic),
+            post(routes::settings::clinics::create_clinic),
         )
         .route(
             "/actions/settings/updateClinicAction",
-            post(routes::settings_crm::update_clinic),
+            post(routes::settings::clinics::update_clinic),
         )
         .route(
             "/actions/settings/toggleClinicStatusAction",
-            post(routes::settings_crm::toggle_clinic_status),
+            post(routes::settings::clinics::toggle_clinic_status),
         )
         .route(
             "/actions/settings/createChairAction",
-            post(routes::settings_crm::create_chair),
+            post(routes::settings::chairs::create_chair),
         )
         .route(
             "/actions/settings/updateChairAction",
-            post(routes::settings_crm::update_chair),
+            post(routes::settings::chairs::update_chair),
         )
         .route(
             "/actions/settings/toggleChairStatusAction",
-            post(routes::settings_crm::toggle_chair_status),
+            post(routes::settings::chairs::toggle_chair_status),
         )
         .route(
             "/actions/settings/createChainAction",
-            post(routes::settings_crm::create_chain),
+            post(routes::settings::chains::create_chain),
         )
         .route(
             "/actions/settings/updateChainAction",
-            post(routes::settings_crm::update_chain),
+            post(routes::settings::chains::update_chain),
         )
         .route(
             "/actions/settings/toggleChainStatusAction",
-            post(routes::settings_crm::toggle_chain_status),
+            post(routes::settings::chains::toggle_chain_status),
         )
         .route(
             "/actions/settings/updateStaffRoleAction",
-            post(routes::settings_crm::update_staff_role),
+            post(routes::settings::staff_accounts::update_staff_role),
         )
         .route(
             "/actions/settings/toggleStaffStatusAction",
-            post(routes::settings_crm::toggle_staff_status),
+            post(routes::settings::staff_accounts::toggle_staff_status),
         )
         .route(
             "/actions/settings/createSourceCommissionPolicyAction",
-            post(routes::settings_crm::create_source_commission_policy),
+            post(routes::settings::source_commission::create_source_commission_policy),
         )
         .route(
             "/actions/settings/toggleSourceCommissionPolicyAction",
-            post(routes::settings_crm::toggle_source_commission_policy),
+            post(routes::settings::source_commission::toggle_source_commission_policy),
         )
         .route(
             "/actions/settings/generateSourceCommissionAccrualsAction",
-            post(routes::settings_crm::generate_source_commission_accruals).layer(retry()),
+            post(routes::settings::source_commission::generate_source_commission_accruals)
+                .layer(retry()),
         )
         .route(
             "/actions/settings/updateSourceCommissionAccrualStatusAction",
-            post(routes::settings_crm::update_source_commission_accrual_status),
+            post(routes::settings::source_commission::update_source_commission_accrual_status),
         )
         .route(
             "/actions/settings/sendNotificationTestAction",
-            post(routes::settings_crm::send_notification_test),
+            post(routes::settings::notification_test::send_notification_test),
         )
-        .route("/workspaces/crm", get(routes::settings_crm::crm_workspace))
+        .route(
+            "/workspaces/crm",
+            get(routes::crm::workspace::crm_workspace),
+        )
         .route(
             "/actions/crm/createCrmLeadAction",
-            post(routes::settings_crm::create_crm_lead),
+            post(routes::crm::leads::create_crm_lead),
         )
         .route(
             "/actions/crm/addCrmActivityAction",
-            post(routes::settings_crm::add_crm_activity),
+            post(routes::crm::activities::add_crm_activity),
         )
         .route(
             "/actions/crm/updateCrmLeadStatusAction",
-            post(routes::settings_crm::update_crm_lead_status),
+            post(routes::crm::leads::update_crm_lead_status),
         )
         .route(
             "/actions/crm/convertCrmLeadToPatientAction",
-            post(routes::settings_crm::convert_crm_lead_to_patient),
+            post(routes::crm::leads::convert_crm_lead_to_patient),
         )
         .route(
             "/actions/crm/generateCrmRecallTasksAction",
-            post(routes::settings_crm::generate_crm_recall_tasks),
+            post(routes::crm::recalls::generate_crm_recall_tasks),
         )
         .fallback(api_not_found)
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
@@ -787,7 +794,7 @@ pub fn build_router(state: AppState) -> Router {
     let api_v1_uploads = Router::new()
         .route(
             "/actions/patient-files/uploadPatientFileAction",
-            post(routes::forms_files_actions::upload_patient_file),
+            post(routes::files::uploads::upload_patient_file),
         )
         .route(
             "/actions/journey/createJourneyCommentAction",
@@ -795,15 +802,15 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/actions/accounting/createAccountingEntryAction",
-            post(routes::accounting_payroll::create_accounting_entry),
+            post(routes::accounting::entries::create_accounting_entry),
         )
         .route(
             "/actions/learning/createLearningContentAction",
-            post(routes::portal_community_public::create_learning_content),
+            post(routes::learning::content::create_learning_content),
         )
         .route(
             "/actions/settings/updateStaffProfileAction",
-            post(routes::settings_crm::update_staff_profile),
+            post(routes::settings::staff_profiles::update_staff_profile),
         )
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_UPLOAD_BODY_BYTES));
@@ -813,17 +820,20 @@ pub fn build_router(state: AppState) -> Router {
     let api_v1_jobs = Router::new()
         .route(
             "/jobs/demo-cleanup",
-            post(routes::jobs_exports::run_demo_cleanup_job),
+            post(routes::jobs::demo_cleanup::run_demo_cleanup_job),
         )
         .route(
             "/jobs/notifications",
-            post(routes::jobs_exports::run_notifications_job),
+            post(routes::jobs::notifications::run_notifications_job),
         )
         .route(
             "/jobs/patient-file-gc",
-            post(routes::jobs_exports::run_patient_file_gc_job),
+            post(routes::jobs::file_cleanup::run_patient_file_gc_job),
         )
-        .route("/jobs/recalls", post(routes::jobs_exports::run_recalls_job))
+        .route(
+            "/jobs/recalls",
+            post(routes::jobs::recalls::run_recalls_job),
+        )
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES));
 
@@ -843,42 +853,42 @@ pub fn build_router(state: AppState) -> Router {
         .route("/readiness", get(routes::health::readiness))
         .route(
             "/integrations/bank-transfer/settings",
-            get(routes::services_kept::get_bank_transfer_settings)
-                .post(routes::services_kept::save_bank_transfer_settings),
+            get(routes::bank_transfer::settings::get_bank_transfer_settings)
+                .post(routes::bank_transfer::settings::save_bank_transfer_settings),
         )
         .route(
             "/integrations/bank-transfer/qr",
-            post(routes::services_kept::generate_bank_transfer_qr),
+            post(routes::bank_transfer::qr::generate_bank_transfer_qr),
         )
         .route(
             "/lab/cases",
-            get(routes::services_kept::list_lab_cases).post(routes::services_kept::create_lab_case),
+            get(routes::lab::cases::list_lab_cases).post(routes::lab::cases::create_lab_case),
         )
         .route(
             "/lab/cases/{caseId}/status",
-            post(routes::services_kept::update_lab_case_status),
+            post(routes::lab::cases::update_lab_case_status),
         )
         .route(
             "/lab/patients",
-            post(routes::services_kept::search_lab_patients),
+            post(routes::lab::cases::search_lab_patients),
         )
         .route(
             "/sterilization/cycles",
-            get(routes::services_kept::list_sterilization_cycles)
-                .post(routes::services_kept::create_sterilization_cycle),
+            get(routes::sterilization::cycles::list_sterilization_cycles)
+                .post(routes::sterilization::cycles::create_sterilization_cycle),
         )
         .route(
             "/sterilization/cycles/{cycleId}/status",
-            post(routes::services_kept::update_sterilization_cycle_status),
+            post(routes::sterilization::cycles::update_sterilization_cycle_status),
         )
         .route(
             "/sterilization/instruments",
-            get(routes::services_kept::list_sterilization_instruments)
-                .post(routes::services_kept::create_sterilization_instrument),
+            get(routes::sterilization::instruments::list_sterilization_instruments)
+                .post(routes::sterilization::instruments::create_sterilization_instrument),
         )
         .route(
             "/odontogram-assets/{fileName}",
-            get(routes::jobs_exports::odontogram_asset),
+            get(routes::media::odontogram::odontogram_asset),
         )
         .fallback(api_not_found)
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
@@ -891,17 +901,20 @@ pub fn build_router(state: AppState) -> Router {
     let api_direct_jobs = Router::new()
         .route(
             "/jobs/demo-cleanup",
-            post(routes::jobs_exports::run_demo_cleanup_job),
+            post(routes::jobs::demo_cleanup::run_demo_cleanup_job),
         )
         .route(
             "/jobs/notifications",
-            post(routes::jobs_exports::run_notifications_job),
+            post(routes::jobs::notifications::run_notifications_job),
         )
         .route(
             "/jobs/patient-file-gc",
-            post(routes::jobs_exports::run_patient_file_gc_job),
+            post(routes::jobs::file_cleanup::run_patient_file_gc_job),
         )
-        .route("/jobs/recalls", post(routes::jobs_exports::run_recalls_job))
+        .route(
+            "/jobs/recalls",
+            post(routes::jobs::recalls::run_recalls_job),
+        )
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_REQUEST_BODY_BYTES));
 
@@ -912,39 +925,39 @@ pub fn build_router(state: AppState) -> Router {
     let root_downloads_and_exports = Router::new()
         .route(
             "/patient-files/{fileId}",
-            get(routes::forms_files_actions::download_patient_file),
+            get(routes::files::download::download_patient_file),
         )
         .route(
             "/accounting-attachments/{entryId}",
-            get(routes::jobs_exports::download_accounting_attachment),
+            get(routes::media::attachments::download_accounting_attachment),
         )
         .route(
             "/learning-assets/{assetId}",
-            get(routes::jobs_exports::download_learning_asset),
+            get(routes::media::attachments::download_learning_asset),
         )
         .route(
             "/staff-avatars/{userId}",
-            get(routes::jobs_exports::download_staff_avatar),
+            get(routes::media::avatars::download_staff_avatar),
         )
         .route(
             "/billing/export",
-            get(routes::billing_ws::export_billing_csv),
+            get(routes::billing::documents::export_billing_csv),
         )
         .route(
             "/reports/export",
-            get(routes::jobs_exports::export_reports_csv),
+            get(routes::exports::reports::export_reports_csv),
         )
         .route(
             "/settings/source-commission-export",
-            get(routes::jobs_exports::export_source_commission_csv),
+            get(routes::exports::source_commission::export_source_commission_csv),
         )
         .route(
             "/staff/payroll-export",
-            get(routes::accounting_payroll::export_payroll_csv),
+            get(routes::staff::payroll_exports::export_payroll_csv),
         )
         .route(
             "/staff/payroll-policy-export",
-            get(routes::accounting_payroll::export_payroll_policy_csv),
+            get(routes::staff::payroll_exports::export_payroll_policy_csv),
         );
 
     let mut router = Router::new()
