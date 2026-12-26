@@ -6,6 +6,7 @@ license = "AGPL-3.0-or-later"
 publish = false
 
 [dependencies]
+aes-gcm = "0.11"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
 deadpool-postgres = "0.14"
