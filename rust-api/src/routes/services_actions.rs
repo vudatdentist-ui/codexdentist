@@ -1,9 +1,14 @@
 use crate::AppState;
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, map_unique_violation,
+    to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::input::{
+    FlexibleBool, FlexibleNumber, MAX_CODE_LEN, MAX_NAME_LEN, decimal_text, is_ticked,
+    non_negative_decimal, optional_text, positive_decimal, required_text, round_2,
+};
+use crate::permissions::{AppRole, MUTABLE_SERVICE_ROLES, ViewKey, has_any_role};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use axum::Json;
@@ -13,41 +18,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::Transaction;
-use tokio_postgres::error::SqlState;
-
-const MUTABLE_SERVICE_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-    AppRole::Billing,
-];
 
 const DELETE_SERVICE_ROLES: &[AppRole] = &[AppRole::Owner];
 
 const SERVICE_STATUSES: &[&str] = &["DRAFT", "ACTIVE", "RETIRED"];
 
-const MAX_CODE_LEN: usize = 64;
-const MAX_NAME_LEN: usize = 200;
 const MAX_TEXT_LEN: usize = 2000;
-const MAX_DECIMAL_VALUE: f64 = 9_999_999_999.99;
 
 // ============================================================================
 // Flexible Input Deserializers
 // ============================================================================
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleNumber {
-    Number(f64),
-    String(String),
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleBool {
-    Bool(bool),
-    String(String),
-}
 
 // ============================================================================
 // Request & Response Types (1:1 parity with src/app/(app)/services/actions.ts)
@@ -166,27 +146,26 @@ pub async fn create_service_catalog_item(
     require_service_write(&auth)?;
 
     let code =
-        require_trimmed(&payload.code, MAX_CODE_LEN, "Service code is required.")?.to_uppercase();
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Service name is required.")?;
-    let name_en = normalize_optional_str(
+        required_text(&payload.code, MAX_CODE_LEN, "Service code is required.")?.to_uppercase();
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Service name is required.")?;
+    let name_en = optional_text(
         payload.name_en.as_deref(),
         MAX_NAME_LEN,
         "nameEn is too long.",
     )?;
-    let category_id =
-        require_trimmed(&payload.category_id, 128, "Service categoryId is required.")?;
-    let comp_rule_id = normalize_optional_str(
+    let category_id = required_text(&payload.category_id, 128, "Service categoryId is required.")?;
+    let comp_rule_id = optional_text(
         payload.default_compensation_rule_id.as_deref(),
         128,
         "defaultCompensationRuleId is too long.",
     )?;
-    let default_price = parse_non_negative_decimal(
+    let default_price = non_negative_decimal(
         &payload.default_price,
         "defaultPrice must be a non-negative number.",
     )?;
     let default_duration_minutes =
         parse_optional_positive_int(payload.default_duration_minutes.as_ref());
-    let target_mode = normalize_optional_str(
+    let target_mode = optional_text(
         payload.target_mode.as_deref(),
         64,
         "targetMode is too long.",
@@ -233,7 +212,7 @@ pub async fn create_service_catalog_item(
     };
 
     let service_id = generate_id("svc_")?;
-    let price_str = format_decimal_2(default_price);
+    let price_str = decimal_text(default_price);
 
     tx.execute(
         r#"INSERT INTO "ServiceCatalogItem"
@@ -363,20 +342,20 @@ pub async fn update_service_catalog_item(
 ) -> ApiResult<Json<ServiceMutationResponse>> {
     require_service_write(&auth)?;
 
-    let service_id = require_trimmed(&payload.service_id, 128, "serviceId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Service name is required.")?;
-    let name_en = normalize_optional_str(
+    let service_id = required_text(&payload.service_id, 128, "serviceId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Service name is required.")?;
+    let name_en = optional_text(
         payload.name_en.as_deref(),
         MAX_NAME_LEN,
         "nameEn is too long.",
     )?;
-    let default_price = parse_non_negative_decimal(
+    let default_price = non_negative_decimal(
         &payload.default_price,
         "defaultPrice must be a non-negative number.",
     )?;
     let default_duration_minutes =
         parse_optional_positive_int(payload.default_duration_minutes.as_ref());
-    let comp_rule_id = normalize_optional_str(
+    let comp_rule_id = optional_text(
         payload.default_compensation_rule_id.as_deref(),
         128,
         "defaultCompensationRuleId is too long.",
@@ -430,7 +409,7 @@ pub async fn update_service_catalog_item(
         None
     };
 
-    let price_str = format_decimal_2(default_price);
+    let price_str = decimal_text(default_price);
 
     tx.execute(
         r#"UPDATE "ServiceCatalogItem"
@@ -544,7 +523,7 @@ pub async fn delete_service_catalog_item(
         return Err(ApiError::Forbidden);
     }
 
-    let service_id = require_trimmed(&payload.service_id, 128, "serviceId is required.")?;
+    let service_id = required_text(&payload.service_id, 128, "serviceId is required.")?;
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -663,9 +642,9 @@ pub async fn add_service_step(
 ) -> ApiResult<(StatusCode, Json<ServiceMutationResponse>)> {
     require_service_write(&auth)?;
 
-    let service_id = require_trimmed(&payload.service_id, 128, "serviceId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Step name is required.")?;
-    let description = normalize_optional_str(
+    let service_id = required_text(&payload.service_id, 128, "serviceId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Step name is required.")?;
+    let description = optional_text(
         payload.description.as_deref(),
         MAX_TEXT_LEN,
         "Step description is too long.",
@@ -771,9 +750,9 @@ pub async fn update_service_step(
 ) -> ApiResult<Json<ServiceMutationResponse>> {
     require_service_write(&auth)?;
 
-    let step_id = require_trimmed(&payload.step_id, 128, "stepId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Step name is required.")?;
-    let description = normalize_optional_str(
+    let step_id = required_text(&payload.step_id, 128, "stepId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Step name is required.")?;
+    let description = optional_text(
         payload.description.as_deref(),
         MAX_TEXT_LEN,
         "Step description is too long.",
@@ -889,25 +868,25 @@ pub async fn add_service_material(
 ) -> ApiResult<(StatusCode, Json<ServiceMutationResponse>)> {
     require_service_write(&auth)?;
 
-    let service_id = require_trimmed(&payload.service_id, 128, "serviceId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Material name is required.")?;
-    let quantity = parse_positive_decimal(
+    let service_id = required_text(&payload.service_id, 128, "serviceId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Material name is required.")?;
+    let quantity = positive_decimal(
         &payload.quantity,
         "Material quantity must be a positive number.",
     )?;
-    let inventory_item_id = normalize_optional_str(
+    let inventory_item_id = optional_text(
         payload.inventory_item_id.as_deref(),
         128,
         "inventoryItemId is too long.",
     )?;
-    let item_code_input = normalize_optional_str(
+    let item_code_input = optional_text(
         payload.item_code.as_deref(),
         MAX_CODE_LEN,
         "itemCode is too long.",
     )?;
-    let unit_input = normalize_optional_str(payload.unit.as_deref(), 64, "unit is too long.")?;
-    let required = parse_flexible_bool(payload.required.as_ref());
-    let note = normalize_optional_str(payload.note.as_deref(), MAX_TEXT_LEN, "note is too long.")?;
+    let unit_input = optional_text(payload.unit.as_deref(), 64, "unit is too long.")?;
+    let required = is_ticked(payload.required.as_ref());
+    let note = optional_text(payload.note.as_deref(), MAX_TEXT_LEN, "note is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -960,7 +939,7 @@ pub async fn add_service_material(
     };
 
     let material_id = generate_id("smat_")?;
-    let qty_str = format_decimal_2(quantity);
+    let qty_str = decimal_text(quantity);
 
     tx.execute(
         r#"INSERT INTO "ServiceMaterial"
@@ -1032,9 +1011,9 @@ pub async fn create_compensation_policy(
     require_service_write(&auth)?;
 
     let code =
-        require_trimmed(&payload.code, MAX_CODE_LEN, "Policy code is required.")?.to_uppercase();
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Policy name is required.")?;
-    let version = normalize_optional_str(payload.version.as_deref(), 32, "version is too long.")?
+        required_text(&payload.code, MAX_CODE_LEN, "Policy code is required.")?.to_uppercase();
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Policy name is required.")?;
+    let version = optional_text(payload.version.as_deref(), 32, "version is too long.")?
         .unwrap_or_else(|| "1".to_owned());
 
     let percentages = CompensationPercentages {
@@ -1077,7 +1056,7 @@ pub async fn create_compensation_policy(
 
     // DOCTOR pool + 3 shares
     let doctor_pool_id = generate_id("cpool_")?;
-    let doctor_pool_str = format_decimal_2(percentages.doctor_pool);
+    let doctor_pool_str = decimal_text(percentages.doctor_pool);
     tx.execute(
         r#"INSERT INTO "ServiceCompensationPoolRule"
             ("id", "ruleId", "pool", "percentOfService", "createdAt", "updatedAt")
@@ -1098,7 +1077,7 @@ pub async fn create_compensation_policy(
     ];
     for (role, share_pct, fallback_role, required) in doctor_shares {
         let share_id = generate_id("cshr_")?;
-        let share_str = format_decimal_2(share_pct);
+        let share_str = decimal_text(share_pct);
         tx.execute(
             r#"INSERT INTO "ServiceCompensationShare"
                 ("id", "poolRuleId", "role", "sharePercent", "fallbackRole", "required", "createdAt", "updatedAt")
@@ -1121,7 +1100,7 @@ pub async fn create_compensation_policy(
 
     // ASSISTANT pool + 2 shares
     let assistant_pool_id = generate_id("cpool_")?;
-    let assistant_pool_str = format_decimal_2(percentages.assistant_pool);
+    let assistant_pool_str = decimal_text(percentages.assistant_pool);
     tx.execute(
         r#"INSERT INTO "ServiceCompensationPoolRule"
             ("id", "ruleId", "pool", "percentOfService", "createdAt", "updatedAt")
@@ -1146,7 +1125,7 @@ pub async fn create_compensation_policy(
     ];
     for (role, share_pct, fallback_role, required) in assistant_shares {
         let share_id = generate_id("cshr_")?;
-        let share_str = format_decimal_2(share_pct);
+        let share_str = decimal_text(share_pct);
         tx.execute(
             r#"INSERT INTO "ServiceCompensationShare"
                 ("id", "poolRuleId", "role", "sharePercent", "fallbackRole", "required", "createdAt", "updatedAt")
@@ -1212,7 +1191,7 @@ pub async fn delete_compensation_policy(
 ) -> ApiResult<Json<ServiceMutationResponse>> {
     require_service_write(&auth)?;
 
-    let policy_id = require_trimmed(&payload.policy_id, 128, "policyId is required.")?;
+    let policy_id = required_text(&payload.policy_id, 128, "policyId is required.")?;
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -1339,14 +1318,6 @@ fn require_service_write(auth: &AuthContext) -> ApiResult<()> {
     Ok(())
 }
 
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
-}
-
 struct StepSortRow {
     id: String,
     sequence: i32,
@@ -1466,139 +1437,6 @@ pub fn validate_compensation_shares(p: &CompensationPercentages) -> ApiResult<()
     Ok(())
 }
 
-fn require_trimmed(value: &str, max_len: usize, empty_msg: &'static str) -> ApiResult<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(empty_msg));
-    }
-    if trimmed.chars().count() > max_len {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional_str(
-    value: Option<&str>,
-    max_len: usize,
-    too_long_msg: &'static str,
-) -> ApiResult<Option<String>> {
-    let Some(raw) = value else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.chars().count() > max_len {
-        return Err(ApiError::BadRequest(too_long_msg));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
-fn parse_flexible_bool(input: Option<&FlexibleBool>) -> bool {
-    match input {
-        None => false,
-        Some(FlexibleBool::Bool(b)) => *b,
-        Some(FlexibleBool::String(s)) => {
-            matches!(
-                s.trim().to_lowercase().as_str(),
-                "on" | "true" | "1" | "yes"
-            )
-        }
-    }
-}
-
-fn parse_flexible_number_value(input: &FlexibleNumber) -> Option<f64> {
-    match input {
-        FlexibleNumber::Number(n) => n.is_finite().then_some(*n),
-        FlexibleNumber::String(raw) => parse_money_or_decimal_text(raw),
-    }
-}
-
-fn parse_money_or_decimal_text(raw: &str) -> Option<f64> {
-    let compact: String = raw
-        .trim()
-        .to_lowercase()
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    let cleaned = compact
-        .strip_suffix("vnd")
-        .or_else(|| compact.strip_suffix('₫'))
-        .or_else(|| compact.strip_suffix('đ'))
-        .unwrap_or(&compact);
-    if cleaned.is_empty() {
-        return None;
-    }
-
-    let suffixes: &[(&str, f64)] = &[
-        ("nghin", 1_000.0),
-        ("ngan", 1_000.0),
-        ("ngàn", 1_000.0),
-        ("trieu", 1_000_000.0),
-        ("triệu", 1_000_000.0),
-        ("tr", 1_000_000.0),
-        ("ty", 1_000_000_000.0),
-        ("tỷ", 1_000_000_000.0),
-        ("k", 1_000.0),
-        ("m", 1_000_000.0),
-    ];
-    for &(suffix, mult) in suffixes {
-        if let Some(num_part) = cleaned.strip_suffix(suffix)
-            && !num_part.is_empty()
-            && let Ok(val) = num_part.replace(',', ".").parse::<f64>()
-            && val.is_finite()
-        {
-            return Some((val * mult).round());
-        }
-    }
-
-    if is_thousand_grouped(cleaned, '.') || is_thousand_grouped(cleaned, ',') {
-        let stripped: String = cleaned.chars().filter(|&c| c != '.' && c != ',').collect();
-        return stripped.parse::<f64>().ok().filter(|v| v.is_finite());
-    }
-
-    cleaned
-        .replace(',', ".")
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite())
-}
-
-fn is_thousand_grouped(s: &str, sep: char) -> bool {
-    if !s.contains(sep) {
-        return false;
-    }
-    let parts: Vec<&str> = s.split(sep).collect();
-    if parts.len() < 2 {
-        return false;
-    }
-    let Some((first, rest)) = parts.split_first() else {
-        return false;
-    };
-    if first.is_empty() || first.len() > 3 || !first.bytes().all(|b| b.is_ascii_digit()) {
-        return false;
-    }
-    rest.iter()
-        .all(|p| p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit()))
-}
-
-fn parse_positive_decimal(input: &FlexibleNumber, msg: &'static str) -> ApiResult<f64> {
-    let val = parse_flexible_number_value(input).ok_or(ApiError::BadRequest(msg))?;
-    if !val.is_finite() || val <= 0.0 || val > MAX_DECIMAL_VALUE {
-        return Err(ApiError::BadRequest(msg));
-    }
-    Ok(round_2(val))
-}
-
-fn parse_non_negative_decimal(input: &FlexibleNumber, msg: &'static str) -> ApiResult<f64> {
-    let val = parse_flexible_number_value(input).ok_or(ApiError::BadRequest(msg))?;
-    if !val.is_finite() || val < 0.0 || val > MAX_DECIMAL_VALUE {
-        return Err(ApiError::BadRequest(msg));
-    }
-    Ok(round_2(val))
-}
-
 fn parse_percent(input: Option<&FlexibleNumber>) -> ApiResult<f64> {
     let Some(raw) = input else {
         return Ok(0.0);
@@ -1656,22 +1494,6 @@ fn parse_optional_positive_int(input: Option<&FlexibleNumber>) -> Option<i32> {
             (parsed > 0).then_some(parsed)
         }
         _ => None,
-    }
-}
-
-fn round_2(val: f64) -> f64 {
-    (val * 100.0).round() / 100.0
-}
-
-fn format_decimal_2(val: f64) -> String {
-    format!("{:.2}", round_2(val))
-}
-
-fn map_unique_violation(err: tokio_postgres::Error, conflict_msg: &'static str) -> ApiError {
-    if err.code() == Some(&SqlState::UNIQUE_VIOLATION) {
-        ApiError::Conflict(conflict_msg)
-    } else {
-        ApiError::from(err)
     }
 }
 

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { access } from "node:fs/promises";
 import path from "node:path";
-import { act, action, call } from "./api-client.mjs";
+import { act, action, call, workspace } from "./api-client.mjs";
 import { createTestClinic, openTestDatabase } from "./test-clinic.mjs";
 
 const prisma = await openTestDatabase();
@@ -246,6 +246,26 @@ try {
     await opens(`/staff-avatars/${dentist.id}`, photo);
     await act(owner.cookie, "settings/updateStaffProfileAction", person);
     await opens(`/staff-avatars/${dentist.id}`, photo);
+
+    // What a form shows and sends back unchanged must stay unchanged.
+    const equipment = await prisma.equipmentAsset.create({ data: { organizationId, clinicId, code: `EQ-${suffix}`, name: "Chair", category: "Rules" } });
+    let days = { dateOfBirth: "1990-05-10", hireDate: "2024-01-01", purchasedAt: "2025-03-01", warrantyEndsAt: "2027-12-31", retentionUntil: "2040-01-01" };
+    const department = "Phòng điều trị tổng quát và phẫu thuật ".repeat(5).trim(); // more bytes than the limit, fewer characters
+    const chosen = days;
+    for (let save = 0; save < 2; save += 1) {
+      const { dateOfBirth, hireDate, purchasedAt, warrantyEndsAt, retentionUntil } = days;
+      await act(owner.cookie, "settings/updateStaffProfileAction", { ...person, department, dateOfBirth, hireDate });
+      await act(owner.cookie, "inventory/updateEquipmentAssetAction", { assetId: equipment.id, name: "Chair", status: "ACTIVE", clinicId, purchasedAt, warrantyEndsAt });
+      await act(owner.cookie, "patient-files/updatePatientFileGovernanceAction", { fileId: kept.id, virusScanStatus: "CLEAN", retentionUntil });
+      const [settings, inventory, files] = await Promise.all(["settings", "inventory", `patient-files?patientId=${patient.id}`].map(async (name) => (await workspace(owner.cookie, name)).json));
+      const staff = settings.staff.find((row) => row.id === dentist.id);
+      const asset = inventory.equipmentAssets.find((row) => row.id === equipment.id);
+      const file = files.files.find((row) => row.id === kept.id);
+      assert.equal(staff.department, department);
+      days = { dateOfBirth: staff.dateOfBirthIso, hireDate: staff.hireDateIso, purchasedAt: asset.purchasedAtIso, warrantyEndsAt: asset.warrantyEndsAtIso, retentionUntil: file.retentionUntilIso };
+      assert.deepEqual(days, chosen, `dates after save ${save + 1}`);
+    }
+    console.log("ok saving a form again keeps its dates");
 
     const ignored = await submit("billing/createInvoiceAction", { patientId: patient.id, amount: 1000, dueDate: "2033-01-01" }, [photo]);
     expectStatus(ignored, 415, "a form that takes no files refuses them");

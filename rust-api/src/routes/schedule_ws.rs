@@ -1,14 +1,17 @@
 use crate::AppState;
+use crate::dates::{VIETNAM, iso_utc, vietnam_time};
 use crate::db::to_utc_primitive;
+use crate::demo_clinics::demo_clinic_defaults;
 use crate::error::ApiError;
+use crate::labels::appointment_status_label;
 use crate::permissions::{AppRole, ViewKey, has_any_role};
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use time::macros::{offset, time};
-use time::{OffsetDateTime, PrimitiveDateTime, UtcOffset};
+use time::macros::time;
+use time::{OffsetDateTime, PrimitiveDateTime};
 
 const SCHEDULE_WORKSPACE_VIEWS: &[ViewKey] = &[
     ViewKey::Schedule,
@@ -112,15 +115,6 @@ pub struct ScheduleWorkspace {
     pub providers: Vec<ScheduleProviderOption>,
     pub chairs: Vec<ScheduleChairOption>,
     pub appointments: Vec<ScheduleAppointment>,
-}
-
-struct DemoClinicDefaults {
-    doctors: usize,
-    today_visits: u32,
-    utilization: u32,
-    production: u64,
-    collection: u64,
-    pending_claims: u32,
 }
 
 pub async fn schedule_workspace(
@@ -457,7 +451,7 @@ pub async fn schedule_workspace(
 
             ScheduleAppointment {
                 id: row.get(0),
-                time: format_vietnam_time(starts_at),
+                time: vietnam_time(starts_at),
                 patient: row.get(4),
                 patient_id: row.get(3),
                 clinic_id: row.get(5),
@@ -468,8 +462,8 @@ pub async fn schedule_workspace(
                 procedure: row.get(10),
                 status: appointment_status_label(&status_raw),
                 duration: compute_duration_minutes(starts_at, ends_at),
-                starts_at: format_iso_utc(starts_at),
-                ends_at: format_iso_utc(ends_at),
+                starts_at: iso_utc(starts_at),
+                ends_at: iso_utc(ends_at),
             }
         })
         .collect();
@@ -492,57 +486,6 @@ pub async fn schedule_workspace(
         chairs,
         appointments,
     }))
-}
-
-fn demo_clinic_defaults(clinic_id: &str) -> Option<DemoClinicDefaults> {
-    match clinic_id {
-        "hcm-q1" => Some(DemoClinicDefaults {
-            doctors: 11,
-            today_visits: 64,
-            utilization: 86,
-            production: 284_000_000,
-            collection: 221_000_000,
-            pending_claims: 18,
-        }),
-        "hn-tayho" => Some(DemoClinicDefaults {
-            doctors: 8,
-            today_visits: 43,
-            utilization: 78,
-            production: 176_000_000,
-            collection: 149_000_000,
-            pending_claims: 11,
-        }),
-        "dn-haichau" => Some(DemoClinicDefaults {
-            doctors: 6,
-            today_visits: 31,
-            utilization: 72,
-            production: 119_000_000,
-            collection: 101_000_000,
-            pending_claims: 7,
-        }),
-        "ct-ninhkieu" => Some(DemoClinicDefaults {
-            doctors: 5,
-            today_visits: 26,
-            utilization: 69,
-            production: 87_000_000,
-            collection: 76_000_000,
-            pending_claims: 4,
-        }),
-        _ => None,
-    }
-}
-
-fn appointment_status_label(status: &str) -> &'static str {
-    match status {
-        "REQUESTED" => "Requested",
-        "CONFIRMED" => "Confirmed",
-        "ARRIVED" => "Arrived",
-        "IN_CHAIR" => "In chair",
-        "COMPLETED" => "Completed",
-        "CANCELLED" => "Cancelled",
-        "NO_SHOW" => "No-show",
-        _ => "Confirmed",
-    }
 }
 
 fn provider_role_for_schedule(legacy_role: &str, assignments: &[String]) -> &'static str {
@@ -568,29 +511,10 @@ fn normalize_operational_status(value: Option<&str>) -> &'static str {
 }
 
 fn current_vietnam_day_range(now_utc: OffsetDateTime) -> (PrimitiveDateTime, PrimitiveDateTime) {
-    let vn = now_utc.to_offset(offset!(+7));
+    let vn = now_utc.to_offset(VIETNAM);
     let start = vn.replace_time(time!(00:00:00));
     let end = vn.replace_time(time!(23:59:59.999));
     (to_utc_primitive(start), to_utc_primitive(end))
-}
-
-fn format_vietnam_time(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!("{:02}:{:02}", vn.hour(), vn.minute())
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
 }
 
 fn compute_duration_minutes(starts_at: OffsetDateTime, ends_at: OffsetDateTime) -> u64 {
@@ -647,8 +571,8 @@ mod tests {
     fn time_iso_and_duration_formatting_match_ts() {
         let start = datetime!(2026-01-05 01:05:00 UTC);
         let end = datetime!(2026-01-05 02:35:00 UTC);
-        assert_eq!(format_vietnam_time(start), "08:05");
-        assert_eq!(format_iso_utc(start), "2026-01-05T01:05:00.000Z");
+        assert_eq!(vietnam_time(start), "08:05");
+        assert_eq!(iso_utc(start), "2026-01-05T01:05:00.000Z");
         assert_eq!(compute_duration_minutes(start, end), 90);
         assert_eq!(compute_duration_minutes(end, start), 0);
     }

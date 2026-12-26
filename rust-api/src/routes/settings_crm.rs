@@ -1,16 +1,28 @@
 use crate::AppState;
+use crate::dates::{
+    iso_utc, optional_day, vietnam_date, vietnam_date_key, vietnam_datetime,
+    vietnam_datetime_english,
+};
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, map_unique_violation,
+    to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::input::{
+    FlexibleBool, MAX_DECIMAL, MAX_EMAIL_LEN, MAX_ID_LEN, MAX_NAME_LEN, MAX_PHONE_LEN,
+    decimal_text, optional_text, required_text,
+};
+use crate::money::cents_to_f64;
 use crate::notification_delivery::{
     CredentialDelivery, deliver_credential_now, password_link, render_password_email,
 };
 use crate::permissions::{
     ActionKey, AppRole, ViewKey, can_use_all_clinics, effective_roles, has_any_role,
 };
+use crate::routes::jobs_exports::notification_delivery_mode;
 use crate::security::{extract_client_ip, hash_password};
 use crate::session::AuthContext;
+use crate::tenant_slug::is_valid_tenant_slug;
 use crate::uploads::{StoredFile, Submission, ensure_uploads_allowed, storage_root};
 use axum::Json;
 use axum::extract::{Query, State};
@@ -21,10 +33,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use time::format_description::well_known::Rfc3339;
-use time::macros::{offset, time};
-use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
-use tokio_postgres::error::SqlState;
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::{IsolationLevel, Transaction};
 use zeroize::Zeroizing;
 
@@ -48,22 +57,6 @@ const STAFF_ROLE_PRIORITY: &[AppRole] = &[
     AppRole::Hygienist,
     AppRole::FrontDesk,
     AppRole::Billing,
-];
-
-const RESERVED_TENANT_SLUGS: &[&str] = &[
-    "admin",
-    "api",
-    "app",
-    "assets",
-    "billing",
-    "demo",
-    "docs",
-    "mail",
-    "odontogram",
-    "status",
-    "static",
-    "support",
-    "www",
 ];
 
 const LEAD_STATUSES: &[&str] = &[
@@ -106,13 +99,8 @@ const PATIENT_LEAD_SOURCES: &[&str] = &[
     "OTHER",
 ];
 
-const MAX_ID_LEN: usize = 128;
-const MAX_NAME_LEN: usize = 200;
-const MAX_EMAIL_LEN: usize = 254;
-const MAX_PHONE_LEN: usize = 64;
 const MAX_TEXT_LEN: usize = 500;
 const MAX_NOTE_LEN: usize = 2000;
-const MAX_DECIMAL_VALUE: f64 = 9_999_999_999.99;
 
 struct DefaultAccountingCategory {
     code: &'static str,
@@ -265,13 +253,6 @@ const DEFAULT_ACCOUNTING_CATEGORIES: &[DefaultAccountingCategory] = &[
 // ============================================================================
 // Flexible Input Deserializers
 // ============================================================================
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleBool {
-    Bool(bool),
-    String(String),
-}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
@@ -941,7 +922,7 @@ pub async fn settings_workspace(
                 clinic_count: r.get(5),
                 user_count: r.get(6),
                 owner_count: r.get(7),
-                created_at: format_en_gb_vietnam_datetime(created),
+                created_at: vietnam_datetime_english(created),
             }
         })
         .collect();
@@ -1252,19 +1233,19 @@ pub async fn settings_workspace(
                 department: r.get(12),
                 contract_type: r.get(13),
                 base_salary: r.get(14),
-                hire_date: hire_date.map(format_vi_date),
-                hire_date_iso: hire_date.map(format_utc_ymd),
-                date_of_birth: dob.map(format_vi_date),
-                date_of_birth_iso: dob.map(format_utc_ymd),
+                hire_date: hire_date.map(vietnam_date),
+                hire_date_iso: hire_date.map(vietnam_date_key),
+                date_of_birth: dob.map(vietnam_date),
+                date_of_birth_iso: dob.map(vietnam_date_key),
                 gender: r.get(17),
                 primary_clinic_id,
                 avatar_url,
                 can_create_password_setup,
                 must_change_password: r.get(6),
-                password_changed_at: pwd_changed.map(format_en_gb_vietnam_datetime),
+                password_changed_at: pwd_changed.map(vietnam_datetime_english),
                 has_pending_password_setup,
                 clinics: user_clinics,
-                last_login_at: last_login.map(format_en_gb_vietnam_datetime),
+                last_login_at: last_login.map(vietnam_datetime_english),
             }
         })
         .collect();
@@ -1310,7 +1291,7 @@ pub async fn settings_workspace(
             invoice_count: row.get(2),
             receipt_count: row.get(3),
             staff_count: row.get(4),
-            latest_activity_at: latest_dt.map(format_en_gb_vietnam_datetime),
+            latest_activity_at: latest_dt.map(vietnam_datetime_english),
         });
     }
 
@@ -1336,7 +1317,7 @@ pub async fn settings_workspace(
                 actor: actor.unwrap_or_else(|| "System".to_owned()),
                 action: r.get(2),
                 entity_type: r.get(3),
-                created_at: format_en_gb_vietnam_datetime(created),
+                created_at: vietnam_datetime_english(created),
             }
         })
         .collect();
@@ -1366,7 +1347,8 @@ pub async fn settings_workspace(
     }
 
     let notification_settings = NotificationSettingsSummary {
-        delivery_mode: notification_delivery_mode(),
+        delivery_mode: notification_delivery_mode(state.config.is_production)
+            .unwrap_or_else(|_| "disabled".to_owned()),
         resend_from_email: notification_from_email(),
         recent_failed,
         recent_sent,
@@ -1435,7 +1417,7 @@ pub async fn settings_workspace(
                 base_amount: cents_to_f64(r.get::<_, i64>(7)),
                 commission_amount: cents_to_f64(r.get::<_, i64>(8)),
                 status: r.get(9),
-                earned_at: format_vi_date(earned),
+                earned_at: vietnam_date(earned),
             }
         })
         .collect();
@@ -1478,18 +1460,18 @@ pub async fn create_organization(
         return Err(ApiError::Forbidden);
     }
 
-    let name = require_trimmed(
+    let name = required_text(
         &payload.name,
         MAX_NAME_LEN,
         "Organization name is required.",
     )?;
-    let slug = normalize_tenant_slug(&payload.slug);
+    let slug = payload.slug.trim().to_lowercase();
     if !is_valid_tenant_slug(&slug) {
         return Err(ApiError::BadRequest(
             "Invalid or reserved organization slug.",
         ));
     }
-    let owner_full_name = require_trimmed(
+    let owner_full_name = required_text(
         &payload.owner_full_name,
         MAX_NAME_LEN,
         "ownerFullName is required.",
@@ -1581,7 +1563,7 @@ pub async fn create_organization(
         &tx,
         AuditLogEntry {
             organization_id: &auth.session.organization_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "organization.created",
             entity_type: "Organization",
             entity_id: Some(&org_id),
@@ -1630,11 +1612,10 @@ pub async fn create_staff(
     let is_super_admin = auth.is_platform_operator(&state.config);
     let manages_all_clinics = can_use_all_clinics(auth.session.role_context());
 
-    let full_name = require_trimmed(&payload.full_name, MAX_NAME_LEN, "fullName is required.")?;
+    let full_name = required_text(&payload.full_name, MAX_NAME_LEN, "fullName is required.")?;
     let email = normalize_email(&payload.email)?;
-    let title =
-        normalize_optional_str(payload.title.as_deref(), MAX_NAME_LEN, "title is too long.")?;
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let title = optional_text(payload.title.as_deref(), MAX_NAME_LEN, "title is too long.")?;
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
     let roles = parse_staff_profile_roles(&payload.assignment_roles)?;
 
     if !can_assign_staff_roles(&auth, is_super_admin, &roles) {
@@ -1759,7 +1740,7 @@ pub async fn create_staff(
         PasswordSetupInput {
             organization_id: &target_org_id,
             user_id: &user_id,
-            created_by_id: actor_id.as_deref(),
+            created_by_id: actor_id,
             email: &email,
             full_name: &full_name,
             clinic_id: Some(clinic_id.as_str()),
@@ -1774,7 +1755,7 @@ pub async fn create_staff(
         &tx,
         AuditLogEntry {
             organization_id: &target_org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "staff.created",
             entity_type: "User",
             entity_id: Some(&user_id),
@@ -1822,7 +1803,7 @@ pub async fn create_staff_password_setup_link(
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
 
-    let user_id = require_trimmed(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
+    let user_id = required_text(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
     if user_id == auth.session.user_id {
         return Err(ApiError::BadRequest(
             "You cannot create a password setup link for your own account.",
@@ -1855,7 +1836,7 @@ pub async fn create_staff_password_setup_link(
         PasswordSetupInput {
             organization_id: org_id,
             user_id: &target.id,
-            created_by_id: actor_id.as_deref(),
+            created_by_id: actor_id,
             email: &target.email,
             full_name: &target.full_name,
             clinic_id: clinic_id.as_deref(),
@@ -1872,7 +1853,7 @@ pub async fn create_staff_password_setup_link(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "staff.password_setup_link_created",
             entity_type: "User",
             entity_id: Some(&target.id),
@@ -1913,19 +1894,19 @@ pub async fn create_clinic(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Clinic name is required.")?;
-    let city = require_trimmed(&payload.city, MAX_NAME_LEN, "Clinic city is required.")?;
-    let address = require_trimmed(
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Clinic name is required.")?;
+    let city = required_text(&payload.city, MAX_NAME_LEN, "Clinic city is required.")?;
+    let address = required_text(
         &payload.address,
         MAX_TEXT_LEN,
         "Clinic address is required.",
     )?;
-    let phone = normalize_optional_str(
+    let phone = optional_text(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
         "phone is too long.",
     )?;
-    let org_input = normalize_optional_str(
+    let org_input = optional_text(
         payload.organization_id.as_deref(),
         MAX_ID_LEN,
         "organizationId is too long.",
@@ -1991,7 +1972,7 @@ pub async fn create_clinic(
         &tx,
         AuditLogEntry {
             organization_id: &target_org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "clinic.created",
             entity_type: "Clinic",
             entity_id: Some(&clinic_id),
@@ -2021,15 +2002,15 @@ pub async fn update_clinic(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Clinic name is required.")?;
-    let city = require_trimmed(&payload.city, MAX_NAME_LEN, "Clinic city is required.")?;
-    let address = require_trimmed(
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Clinic name is required.")?;
+    let city = required_text(&payload.city, MAX_NAME_LEN, "Clinic city is required.")?;
+    let address = required_text(
         &payload.address,
         MAX_TEXT_LEN,
         "Clinic address is required.",
     )?;
-    let phone = normalize_optional_str(
+    let phone = optional_text(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
         "phone is too long.",
@@ -2074,7 +2055,7 @@ pub async fn update_clinic(
         &tx,
         AuditLogEntry {
             organization_id: &scoped.organization_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "clinic.updated",
             entity_type: "Clinic",
             entity_id: Some(&scoped.id),
@@ -2104,8 +2085,8 @@ pub async fn toggle_clinic_status(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
-    let active = parse_flexible_bool(&payload.active);
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let active = payload.active.as_bool();
     let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -2130,7 +2111,7 @@ pub async fn toggle_clinic_status(
         &tx,
         AuditLogEntry {
             organization_id: &scoped.organization_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: if active {
                 "clinic.activated"
             } else {
@@ -2173,9 +2154,9 @@ pub async fn create_chair(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Chair name is required.")?;
-    let specialty = normalize_optional_str(
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Chair name is required.")?;
+    let specialty = optional_text(
         payload.specialty.as_deref(),
         MAX_NAME_LEN,
         "specialty is too long.",
@@ -2206,7 +2187,7 @@ pub async fn create_chair(
         &tx,
         AuditLogEntry {
             organization_id: &scoped.organization_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "chair.created",
             entity_type: "Chair",
             entity_id: Some(&chair_id),
@@ -2240,10 +2221,10 @@ pub async fn update_chair(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let chair_id = require_trimmed(&payload.chair_id, MAX_ID_LEN, "chairId is required.")?;
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Chair name is required.")?;
-    let specialty = normalize_optional_str(
+    let chair_id = required_text(&payload.chair_id, MAX_ID_LEN, "chairId is required.")?;
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Chair name is required.")?;
+    let specialty = optional_text(
         payload.specialty.as_deref(),
         MAX_NAME_LEN,
         "specialty is too long.",
@@ -2280,7 +2261,7 @@ pub async fn update_chair(
         &tx,
         AuditLogEntry {
             organization_id: &scoped.organization_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "chair.updated",
             entity_type: "Chair",
             entity_id: Some(&chair_id),
@@ -2314,9 +2295,9 @@ pub async fn toggle_chair_status(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let chair_id = require_trimmed(&payload.chair_id, MAX_ID_LEN, "chairId is required.")?;
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
-    let active = parse_flexible_bool(&payload.active);
+    let chair_id = required_text(&payload.chair_id, MAX_ID_LEN, "chairId is required.")?;
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let active = payload.active.as_bool();
 
     let is_super_admin = auth.is_platform_operator(&state.config);
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -2349,7 +2330,7 @@ pub async fn toggle_chair_status(
         &tx,
         AuditLogEntry {
             organization_id: &scoped.organization_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: if active {
                 "chair.activated"
             } else {
@@ -2392,45 +2373,43 @@ pub async fn create_chain(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Chain name is required.")?;
-    let legal_name = normalize_optional_str(
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Chain name is required.")?;
+    let legal_name = optional_text(
         payload.legal_name.as_deref(),
         MAX_NAME_LEN,
         "legalName is too long.",
     )?;
-    let brand_name = normalize_optional_str(
+    let brand_name = optional_text(
         payload.brand_name.as_deref(),
         MAX_NAME_LEN,
         "brandName is too long.",
     )?;
-    let tax_code = normalize_optional_str(payload.tax_code.as_deref(), 64, "taxCode is too long.")?;
-    let phone = normalize_optional_str(
+    let tax_code = optional_text(payload.tax_code.as_deref(), 64, "taxCode is too long.")?;
+    let phone = optional_text(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
         "phone is too long.",
     )?;
-    let email = normalize_optional_str(
+    let email = optional_text(
         payload.email.as_deref(),
         MAX_EMAIL_LEN,
         "email is too long.",
     )?;
-    let website = normalize_optional_str(
+    let website = optional_text(
         payload.website.as_deref(),
         MAX_TEXT_LEN,
         "website is too long.",
     )?;
-    let specialty =
-        normalize_optional_str(payload.specialty.as_deref(), 64, "specialty is too long.")?
-            .unwrap_or_else(|| "DENTAL".to_owned());
-    let owner_mode =
-        normalize_optional_str(payload.owner_mode.as_deref(), 32, "ownerMode is invalid.")?
-            .unwrap_or_else(|| "none".to_owned());
-    let owner_user_id = normalize_optional_str(
+    let specialty = optional_text(payload.specialty.as_deref(), 64, "specialty is too long.")?
+        .unwrap_or_else(|| "DENTAL".to_owned());
+    let owner_mode = optional_text(payload.owner_mode.as_deref(), 32, "ownerMode is invalid.")?
+        .unwrap_or_else(|| "none".to_owned());
+    let owner_user_id = optional_text(
         payload.owner_user_id.as_deref(),
         MAX_ID_LEN,
         "ownerUserId is too long.",
     )?;
-    let owner_full_name = normalize_optional_str(
+    let owner_full_name = optional_text(
         payload.owner_full_name.as_deref(),
         MAX_NAME_LEN,
         "ownerFullName is too long.",
@@ -2524,7 +2503,7 @@ pub async fn create_chain(
             PasswordSetupInput {
                 organization_id: org_id,
                 user_id: &new_uid,
-                created_by_id: actor_id.as_deref(),
+                created_by_id: actor_id,
                 email: o_email,
                 full_name,
                 clinic_id: clinic_for_notif,
@@ -2568,7 +2547,7 @@ pub async fn create_chain(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "chain.created",
             entity_type: "Chain",
             entity_id: Some(&chain_id),
@@ -2616,38 +2595,37 @@ pub async fn update_chain(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let chain_id = require_trimmed(&payload.chain_id, MAX_ID_LEN, "chainId is required.")?;
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Chain name is required.")?;
-    let legal_name = normalize_optional_str(
+    let chain_id = required_text(&payload.chain_id, MAX_ID_LEN, "chainId is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Chain name is required.")?;
+    let legal_name = optional_text(
         payload.legal_name.as_deref(),
         MAX_NAME_LEN,
         "legalName is too long.",
     )?;
-    let brand_name = normalize_optional_str(
+    let brand_name = optional_text(
         payload.brand_name.as_deref(),
         MAX_NAME_LEN,
         "brandName is too long.",
     )?;
-    let tax_code = normalize_optional_str(payload.tax_code.as_deref(), 64, "taxCode is too long.")?;
-    let phone = normalize_optional_str(
+    let tax_code = optional_text(payload.tax_code.as_deref(), 64, "taxCode is too long.")?;
+    let phone = optional_text(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
         "phone is too long.",
     )?;
-    let email = normalize_optional_str(
+    let email = optional_text(
         payload.email.as_deref(),
         MAX_EMAIL_LEN,
         "email is too long.",
     )?;
-    let website = normalize_optional_str(
+    let website = optional_text(
         payload.website.as_deref(),
         MAX_TEXT_LEN,
         "website is too long.",
     )?;
-    let specialty =
-        normalize_optional_str(payload.specialty.as_deref(), 64, "specialty is too long.")?
-            .unwrap_or_else(|| "DENTAL".to_owned());
-    let owner_id_input = normalize_optional_str(
+    let specialty = optional_text(payload.specialty.as_deref(), 64, "specialty is too long.")?
+        .unwrap_or_else(|| "DENTAL".to_owned());
+    let owner_id_input = optional_text(
         payload.owner_id.as_deref(),
         MAX_ID_LEN,
         "ownerId is too long.",
@@ -2710,7 +2688,7 @@ pub async fn update_chain(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "chain.updated",
             entity_type: "Chain",
             entity_id: Some(&chain_id),
@@ -2744,8 +2722,8 @@ pub async fn toggle_chain_status(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_manage_clinics(&auth)?;
 
-    let chain_id = require_trimmed(&payload.chain_id, MAX_ID_LEN, "chainId is required.")?;
-    let active = parse_flexible_bool(&payload.active);
+    let chain_id = required_text(&payload.chain_id, MAX_ID_LEN, "chainId is required.")?;
+    let active = payload.active.as_bool();
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -2771,7 +2749,7 @@ pub async fn toggle_chain_status(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: if active {
                 "chain.activated"
             } else {
@@ -2815,9 +2793,9 @@ pub async fn update_staff_role(
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
 
-    let user_id = require_trimmed(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
+    let user_id = required_text(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
     let roles = parse_staff_profile_roles(&payload.assignment_roles)?;
-    let assignment_clinic_id = normalize_optional_str(
+    let assignment_clinic_id = optional_text(
         payload.assignment_clinic_id.as_deref(),
         MAX_ID_LEN,
         "assignmentClinicId is too long.",
@@ -3011,7 +2989,7 @@ pub async fn update_staff_role(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "staff.role_updated",
             entity_type: "User",
             entity_id: Some(&target.id),
@@ -3066,39 +3044,38 @@ pub async fn update_staff_profile(
         file.require_image(MAX_AVATAR_BYTES)?;
     }
 
-    let user_id = require_trimmed(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
-    let full_name = require_trimmed(&payload.full_name, MAX_NAME_LEN, "fullName is required.")?;
-    let phone = normalize_optional_str(
+    let user_id = required_text(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
+    let full_name = required_text(&payload.full_name, MAX_NAME_LEN, "fullName is required.")?;
+    let phone = optional_text(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
         "phone is too long.",
     )?;
-    let employee_code_in = normalize_optional_str(
+    let employee_code_in = optional_text(
         payload.employee_code.as_deref(),
         64,
         "employeeCode is too long.",
     )?;
-    let title =
-        normalize_optional_str(payload.title.as_deref(), MAX_NAME_LEN, "title is too long.")?;
-    let department = normalize_optional_str(
+    let title = optional_text(payload.title.as_deref(), MAX_NAME_LEN, "title is too long.")?;
+    let department = optional_text(
         payload.department.as_deref(),
         MAX_NAME_LEN,
         "department is too long.",
     )?;
-    let contract_type = normalize_optional_str(
+    let contract_type = optional_text(
         payload.contract_type.as_deref(),
         64,
         "contractType is too long.",
     )?
     .unwrap_or_else(|| "FULL_TIME".to_owned());
-    let clinic_id = normalize_optional_str(
+    let clinic_id = optional_text(
         payload.clinic_id.as_deref(),
         MAX_ID_LEN,
         "clinicId is too long.",
     )?;
-    let gender = normalize_optional_str(payload.gender.as_deref(), 32, "gender is too long.")?;
-    let hire_date = parse_optional_vietnam_date(payload.hire_date.as_deref())?;
-    let date_of_birth = parse_optional_vietnam_date(payload.date_of_birth.as_deref())?;
+    let gender = optional_text(payload.gender.as_deref(), 32, "gender is too long.")?;
+    let hire_date = optional_day(payload.hire_date.as_deref(), "Invalid calendar date.")?;
+    let date_of_birth = optional_day(payload.date_of_birth.as_deref(), "Invalid calendar date.")?;
     let base_salary = parse_optional_decimal(payload.base_salary.as_ref())?;
 
     let is_super_admin = auth.is_platform_operator(&state.config);
@@ -3264,7 +3241,7 @@ pub async fn update_staff_profile(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "staff.profile_updated",
             entity_type: "User",
             entity_id: Some(&user_id),
@@ -3301,14 +3278,14 @@ pub async fn toggle_staff_status(
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
 
-    let user_id = require_trimmed(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
+    let user_id = required_text(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
     if user_id == auth.session.user_id {
         return Err(ApiError::BadRequest(
             "You cannot change the active status of your own account.",
         ));
     }
 
-    let active = parse_flexible_bool(&payload.active);
+    let active = payload.active.as_bool();
     let is_super_admin = auth.is_platform_operator(&state.config);
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -3350,7 +3327,7 @@ pub async fn toggle_staff_status(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: if active {
                 "staff.activated"
             } else {
@@ -3394,9 +3371,9 @@ pub async fn create_source_commission_policy(
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
 
-    let source = require_trimmed(&payload.source, 64, "source is required.")?.to_uppercase();
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "name is required.")?;
-    let owner_label = normalize_optional_str(
+    let source = required_text(&payload.source, 64, "source is required.")?.to_uppercase();
+    let name = required_text(&payload.name, MAX_NAME_LEN, "name is required.")?;
+    let owner_label = optional_text(
         payload.owner_label.as_deref(),
         MAX_NAME_LEN,
         "ownerLabel is too long.",
@@ -3406,8 +3383,7 @@ pub async fn create_source_commission_policy(
     let fixed_amount =
         parse_optional_decimal(payload.fixed_amount.as_ref())?.unwrap_or_else(|| "0".to_owned());
     let monthly_budget = parse_optional_decimal(payload.monthly_budget.as_ref())?;
-    let notes =
-        normalize_optional_str(payload.notes.as_deref(), MAX_NOTE_LEN, "notes is too long.")?;
+    let notes = optional_text(payload.notes.as_deref(), MAX_NOTE_LEN, "notes is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -3460,7 +3436,7 @@ pub async fn create_source_commission_policy(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "source_commission_policy.upserted",
             entity_type: "SourceCommissionPolicy",
             entity_id: Some(&policy_id),
@@ -3496,8 +3472,8 @@ pub async fn toggle_source_commission_policy(
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
 
-    let policy_id = require_trimmed(&payload.policy_id, MAX_ID_LEN, "policyId is required.")?;
-    let active = parse_flexible_bool(&payload.active);
+    let policy_id = required_text(&payload.policy_id, MAX_ID_LEN, "policyId is required.")?;
+    let active = payload.active.as_bool();
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -3523,7 +3499,7 @@ pub async fn toggle_source_commission_policy(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: if active {
                 "source_commission_policy.activated"
             } else {
@@ -3682,10 +3658,10 @@ pub async fn generate_source_commission_accruals(
         }
 
         let new_id = generate_id("sca_")?;
-        let base_str = format_decimal_2(base_amount);
-        let rate_str = format_decimal_2(policy.rate_percent);
-        let fixed_str = format_decimal_2(policy.fixed_amount);
-        let comm_str = format_decimal_2(commission_amount);
+        let base_str = decimal_text(base_amount);
+        let rate_str = decimal_text(policy.rate_percent);
+        let fixed_str = decimal_text(policy.fixed_amount);
+        let comm_str = decimal_text(commission_amount);
 
         let accrual_row = tx
             .query_one(
@@ -3724,7 +3700,7 @@ pub async fn generate_source_commission_accruals(
             &tx,
             AuditLogEntry {
                 organization_id: org_id,
-                actor_id: actor_id.as_deref(),
+                actor_id,
                 action: "source_commission.accrued",
                 entity_type: "SourceCommissionAccrual",
                 entity_id: Some(&accrual_id),
@@ -3752,7 +3728,7 @@ pub async fn generate_source_commission_accruals(
             &tx,
             AuditLogEntry {
                 organization_id: org_id,
-                actor_id: actor_id.as_deref(),
+                actor_id,
                 action: "source_commission.generated",
                 entity_type: "SourceCommissionAccrual",
                 entity_id: Some("batch"),
@@ -3793,7 +3769,7 @@ pub async fn update_source_commission_accrual_status(
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
 
-    let accrual_id = require_trimmed(&payload.accrual_id, MAX_ID_LEN, "accrualId is required.")?;
+    let accrual_id = required_text(&payload.accrual_id, MAX_ID_LEN, "accrualId is required.")?;
     let next_status = match payload.status.trim() {
         "APPROVED" => "APPROVED",
         "PAID" => "PAID",
@@ -3880,7 +3856,7 @@ pub async fn update_source_commission_accrual_status(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action,
             entity_type: "SourceCommissionAccrual",
             entity_id: Some(&accrual_id),
@@ -3926,21 +3902,22 @@ pub async fn send_notification_test(
         .copied()
         .find(|c| *c == channel_upper)
         .ok_or(ApiError::BadRequest("channel must be EMAIL, SMS, or ZALO."))?;
-    let recipient = require_trimmed(&payload.recipient, MAX_EMAIL_LEN, "recipient is required.")?;
-    let subject = normalize_optional_str(
+    let recipient = required_text(&payload.recipient, MAX_EMAIL_LEN, "recipient is required.")?;
+    let subject = optional_text(
         payload.subject.as_deref(),
         MAX_NAME_LEN,
         "subject is too long.",
     )?
     .unwrap_or_else(|| "Codexdentist notification test".to_owned());
-    let body = normalize_optional_str(payload.body.as_deref(), MAX_NOTE_LEN, "body is too long.")?
+    let body = optional_text(payload.body.as_deref(), MAX_NOTE_LEN, "body is too long.")?
         .unwrap_or_else(|| "This is a safe delivery test from Codexdentist settings.".to_owned());
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
-    let delivery_mode = notification_delivery_mode();
+    let delivery_mode = notification_delivery_mode(state.config.is_production)
+        .unwrap_or_else(|_| "disabled".to_owned());
 
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
@@ -3975,7 +3952,7 @@ pub async fn send_notification_test(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "notification.test_sent",
             entity_type: "Notification",
             entity_id: Some(&notif_id),
@@ -4018,7 +3995,7 @@ pub async fn crm_workspace(
 ) -> ApiResult<Json<CrmWorkspace>> {
     auth.require_view(ViewKey::Crm)?;
 
-    let patient_filter = normalize_optional_str(
+    let patient_filter = optional_text(
         query.patient_id.as_deref(),
         MAX_ID_LEN,
         "patientId is too long.",
@@ -4109,10 +4086,10 @@ pub async fn crm_workspace(
                 phone: r.get(7),
                 email: r.get(8),
                 campaign_name: r.get(9),
-                next_follow_up_at: next_follow_up.map(format_vi_datetime),
-                next_follow_up_at_iso: next_follow_up.map(format_iso_utc),
+                next_follow_up_at: next_follow_up.map(vietnam_datetime),
+                next_follow_up_at_iso: next_follow_up.map(iso_utc),
                 note: r.get(11),
-                created_at: format_vi_datetime(created),
+                created_at: vietnam_datetime(created),
             }
         })
         .collect();
@@ -4168,12 +4145,12 @@ pub async fn crm_workspace(
                 channel: r.get(6),
                 subject: r.get(7),
                 body: r.get(8),
-                due_at: due_at.map(format_vi_datetime),
-                due_at_iso: due_at.map(format_iso_utc),
-                completed_at: completed_at.map(format_vi_datetime),
-                completed_at_iso: completed_at.map(format_iso_utc),
-                created_at: format_vi_datetime(created),
-                created_at_iso: format_iso_utc(created),
+                due_at: due_at.map(vietnam_datetime),
+                due_at_iso: due_at.map(iso_utc),
+                completed_at: completed_at.map(vietnam_datetime),
+                completed_at_iso: completed_at.map(iso_utc),
+                created_at: vietnam_datetime(created),
+                created_at_iso: iso_utc(created),
             }
         })
         .collect();
@@ -4200,31 +4177,34 @@ pub async fn create_crm_lead(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_crm_write(&auth)?;
 
-    let name = require_trimmed(&payload.name, MAX_NAME_LEN, "Lead name is required.")?;
+    let name = required_text(&payload.name, MAX_NAME_LEN, "Lead name is required.")?;
     let resolved_clinic = normalize_crm_clinic_id(payload.clinic_id.as_deref(), &auth)?;
-    let patient_id = normalize_optional_str(
+    let patient_id = optional_text(
         payload.patient_id.as_deref(),
         MAX_ID_LEN,
         "patientId is too long.",
     )?;
-    let next_follow_up_at = parse_optional_vietnam_date(payload.next_follow_up_at.as_deref())?;
-    let source_in = normalize_optional_str(payload.source.as_deref(), 64, "source is too long.")?;
-    let phone_in = normalize_optional_str(
+    let next_follow_up_at = optional_day(
+        payload.next_follow_up_at.as_deref(),
+        "Invalid calendar date.",
+    )?;
+    let source_in = optional_text(payload.source.as_deref(), 64, "source is too long.")?;
+    let phone_in = optional_text(
         payload.phone.as_deref(),
         MAX_PHONE_LEN,
         "phone is too long.",
     )?;
-    let email_in = normalize_optional_str(
+    let email_in = optional_text(
         payload.email.as_deref(),
         MAX_EMAIL_LEN,
         "email is too long.",
     )?;
-    let campaign_name = normalize_optional_str(
+    let campaign_name = optional_text(
         payload.campaign_name.as_deref(),
         MAX_NAME_LEN,
         "campaignName is too long.",
     )?;
-    let note = normalize_optional_str(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
+    let note = optional_text(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -4300,7 +4280,7 @@ pub async fn create_crm_lead(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "crm_lead.created",
             entity_type: "CrmLead",
             entity_id: Some(&lead_id),
@@ -4343,7 +4323,7 @@ pub async fn add_crm_activity(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_crm_write(&auth)?;
 
-    let subject = require_trimmed(&payload.subject, MAX_NAME_LEN, "subject is required.")?;
+    let subject = required_text(&payload.subject, MAX_NAME_LEN, "subject is required.")?;
     let activity_type = CRM_ACTIVITY_TYPES
         .iter()
         .copied()
@@ -4353,19 +4333,22 @@ pub async fn add_crm_activity(
         Some(raw) if !raw.is_empty() => NOTIFICATION_CHANNELS.iter().copied().find(|c| *c == raw),
         _ => None,
     };
-    let lead_id_in = normalize_optional_str(
+    let lead_id_in = optional_text(
         payload.lead_id.as_deref(),
         MAX_ID_LEN,
         "leadId is too long.",
     )?;
-    let patient_id_in = normalize_optional_str(
+    let patient_id_in = optional_text(
         payload.patient_id.as_deref(),
         MAX_ID_LEN,
         "patientId is too long.",
     )?;
-    let due_at = parse_optional_vietnam_date(payload.due_at.as_deref())?;
-    let body = normalize_optional_str(payload.body.as_deref(), MAX_NOTE_LEN, "body is too long.")?;
-    let completed = payload.completed.as_ref().is_some_and(parse_flexible_bool);
+    let due_at = optional_day(payload.due_at.as_deref(), "Invalid calendar date.")?;
+    let body = optional_text(payload.body.as_deref(), MAX_NOTE_LEN, "body is too long.")?;
+    let completed = payload
+        .completed
+        .as_ref()
+        .is_some_and(FlexibleBool::as_bool);
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -4468,7 +4451,7 @@ pub async fn add_crm_activity(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "crm_activity.created",
             entity_type: "CrmActivity",
             entity_id: Some(&activity_id),
@@ -4498,14 +4481,14 @@ pub async fn update_crm_lead_status(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_crm_write(&auth)?;
 
-    let lead_id = require_trimmed(&payload.lead_id, MAX_ID_LEN, "leadId is required.")?;
+    let lead_id = required_text(&payload.lead_id, MAX_ID_LEN, "leadId is required.")?;
     let status = LEAD_STATUSES
         .iter()
         .copied()
         .find(|s| *s == payload.status.trim())
         .ok_or(ApiError::BadRequest("Invalid lead status."))?;
     let lost_reason = if status == "LOST" {
-        normalize_optional_str(
+        optional_text(
             payload.lost_reason.as_deref(),
             MAX_TEXT_LEN,
             "lostReason is too long.",
@@ -4553,7 +4536,7 @@ pub async fn update_crm_lead_status(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "crm_lead.status_updated",
             entity_type: "CrmLead",
             entity_id: Some(&lead.id),
@@ -4592,7 +4575,7 @@ pub async fn convert_crm_lead_to_patient(
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     require_crm_write(&auth)?;
 
-    let lead_id = require_trimmed(&payload.lead_id, MAX_ID_LEN, "leadId is required.")?;
+    let lead_id = required_text(&payload.lead_id, MAX_ID_LEN, "leadId is required.")?;
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -4622,7 +4605,7 @@ pub async fn convert_crm_lead_to_patient(
             &tx,
             AuditLogEntry {
                 organization_id: org_id,
-                actor_id: actor_id.as_deref(),
+                actor_id,
                 action: "crm_lead.converted",
                 entity_type: "CrmLead",
                 entity_id: Some(&lead.id),
@@ -4739,7 +4722,7 @@ pub async fn convert_crm_lead_to_patient(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "crm_lead.converted",
             entity_type: "CrmLead",
             entity_id: Some(&lead.id),
@@ -4995,7 +4978,7 @@ pub async fn generate_crm_recall_tasks(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "crm.recall_tasks_generated",
             entity_type: "CrmActivity",
             entity_id: Some(org_id),
@@ -5644,14 +5627,6 @@ fn value_to_cents(val: Option<&Value>) -> Option<i64> {
 // Validation, Formatting & Normalization Helpers
 // ============================================================================
 
-fn database_actor_id(user_id: &str) -> Option<String> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id.to_owned())
-    }
-}
-
 fn default_employee_code(user_id: &str) -> String {
     let alnum: String = user_id
         .chars()
@@ -5672,31 +5647,6 @@ fn role_label(role: AppRole) -> &'static str {
         AppRole::Billing => "Billing",
         AppRole::Patient => "Patient",
     }
-}
-
-fn normalize_tenant_slug(raw: &str) -> String {
-    raw.trim().to_lowercase()
-}
-
-fn is_valid_tenant_slug(slug: &str) -> bool {
-    let bytes = slug.as_bytes();
-    if bytes.len() < 3 || bytes.len() > 40 {
-        return false;
-    }
-    let first = bytes[0];
-    let last = bytes[bytes.len() - 1];
-    if !first.is_ascii_lowercase() && !first.is_ascii_digit() {
-        return false;
-    }
-    if !last.is_ascii_lowercase() && !last.is_ascii_digit() {
-        return false;
-    }
-    if slug.contains("--") || RESERVED_TENANT_SLUGS.contains(&slug) {
-        return false;
-    }
-    bytes
-        .iter()
-        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
 fn normalize_email(raw: &str) -> ApiResult<String> {
@@ -5785,23 +5735,6 @@ fn crm_lead_source_to_patient_source(source: Option<&str>) -> &'static str {
         .unwrap_or("OTHER")
 }
 
-fn notification_delivery_mode() -> String {
-    if let Ok(mode) = std::env::var("NOTIFICATION_DELIVERY_MODE") {
-        let trimmed = mode.trim().to_ascii_lowercase();
-        if !trimmed.is_empty() {
-            return trimmed;
-        }
-    }
-    let is_prod = std::env::var("NODE_ENV")
-        .ok()
-        .is_some_and(|v| v.trim().eq_ignore_ascii_case("production"));
-    if is_prod {
-        "disabled".to_owned()
-    } else {
-        "log".to_owned()
-    }
-}
-
 fn notification_from_email() -> Option<String> {
     for key in ["RESEND_FROM_EMAIL", "MAIL_FROM", "SMTP_FROM"] {
         if let Ok(val) = std::env::var(key) {
@@ -5814,59 +5747,20 @@ fn notification_from_email() -> Option<String> {
     None
 }
 
-fn require_trimmed(value: &str, max_len: usize, missing_msg: &'static str) -> ApiResult<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(missing_msg));
-    }
-    if trimmed.len() > max_len {
-        return Err(ApiError::BadRequest("Input exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional_str(
-    value: Option<&str>,
-    max_len: usize,
-    too_long_msg: &'static str,
-) -> ApiResult<Option<String>> {
-    let Some(raw) = value else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.len() > max_len {
-        return Err(ApiError::BadRequest(too_long_msg));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
-fn parse_flexible_bool(value: &FlexibleBool) -> bool {
-    match value {
-        FlexibleBool::Bool(b) => *b,
-        FlexibleBool::String(s) => matches!(
-            s.trim().to_lowercase().as_str(),
-            "true" | "1" | "yes" | "on"
-        ),
-    }
-}
-
 fn parse_optional_decimal(value: Option<&FlexibleDecimal>) -> ApiResult<Option<String>> {
     match value {
         None => Ok(None),
         Some(FlexibleDecimal::Int(n)) => {
-            if *n < 0 || (*n as f64) > MAX_DECIMAL_VALUE {
+            if *n < 0 || (*n as f64) > MAX_DECIMAL {
                 return Err(ApiError::BadRequest("Invalid decimal value."));
             }
             Ok(Some(n.to_string()))
         }
         Some(FlexibleDecimal::Float(n)) => {
-            if !n.is_finite() || *n < 0.0 || *n > MAX_DECIMAL_VALUE {
+            if !n.is_finite() || *n < 0.0 || *n > MAX_DECIMAL {
                 return Err(ApiError::BadRequest("Invalid decimal value."));
             }
-            Ok(Some(format_decimal_2(*n)))
+            Ok(Some(decimal_text(*n)))
         }
         Some(FlexibleDecimal::String(raw)) => {
             let trimmed = raw.trim();
@@ -5878,7 +5772,7 @@ fn parse_optional_decimal(value: Option<&FlexibleDecimal>) -> ApiResult<Option<S
             let parsed = normalized
                 .parse::<f64>()
                 .map_err(|_| ApiError::BadRequest("Invalid decimal value."))?;
-            if !parsed.is_finite() || parsed < 0.0 || parsed > MAX_DECIMAL_VALUE {
+            if !parsed.is_finite() || parsed < 0.0 || parsed > MAX_DECIMAL {
                 return Err(ApiError::BadRequest("Decimal value out of range."));
             }
             Ok(Some(normalized))
@@ -5921,122 +5815,6 @@ fn normalize_decimal_str(text: &str) -> Option<String> {
         }
     }
     None
-}
-
-fn vietnam_offset() -> UtcOffset {
-    offset!(+07:00)
-}
-
-fn parse_optional_vietnam_date(raw: Option<&str>) -> ApiResult<Option<OffsetDateTime>> {
-    let Some(text) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
-        return Ok(None);
-    };
-    let mut parts = text.split('-');
-    let year: i32 = parts
-        .next()
-        .and_then(|s| s.parse().ok())
-        .ok_or(ApiError::BadRequest(
-            "Invalid date format (expected YYYY-MM-DD).",
-        ))?;
-    let month_num: u8 = parts
-        .next()
-        .and_then(|s| s.parse().ok())
-        .ok_or(ApiError::BadRequest(
-            "Invalid date format (expected YYYY-MM-DD).",
-        ))?;
-    let day: u8 = parts
-        .next()
-        .and_then(|s| s.parse().ok())
-        .ok_or(ApiError::BadRequest(
-            "Invalid date format (expected YYYY-MM-DD).",
-        ))?;
-    if parts.next().is_some() {
-        return Err(ApiError::BadRequest(
-            "Invalid date format (expected YYYY-MM-DD).",
-        ));
-    }
-    let month =
-        Month::try_from(month_num).map_err(|_| ApiError::BadRequest("Invalid calendar month."))?;
-    let date = Date::from_calendar_date(year, month, day)
-        .map_err(|_| ApiError::BadRequest("Invalid calendar date."))?;
-    Ok(Some(
-        PrimitiveDateTime::new(date, time!(00:00:00)).assume_offset(vietnam_offset()),
-    ))
-}
-
-fn format_en_gb_vietnam_datetime(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(vietnam_offset());
-    let mon = match vn.month() {
-        Month::January => "Jan",
-        Month::February => "Feb",
-        Month::March => "Mar",
-        Month::April => "Apr",
-        Month::May => "May",
-        Month::June => "Jun",
-        Month::July => "Jul",
-        Month::August => "Aug",
-        Month::September => "Sep",
-        Month::October => "Oct",
-        Month::November => "Nov",
-        Month::December => "Dec",
-    };
-    format!(
-        "{} {} {}, {:02}:{:02}",
-        vn.day(),
-        mon,
-        vn.year(),
-        vn.hour(),
-        vn.minute()
-    )
-}
-
-fn format_vi_date(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(vietnam_offset());
-    format!("{:02}/{:02}/{:04}", vn.day(), vn.month() as u8, vn.year())
-}
-
-fn format_vi_datetime(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(vietnam_offset());
-    format!(
-        "{:02}:{:02} {:02}/{:02}/{:04}",
-        vn.hour(),
-        vn.minute(),
-        vn.day(),
-        vn.month() as u8,
-        vn.year()
-    )
-}
-
-fn format_utc_ymd(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}",
-        utc.year(),
-        utc.month() as u8,
-        utc.day()
-    )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    dt.to_offset(UtcOffset::UTC)
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned())
-}
-
-fn cents_to_f64(cents: i64) -> f64 {
-    (cents as f64) / 100.0
-}
-
-fn format_decimal_2(val: f64) -> String {
-    format!("{:.2}", (val * 100.0).round() / 100.0)
-}
-
-fn map_unique_violation(err: tokio_postgres::Error, conflict_msg: &'static str) -> ApiError {
-    if err.code() == Some(&SqlState::UNIQUE_VIOLATION) {
-        ApiError::Conflict(conflict_msg)
-    } else {
-        ApiError::from(err)
-    }
 }
 
 // ============================================================================
