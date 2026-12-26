@@ -5,7 +5,7 @@
 //! whenever the R2 credentials are configured, regardless of the write driver.
 
 use crate::error::{ApiError, ApiResult};
-use crate::routes::forms_files_actions::{delete_private_local_file, read_private_local_file};
+use crate::uploads::{delete_private_local_file, read_private_local_file};
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;

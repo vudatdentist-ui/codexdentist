@@ -5,11 +5,13 @@ pub mod migrate;
 pub mod notification_delivery;
 pub mod object_storage;
 pub mod permissions;
+pub mod private_tls;
 pub mod retry;
 pub mod routes;
 pub mod security;
 pub mod session;
 pub mod static_ui;
+pub mod uploads;
 
 use crate::config::AppConfig;
 use crate::error::ApiError;
@@ -232,10 +234,6 @@ pub fn build_router(state: AppState) -> Router {
             "/actions/journey/updateJourneyStateAction",
             post(routes::clinical_actions::update_journey_state),
         )
-        .route(
-            "/actions/journey/createJourneyCommentAction",
-            post(routes::clinical_actions::create_journey_comment),
-        )
         // Wave B — Forms & Patient Files Actions + Binary Download
         .route(
             "/actions/forms/createFormTemplateAction",
@@ -329,10 +327,6 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/workspaces/accounting",
             get(routes::accounting_payroll::accounting_workspace),
-        )
-        .route(
-            "/actions/accounting/createAccountingEntryAction",
-            post(routes::accounting_payroll::create_accounting_entry),
         )
         .route(
             "/actions/accounting/updateAccountingBudgetTargetAction",
@@ -540,10 +534,6 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::portal_community_public::learning_workspace),
         )
         .route(
-            "/actions/learning/createLearningContentAction",
-            post(routes::portal_community_public::create_learning_content),
-        )
-        .route(
             "/actions/learning/assignLearningContentAction",
             post(routes::portal_community_public::assign_learning_content),
         )
@@ -737,10 +727,6 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::settings_crm::update_staff_role),
         )
         .route(
-            "/actions/settings/updateStaffProfileAction",
-            post(routes::settings_crm::update_staff_profile),
-        )
-        .route(
             "/actions/settings/toggleStaffStatusAction",
             post(routes::settings_crm::toggle_staff_status),
         )
@@ -793,6 +779,22 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/actions/patient-files/uploadPatientFileAction",
             post(routes::forms_files_actions::upload_patient_file),
+        )
+        .route(
+            "/actions/journey/createJourneyCommentAction",
+            post(routes::clinical_actions::create_journey_comment),
+        )
+        .route(
+            "/actions/accounting/createAccountingEntryAction",
+            post(routes::accounting_payroll::create_accounting_entry),
+        )
+        .route(
+            "/actions/learning/createLearningContentAction",
+            post(routes::portal_community_public::create_learning_content),
+        )
+        .route(
+            "/actions/settings/updateStaffProfileAction",
+            post(routes::settings_crm::update_staff_profile),
         )
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES))
         .layer(RequestBodyLimitLayer::new(MAX_UPLOAD_BODY_BYTES));

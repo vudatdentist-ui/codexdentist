@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Download, RefreshCw, X } from "lucide-react";
+import { Download, X } from "lucide-react";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -57,7 +57,6 @@ export function PwaInstallPrompt() {
   );
   const [isStandalone, setIsStandalone] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [updateReady, setUpdateReady] = useState(false);
 
   useEffect(() => {
     setIsStandalone(isStandaloneDisplay());
@@ -71,46 +70,11 @@ export function PwaInstallPrompt() {
       return;
     }
 
-    let waitingWorker: ServiceWorker | null = null;
-
-    navigator.serviceWorker
-      .register("/sw.js")
-      .then((registration) => {
-        waitingWorker = registration.waiting;
-        setUpdateReady(Boolean(waitingWorker));
-
-        registration.addEventListener("updatefound", () => {
-          const worker = registration.installing;
-
-          if (!worker) {
-            return;
-          }
-
-          worker.addEventListener("statechange", () => {
-            if (
-              worker.state === "installed" &&
-              navigator.serviceWorker.controller
-            ) {
-              waitingWorker = worker;
-              setUpdateReady(true);
-            }
-          });
-        });
-      })
-      .catch(() => {
-        // PWA support should never block the operational web app.
-      });
-
-    const onControllerChange = () => window.location.reload();
-    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
-
-    return () => {
-      navigator.serviceWorker.removeEventListener(
-        "controllerchange",
-        onControllerChange,
-      );
-      waitingWorker = null;
-    };
+    // The worker only keeps the offline page and icons, so a new one can take over
+    // quietly: reloading here would throw away whatever is being typed.
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // PWA support should never block the operational web app.
+    });
   }, []);
 
   useEffect(() => {
@@ -154,16 +118,6 @@ export function PwaInstallPrompt() {
         >
           <Download size={15} />
           Cài app
-        </button>
-      ) : updateReady ? (
-        <button
-          type="button"
-          onClick={() =>
-            navigator.serviceWorker.controller?.postMessage({ type: "SKIP_WAITING" })
-          }
-        >
-          <RefreshCw size={15} />
-          Cập nhật
         </button>
       ) : (
         <span className="pwa-install-hint">Mở menu trình duyệt để Add to Home Screen</span>

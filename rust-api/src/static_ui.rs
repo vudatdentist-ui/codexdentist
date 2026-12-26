@@ -1,8 +1,8 @@
 use crate::error::ApiError;
 use axum::Router;
 use axum::extract::Request;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HOST};
+use axum::http::{HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use std::path::Path;
 use tower::ServiceExt;
@@ -21,10 +21,36 @@ where
     })
 }
 
-async fn serve_spa_or_asset(service: ServeDir<ServeFile>, req: Request) -> Response {
+/// The page written at build time for a public address, if it has one. The root
+/// address of a service host such as `docs.` belongs to that service instead.
+fn public_page(path: &str, host: Option<&str>) -> Option<&'static str> {
+    match path.trim_end_matches('/') {
+        "" if host.is_some_and(|host| {
+            ["docs.", "odontogram.", "demo."]
+                .iter()
+                .any(|service| host.starts_with(service))
+        }) =>
+        {
+            None
+        }
+        "" => Some("/pages/home.html"),
+        "/docs" => Some("/pages/docs.html"),
+        "/features" => Some("/pages/features.html"),
+        "/odontogram" => Some("/pages/odontogram.html"),
+        "/signup" => Some("/pages/signup.html"),
+        _ => None,
+    }
+}
+
+async fn serve_spa_or_asset(service: ServeDir<ServeFile>, mut req: Request) -> Response {
     let path = req.uri().path().to_owned();
     if path == "/api" || path.starts_with("/api/") {
         return ApiError::NotFound.into_response();
+    }
+    let host = req.headers().get(HOST).and_then(|host| host.to_str().ok());
+    if let Some(page) = public_page(&path, host) {
+        // A build without these pages still answers with the application shell.
+        *req.uri_mut() = Uri::from_static(page);
     }
 
     match service.oneshot(req).await {
@@ -60,6 +86,18 @@ mod tests {
     use axum::body::{Body, to_bytes};
     use axum::http::header::CONTENT_TYPE;
     use std::fs;
+
+    #[test]
+    fn public_addresses_open_their_prepared_page() {
+        assert_eq!(
+            public_page("/", Some("clinic.test")),
+            Some("/pages/home.html")
+        );
+        assert_eq!(public_page("/docs/", None), Some("/pages/docs.html"));
+        assert_eq!(public_page("/", Some("docs.clinic.test")), None);
+        assert_eq!(public_page("/dashboard", None), None);
+        assert_eq!(public_page("/docs/other", None), None);
+    }
 
     #[tokio::test]
     async fn serves_static_assets_spa_fallback_and_json_404_for_api() {

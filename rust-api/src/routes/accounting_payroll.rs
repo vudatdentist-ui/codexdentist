@@ -7,6 +7,7 @@ use crate::permissions::{AppRole, ViewKey, can_use_all_clinics, has_any_role};
 use crate::routes::staff_employee_actions::ensure_staff_profiles;
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
+use crate::uploads::{StoredFile, Submission, ensure_uploads_allowed, storage_root};
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::header::{
@@ -21,6 +22,7 @@ use time::macros::{offset, time};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
 use tokio_postgres::{IsolationLevel, Transaction};
 
+const MAX_ATTACHMENT_BYTES: usize = 15 * 1024 * 1024;
 const MUTABLE_ACCOUNTING_ROLES: &[AppRole] =
     &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
@@ -942,11 +944,22 @@ pub async fn create_accounting_entry(
     State(state): State<AppState>,
     auth: AuthContext,
     headers: HeaderMap,
-    Json(payload): Json<CreateAccountingEntryRequest>,
+    submission: Submission<CreateAccountingEntryRequest>,
 ) -> ApiResult<(StatusCode, Json<CreateAccountingEntryResponse>)> {
     auth.require_view(ViewKey::Accounting)?;
     if !has_any_role(auth.session.role_context(), MUTABLE_ACCOUNTING_ROLES) {
         return Err(ApiError::Forbidden);
+    }
+    let Submission {
+        data: payload,
+        mut files,
+    } = submission;
+    if files.len() > 1 {
+        return Err(ApiError::BadRequest("Attach one picture to an entry."));
+    }
+    let attachment = files.pop();
+    if let Some(ref file) = attachment {
+        file.require_image(MAX_ATTACHMENT_BYTES)?;
     }
 
     let clinic_id = normalize_optional(
@@ -1028,17 +1041,29 @@ pub async fn create_accounting_entry(
 
     let entry_id = generate_id("acc_")?;
     let actor_id = database_actor_id(&auth.session.user_id);
+    let mut stored = match attachment {
+        Some(file) => {
+            ensure_uploads_allowed(&tx, &auth).await?;
+            let root = storage_root(&state)?;
+            Some(StoredFile::write(&root, "accounting-attachments", org_id, &entry_id, file).await?)
+        }
+        None => None,
+    };
+    let attachment_size = stored.as_ref().map(|file| file.size_bytes);
 
     tx.execute(
         r#"INSERT INTO "AccountingEntry" (
                "id", "organizationId", "clinicId", "categoryId", "kind", "amount",
                "occurredAt", "vendor", "description", "paymentMethod", "reference",
-               "sourceType", "locked", "createdById", "createdAt", "updatedAt"
+               "sourceType", "locked", "createdById", "createdAt", "updatedAt",
+               "attachmentFileName", "attachmentMimeType", "attachmentSizeBytes",
+               "attachmentStorageProvider", "attachmentStorageKey"
            )
            VALUES (
                $1, $2, $3, $4, $5, $6::bigint / 100.0,
                $7, $8, $9, $10, $11,
-               'manual', false, $12, $13, $13
+               'manual', false, $12, $13, $13,
+               $14, $15, $16, $17, $18
            )"#,
         &[
             &entry_id,
@@ -1054,6 +1079,11 @@ pub async fn create_accounting_entry(
             &reference,
             &actor_id,
             &now,
+            &stored.as_ref().map(|file| &file.file_name),
+            &stored.as_ref().map(|file| &file.mime_type),
+            &attachment_size,
+            &stored.as_ref().map(|_| "local"),
+            &stored.as_ref().map(|file| &file.storage_key),
         ],
     )
     .await?;
@@ -1072,13 +1102,16 @@ pub async fn create_accounting_entry(
                 "categoryId": category_id,
                 "kind": kind,
                 "amount": cents_to_f64(amount_cents),
-                "attachmentSizeBytes": Value::Null,
-                "hasAttachment": false,
+                "attachmentSizeBytes": attachment_size,
+                "hasAttachment": attachment_size.is_some(),
             })),
         },
     )
     .await?;
 
+    if let Some(ref mut file) = stored {
+        file.keep();
+    }
     tx.commit().await?;
 
     Ok((

@@ -6,6 +6,11 @@ use crate::error::{ApiError, ApiResult};
 use crate::permissions::{ActionKey, AppRole, ViewKey, has_any_role};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
+use crate::uploads::{
+    PatientFileDetails, PatientFileOwner, StagedPatientFile, Submission,
+    commit_staged_patient_file, ensure_uploads_allowed, release_failed_upload, stage_patient_file,
+    storage_root,
+};
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -2395,10 +2400,15 @@ pub async fn create_journey_comment(
     State(state): State<AppState>,
     auth: AuthContext,
     headers: HeaderMap,
-    Json(payload): Json<CreateJourneyCommentRequest>,
+    submission: Submission<CreateJourneyCommentRequest>,
 ) -> ApiResult<(StatusCode, Json<CreateJourneyCommentResponse>)> {
     auth.require_view(ViewKey::Journey)?;
     auth.require_action(ActionKey::PatientUpdate)?;
+
+    let Submission {
+        data: payload,
+        files,
+    } = submission;
 
     let patient_id = payload.patient_id.trim().to_owned();
     let body = normalize_optional_str(payload.body.as_deref());
@@ -2410,12 +2420,12 @@ pub async fn create_journey_comment(
         }
     }
 
-    if patient_id.is_empty() || (body.is_none() && file_ids.is_empty()) {
+    if patient_id.is_empty() || (body.is_none() && file_ids.is_empty() && files.is_empty()) {
         return Err(ApiError::BadRequest(
             "Patient ID and either comment body or attachments are required.",
         ));
     }
-    if file_ids.len() > MAX_JOURNEY_COMMENT_FILES {
+    if file_ids.len() + files.len() > MAX_JOURNEY_COMMENT_FILES {
         return Err(ApiError::BadRequest(
             "A journey comment can attach at most 10 files.",
         ));
@@ -2425,11 +2435,113 @@ pub async fn create_journey_comment(
     let actor_id = database_actor_id(&auth.session.user_id);
 
     let mut db = state.pool.get().await?;
+
+    let mut staged = Vec::with_capacity(files.len());
+    if !files.is_empty() {
+        ensure_uploads_allowed(&db, &auth).await?;
+        let root = storage_root(&state)?;
+        let tx = db.transaction().await?;
+        let patient = find_accessible_patient(&tx, &auth, &patient_id)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        tx.rollback().await?;
+        for file in files {
+            let owner = PatientFileOwner {
+                organization_id: &auth.session.organization_id,
+                clinic_id: &patient.clinic_id,
+                patient_id: &patient.id,
+                uploaded_by_id: actor_id,
+            };
+            match stage_patient_file(&db, &root, owner, file).await {
+                Ok(file) => staged.push(file),
+                Err(err) => {
+                    release_staged_files(&db, &staged, "patient-file-object-write-failed").await;
+                    return Err(err);
+                }
+            }
+        }
+    }
+
+    let saved = save_journey_comment(
+        &mut db,
+        &auth,
+        NewJourneyComment {
+            patient_id: &patient_id,
+            body,
+            file_ids,
+            staged: &staged,
+            client_ip: client_ip.as_deref(),
+        },
+    )
+    .await;
+    match saved {
+        Ok(response) => Ok((StatusCode::CREATED, Json(response))),
+        Err(err) => {
+            // Never unlink here: the commit may have succeeded with only its reply
+            // lost, and cleanup deletes an object only while its stage is uncommitted.
+            release_staged_files(&db, &staged, "patient-file-domain-commit-failed").await;
+            Err(err)
+        }
+    }
+}
+
+async fn release_staged_files(
+    db: &deadpool_postgres::Object,
+    staged: &[StagedPatientFile],
+    error_code: &str,
+) {
+    for file in staged {
+        release_failed_upload(db, &file.stage_id, error_code).await;
+    }
+}
+
+struct NewJourneyComment<'a> {
+    patient_id: &'a str,
+    body: Option<String>,
+    file_ids: Vec<String>,
+    staged: &'a [StagedPatientFile],
+    client_ip: Option<&'a str>,
+}
+
+async fn save_journey_comment(
+    db: &mut deadpool_postgres::Object,
+    auth: &AuthContext,
+    comment: NewJourneyComment<'_>,
+) -> ApiResult<CreateJourneyCommentResponse> {
+    let NewJourneyComment {
+        patient_id,
+        body,
+        mut file_ids,
+        staged,
+        client_ip,
+    } = comment;
+    let actor_id = database_actor_id(&auth.session.user_id);
     let tx = db.transaction().await?;
 
-    let patient = find_accessible_patient(&tx, &auth, &patient_id)
+    let patient = find_accessible_patient(&tx, auth, patient_id)
         .await?
         .ok_or(ApiError::NotFound)?;
+
+    if !staged.is_empty() {
+        let names: Vec<&str> = staged.iter().map(|file| file.file_name.as_str()).collect();
+        let text = body.clone().unwrap_or_else(|| names.join(", "));
+        let title: String = text.chars().take(80).collect();
+        for file in staged {
+            let owner = PatientFileOwner {
+                organization_id: &auth.session.organization_id,
+                clinic_id: &patient.clinic_id,
+                patient_id: &patient.id,
+                uploaded_by_id: actor_id,
+            };
+            let details = PatientFileDetails {
+                category: "TIMELINE_COMMENT",
+                title: &title,
+                notes: Some(&text),
+            };
+            commit_staged_patient_file(&tx, owner, file, details).await?;
+            file_ids.push(file.file_id.clone());
+        }
+    }
 
     struct AttachedFile {
         id: String,
@@ -2552,7 +2664,7 @@ pub async fn create_journey_comment(
             action: "journey.comment_created",
             entity_type: "JourneyComment",
             entity_id: Some(&comment_id),
-            ip_address: client_ip.as_deref(),
+            ip_address: client_ip,
             metadata: Some(json!({
                 "patientId": patient.id,
                 "patientFileIds": file_ids,
@@ -2563,15 +2675,12 @@ pub async fn create_journey_comment(
 
     tx.commit().await?;
 
-    Ok((
-        StatusCode::CREATED,
-        Json(CreateJourneyCommentResponse {
-            ok: true,
-            comment_id,
-            patient_id: patient.id,
-            patient_file_ids: file_ids,
-        }),
-    ))
+    Ok(CreateJourneyCommentResponse {
+        ok: true,
+        comment_id,
+        patient_id: patient.id,
+        patient_file_ids: file_ids,
+    })
 }
 
 // ============================================================================

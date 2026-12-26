@@ -201,10 +201,7 @@ export function formDataToPayload(
 
   const grouped = new Map<string, FormDataEntryValue[]>();
   for (const [key, value] of formData.entries()) {
-    if (value instanceof File) {
-      if (value.size === 0) continue;
-      continue;
-    }
+    if (value instanceof File) continue; // sent beside the fields, see runFormAction
     const existing = grouped.get(key);
     if (existing) {
       existing.push(value);
@@ -275,6 +272,18 @@ export function formDataToPayload(
   return out;
 }
 
+function attachedFiles(formData: FormData): Array<[string, File]> {
+  return [...formData.entries()].filter((entry): entry is [string, File] => entry[1] instanceof File && entry[1].size > 0);
+}
+
+/** The same fields an action takes as JSON, with the attached files beside them. */
+function withPayload(payload: unknown, files: Array<[string, File]>): FormData {
+  const form = new FormData();
+  form.set("payload", JSON.stringify(payload ?? {}));
+  for (const [name, file] of files) form.append(name, file, file.name);
+  return form;
+}
+
 export function withNotice(
   basePath: string,
   notice: string,
@@ -328,7 +337,10 @@ export async function runFormAction<T = Record<string, unknown>>(
       ? formDataToPayload(formData, options)
       : {};
 
-  const result = await postRustAction<T>(actionPath, payload);
+  const files = formData ? attachedFiles(formData) : [];
+  const result = files.length > 0
+    ? await postRustMultipart<T>(actionPath, withPayload(payload, files))
+    : await postRustAction<T>(actionPath, payload);
 
   if (result.ok) {
     if (options?.successRedirect) {

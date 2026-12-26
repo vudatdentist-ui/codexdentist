@@ -175,7 +175,7 @@ const learningNoticeText: Record<Language, Record<string, string>> = {
     "learning-score-invalid": "Learning score must be between 0-100.",
     "learning-database": "The learning change could not be saved. Please try again.",
     "files-too-large":
-      "File is over the limit: images 20 MB, PDF 200 MB, documents 50 MB, 3D files 500 MB, video 1 GB.",
+      "File is over the limit: images 15 MB, PDF 50 MB, documents 25 MB, 3D files and video 100 MB.",
     "files-too-many": "Attach up to 10 files per comment.",
     "files-unsupported":
       "Supported files: image, PDF, 3D/lab file, video, Word, Excel, and PowerPoint.",

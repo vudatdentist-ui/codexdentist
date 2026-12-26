@@ -285,9 +285,9 @@ impl OwnedMailClient {
         {
             let pem = fs::read(PathBuf::from(ca_file))
                 .map_err(|_| "owned-mail-tls-configuration-invalid")?;
-            let certificate = reqwest::Certificate::from_pem(&pem)
-                .map_err(|_| "owned-mail-tls-configuration-invalid")?;
-            builder = builder.add_root_certificate(certificate);
+            let tls = crate::private_tls::trust_only(&pem)
+                .ok_or("owned-mail-tls-configuration-invalid")?;
+            builder = builder.use_preconfigured_tls(tls);
         }
         Ok(Self {
             base_url,

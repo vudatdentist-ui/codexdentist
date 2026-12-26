@@ -141,7 +141,7 @@ export async function updateStaffProfileAction(formData: FormData) {
     basePath: "/settings",
     successNotice: "settings-profile-updated",
     errorNotice: "settings-database",
-    statusNotices: { 403: "settings-profile-salary-denied" },
+    statusNotices: { 403: "settings-profile-salary-denied", 413: "settings-profile-avatar-large", 415: "settings-profile-bad-avatar" },
   });
 }
 

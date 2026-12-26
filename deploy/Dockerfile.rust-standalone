@@ -10,7 +10,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --include=dev --no-audit --no-fund
 COPY index.html vite.config.ts tsconfig.json ./
 COPY public ./public
-COPY scripts/fetch-font-assets.mjs ./scripts/fetch-font-assets.mjs
+COPY scripts/fetch-font-assets.mjs scripts/prerender-pages.mjs ./scripts/
 COPY src ./src
 RUN npm run build:spa
 

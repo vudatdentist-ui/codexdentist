@@ -7,6 +7,7 @@ use crate::session::{
     AppSession, AppSessionClinic, AuthContext, SESSION_TTL_SECONDS, format_session_set_cookie,
     generate_session_id, hash_session_token, sign_session_cookie, unix_millis,
 };
+use crate::uploads::{StoredFile, Submission, ensure_uploads_allowed, storage_root};
 use axum::Json;
 use axum::extract::State;
 use axum::http::header::{HeaderValue, SET_COOKIE, USER_AGENT};
@@ -993,12 +994,17 @@ pub async fn create_learning_content(
     State(state): State<AppState>,
     auth: AuthContext,
     headers: HeaderMap,
-    Json(payload): Json<CreateLearningContentRequest>,
+    submission: Submission<CreateLearningContentRequest>,
 ) -> ApiResult<(StatusCode, Json<CreateLearningContentResponse>)> {
     auth.require_view(ViewKey::Learning)?;
     if !has_any_role(auth.session.role_context(), MUTABLE_LEARNING_ROLES) {
         return Err(ApiError::Forbidden);
     }
+
+    let Submission {
+        data: payload,
+        files,
+    } = submission;
 
     let content_type = normalize_learning_type(&payload.content_type)
         .ok_or(ApiError::BadRequest("Unsupported learning content type."))?;
@@ -1083,6 +1089,41 @@ pub async fn create_learning_content(
         .await?;
     let saved_id: String = row.get(0);
 
+    if !files.is_empty() {
+        ensure_uploads_allowed(&tx, &auth).await?;
+    }
+    let mut assets = Vec::with_capacity(files.len());
+    for file in files {
+        let root = storage_root(&state)?;
+        let stored = StoredFile::write(&root, "learning-assets", org_id, &saved_id, file).await?;
+        let asset_id = generate_id("lasset_")?;
+        tx.execute(
+            r#"INSERT INTO "LearningAsset" (
+                   "id", "organizationId", "clinicId", "contentId", "uploadedById",
+                   "kind", "title", "fileName", "mimeType", "url", "sizeBytes",
+                   "storageProvider", "storageKey", "checksumSha256", "createdAt", "updatedAt"
+               )
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8, $9, $10, 'local', $11, $12, $13, $13)"#,
+            &[
+                &asset_id,
+                org_id,
+                &clinic_id,
+                &saved_id,
+                &actor_id,
+                &stored.kind.as_str(),
+                &stored.file_name,
+                &stored.mime_type,
+                &format!("/learning-assets/{asset_id}"),
+                &stored.size_bytes,
+                &stored.storage_key,
+                &stored.checksum_sha256,
+                &now,
+            ],
+        )
+        .await?;
+        assets.push(stored);
+    }
+
     write_audit_log(
         &tx,
         AuditLogEntry {
@@ -1095,12 +1136,13 @@ pub async fn create_learning_content(
             metadata: Some(json!({
                 "code": code,
                 "type": content_type,
-                "assetCount": 0,
+                "assetCount": assets.len(),
             })),
         },
     )
     .await?;
 
+    assets.iter_mut().for_each(StoredFile::keep);
     tx.commit().await?;
 
     Ok((

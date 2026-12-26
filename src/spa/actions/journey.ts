@@ -9,12 +9,18 @@ export async function updateJourneyStateAction(formData: FormData) {
   });
 }
 
+const commentRefused: Partial<Record<number, string>> = {
+  403: "journey-denied",
+  413: "files-too-large",
+  415: "files-unsupported",
+};
+
 export async function createJourneyCommentAction(formData: FormData) {
   const patientId = String(formData.get("patientId") ?? "");
   await runFormAction("/actions/journey/createJourneyCommentAction", formData, {
     arrayFields: ["patientFileIds"],
     successRedirect: () => withNotice("/journey", "journey-comment-created", { patientId }),
-    errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
+    errorRedirect: ({ status }) => withNotice("/journey", commentRefused[status] ?? "journey-database", { patientId }),
   });
 }
 

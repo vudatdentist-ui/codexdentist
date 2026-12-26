@@ -111,10 +111,20 @@ root/read-only/unmounted denials, S3-to-local CLI retries and checksum failures,
 then restores the snapshot into another networkless volume. The database gate
 checks one concurrent winner, stale/foreign rejection, unchanged clinical metadata
 and retention targeting the relocated stage. Inspect synthetic upload evidence
-at 1440/390/320px. An unauthenticated file request must redirect to `/login` without
+at 1440/390/320px. An unauthenticated file request must answer 401 without
 returning bytes; foreign-tenant requests remain 404. Production acceptance must
 verify the existing file's checksum through its protected route and prove a fresh
 database-plus-file restore, not only a successful empty-volume probe.
+
+`browser:durable-files`, `browser:owned-mail`, `browser:bank-transfer` and
+`browser:landing` drive the real server and the built `dist`; the first two start
+their own copy (`API_BINARY` names the binary), the others use the running one.
+`npm run test:money-rules` and `npm run test:clinic-rules` check the rules through
+the same server, each on tenants it creates: voids, refunds, corrections,
+commission races and dashboard/report agreement; then booking, stock, lab,
+sterilization, bank codes, attached files, retention and notification claims.
+Every form with a file field must store the file with its record or refuse both.
+A mail server that presents any certificate but the configured one must be refused.
 
 Offline bank transfer QR and credential vault changes require `npm run test:bank-transfer`,
 `NODE_ENV=test npm run test:integration-vault-db` with explicit loopback `DATABASE_URL`,

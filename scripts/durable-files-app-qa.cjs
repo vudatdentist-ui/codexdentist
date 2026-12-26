@@ -1,9 +1,10 @@
 // Actual upload action, private reads and tenant isolation on disposable data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {randomBytes,pbkdf2Sync,createHash}=require('node:crypto');
-const {spawn,execFileSync}=require('node:child_process');
+const {execFileSync}=require('node:child_process');
 const {Client}=require('pg'),{PrismaClient}=require('@prisma/client'),{PrismaPg}=require('@prisma/adapter-pg');
 const {chromium}=require('playwright');
+const {startServer}=require('./qa-server.cjs');
 const source=process.env.DATABASE_URL&&new URL(process.env.DATABASE_URL);
 assert.ok(process.env.NODE_ENV==='test'&&source&&['127.0.0.1','localhost','[::1]'].includes(source.hostname)&&
  ![...source.searchParams.keys()].some(k=>/^(host|hostaddr|database|dbname|port|service|connectionstring)$/i.test(k)));
@@ -11,7 +12,6 @@ const name='durable_file_app_test_'+randomBytes(8).toString('hex'),target=new UR
 const base='http://127.0.0.1:3002',output='output/workspace-qa/durable-files';fs.mkdirSync(output,{recursive:true});
 const storage=path.resolve(output,'storage-'+name);fs.mkdirSync(storage,{mode:0o700});
 const admin=new Client({connectionString:source.toString()});let created=false,db,app,browser,page,log;
-const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{try{
  try{await fetch(base,{signal:AbortSignal.timeout(1000)});throw Error('QA port occupied');}catch(e){if(e.message==='QA port occupied')throw e;}
  await admin.connect();await admin.query(`CREATE DATABASE "${name}"`);created=true;
@@ -30,11 +30,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const forbidden=await db.patientFile.create({data:{organizationId:foreign.org.id,clinicId:foreign.clinic.id,patientId:foreign.patient.id,
   title:'Foreign synthetic file',url:'not-public',storageProvider:'local',storageKey:'foreign/never-open',virusScanStatus:'CLEAN'}});
  log=fs.openSync(output+'/app.log','w');
- app=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','--webpack','-H','127.0.0.1','-p','3002'],{
-  env:{...process.env,NODE_ENV:'development',DATABASE_URL:target.toString(),APP_BASE_URL:base,SESSION_COOKIE_SECURE:'false',
-   AUTH_SECRET:'synthetic-private-file-secret-at-least-32-characters',PATIENT_FILE_STORAGE_DRIVER:'local',PATIENT_FILE_STORAGE_ROOT:storage,PATIENT_FILE_LOCAL_DURABLE:'false'},
-  stdio:['ignore',log,log],windowsHide:true});
- let ready=false;for(let i=0;i<90;i++){if(app.exitCode!==null)throw Error('QA app exited');try{if((await fetch(base+'/api/health',{signal:AbortSignal.timeout(1000)})).ok){ready=true;break;}}catch{}await delay(1000);}assert.ok(ready);
+ app=await startServer({port:3002,databaseUrl:target.toString(),storage,log});
  browser=await chromium.launch();const context=await browser.newContext({baseURL:base,viewport:{width:1440,height:1000},reducedMotion:'reduce'});
  page=await context.newPage();page.setDefaultTimeout(90000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
  const {loginForBrowserAudit}=await import('./browser-login.mjs');
@@ -60,7 +56,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  }
  assert.equal((await context.request.get('/patient-files/'+forbidden.id)).status(),404);
  const anonymous=await browser.newContext({baseURL:base});const denied=await anonymous.request.get('/patient-files/'+files[0].id,{maxRedirects:0});
- assert.equal(denied.status(),307);assert.equal(new URL(denied.headers().location,base).pathname,'/login');await anonymous.close();
+ assert.equal(denied.status(),401);await anonymous.close();
  const event=page.locator('details.chart-timeline-event').filter({hasText:'Synthetic private file acceptance'}).first();
  await event.locator('summary').click();
  await event.locator('.timeline-attachment-list').waitFor();

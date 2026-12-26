@@ -2662,9 +2662,7 @@ pub async fn odontogram_asset(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::routes::forms_files_actions::{
-        parse_safe_storage_segments, resolve_existing_contained_file,
-    };
+    use crate::uploads::{parse_safe_storage_segments, resolve_existing_contained_file};
 
     #[test]
     fn job_secret_verification_fails_closed_and_matches_constant_time() {

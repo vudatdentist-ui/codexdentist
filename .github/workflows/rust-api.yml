@@ -370,13 +370,21 @@ jobs:
           npm run test:settings-forms
           npm run test:patient-files
           npm run test:api-contract
+          npm run test:money-rules
+          npm run test:clinic-rules
         env:
           NODE_ENV: test
 
       - name: Browser QA against the production server
-        run: npm run browser:qa
+        run: |
+          npm run browser:qa
+          npm run browser:landing
+          npm run browser:bank-transfer
+          npm run browser:durable-files
+          npm run browser:owned-mail
         env:
           NODE_ENV: test
+          LANDING_QA_BASE_URL: http://127.0.0.1:8080
 
       - name: Trial sign-up and expiry on the shared address
         run: |
@@ -388,6 +396,20 @@ jobs:
         env:
           NODE_ENV: test
           TRIAL_QA_BASE_URL: http://127.0.0.1:8081
+
+      - name: Build and start the production image
+        run: |
+          docker build -f deploy/Dockerfile.rust-standalone -t codexdentist-standalone:ci .
+          docker run --detach --name standalone --network host --user 10001 --read-only --cap-drop ALL \
+            --tmpfs /data/patient-files:uid=10001,gid=10001,mode=0700 \
+            --env DATABASE_URL --env AUTH_SECRET --env JOB_SECRET --env SESSION_COOKIE_SECURE \
+            --env DEPLOYMENT_MODE --env TRUSTED_PROXY_PROVIDER --env PATIENT_FILE_STORAGE_DRIVER \
+            --env APP_BASE_URL=https://codexdentist.test --env BIND_ADDR=127.0.0.1:8082 codexdentist-standalone:ci
+          for attempt in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:8082/api/v1/readiness && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8082/api/v1/readiness
+          curl -fsS http://127.0.0.1:8082/docs | grep -q '<h1'
+          curl -fsS http://127.0.0.1:8082/login | grep -q '/assets/index-'
+          docker rm --force standalone
 
       - name: Server log
         if: failure()
@@ -401,5 +423,7 @@ jobs:
           path: |
             output/playwright/pilot-browser-qa
             output/workspace-qa
+            output/landing-qa
+            output/bank-transfer-qa
           if-no-files-found: warn
           retention-days: 7

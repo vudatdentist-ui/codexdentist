@@ -5,6 +5,7 @@ export async function createAccountingEntryAction(formData: FormData) {
     basePath: "/accounting",
     successNotice: "accounting-entry-created",
     errorNotice: "accounting-database",
+    statusNotices: { 413: "accounting-attachment-large", 415: "accounting-attachment-type" },
   });
 }
 
