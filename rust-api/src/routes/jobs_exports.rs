@@ -1,4 +1,6 @@
 use crate::AppState;
+use crate::csv::csv_row;
+use crate::dates::iso_utc;
 use crate::db::{
     AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
 };
@@ -27,9 +29,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use subtle::ConstantTimeEq;
-use time::format_description::well_known::Rfc3339;
 use time::macros::offset;
-use time::{Duration, OffsetDateTime, PrimitiveDateTime, UtcOffset};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 
 const DEFAULT_GC_RETRY_DELAY_SECONDS: i64 = 60;
 const DEFAULT_GC_LEASE_SECONDS: i64 = 60;
@@ -1375,7 +1376,7 @@ async fn stage_expired_patient_files(
         )
         .await?;
 
-        let retention_iso = format_iso_utc(retention_until.assume_utc())?;
+        let retention_iso = iso_utc(retention_until.assume_utc());
         write_audit_log(
             &tx,
             AuditLogEntry {
@@ -1911,16 +1912,6 @@ async fn generate_crm_recalls_for_org(
 // CSV Exports (Formula-Injection Neutralized)
 // ============================================================================
 
-pub use crate::routes::accounting_payroll::csv_cell;
-
-fn format_csv_row(cells: &[String]) -> String {
-    cells
-        .iter()
-        .map(|cell| csv_cell(cell))
-        .collect::<Vec<_>>()
-        .join(",")
-}
-
 /// GET /api/v1/reports/export
 pub async fn export_reports_csv(
     State(state): State<AppState>,
@@ -2027,7 +2018,7 @@ pub async fn export_reports_csv(
     let body = format!(
         "\u{FEFF}{}",
         rows.iter()
-            .map(|r| format_csv_row(r))
+            .map(|r| csv_row(r))
             .collect::<Vec<_>>()
             .join("\r\n")
     );
@@ -2092,11 +2083,10 @@ pub async fn export_source_commission_csv(
     ]);
 
     for row in accrual_rows {
-        let earned_iso = format_iso_utc(row.get::<_, PrimitiveDateTime>(12).assume_utc())?;
+        let earned_iso = iso_utc(row.get::<_, PrimitiveDateTime>(12).assume_utc());
         let paid_iso = row
             .get::<_, Option<PrimitiveDateTime>>(13)
-            .map(|dt| format_iso_utc(dt.assume_utc()))
-            .transpose()?
+            .map(|dt| iso_utc(dt.assume_utc()))
             .unwrap_or_default();
 
         rows.push(vec![
@@ -2119,7 +2109,7 @@ pub async fn export_source_commission_csv(
 
     let body = rows
         .iter()
-        .map(|r| format_csv_row(r))
+        .map(|r| csv_row(r))
         .collect::<Vec<_>>()
         .join("\r\n");
 
@@ -2567,12 +2557,6 @@ fn format_csv_number(val: f64) -> String {
     val.to_string()
 }
 
-fn format_iso_utc(dt: OffsetDateTime) -> ApiResult<String> {
-    dt.to_offset(UtcOffset::UTC)
-        .format(&Rfc3339)
-        .map_err(|err| ApiError::from_internal("iso_utc_format", err))
-}
-
 pub fn is_allowed_odontogram_asset(file_name: &str) -> bool {
     let Some(stem) = file_name.strip_suffix(".svg") else {
         return false;
@@ -2662,6 +2646,7 @@ pub async fn odontogram_asset(
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::csv::csv_cell;
     use crate::uploads::{parse_safe_storage_segments, resolve_existing_contained_file};
 
     #[test]

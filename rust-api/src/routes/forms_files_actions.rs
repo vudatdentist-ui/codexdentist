@@ -1,9 +1,13 @@
 use crate::AppState;
+use crate::dates::{iso_utc, optional_timestamp};
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{ActionKey, AppRole, ViewKey, has_any_role};
+use crate::input::non_empty;
+use crate::patient_access::find_accessible_patient;
+use crate::permissions::{ActionKey, AppRole, MUTABLE_FORMS_ROLES, ViewKey, has_any_role};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use crate::uploads::{
@@ -22,24 +26,11 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use time::format_description::well_known::Rfc3339;
-use time::macros::{offset, time};
-use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime};
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::Transaction;
-
-const MUTABLE_FORMS_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-    AppRole::Dentist,
-    AppRole::Hygienist,
-    AppRole::FrontDesk,
-];
 
 const FILE_ADMIN_ROLES: &[AppRole] =
     &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
-
-const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 
 const ALLOWED_FORM_TYPES: &[&str] = &[
     "CONSENT",
@@ -218,10 +209,11 @@ pub async fn create_form_template(
     let template_type = payload.template_type.trim().to_uppercase();
     let code = payload.code.trim().to_uppercase();
     let name = payload.name.trim().to_owned();
-    let version =
-        normalize_optional_str(payload.version.as_deref()).unwrap_or_else(|| "1.0".to_owned());
-    let body = normalize_optional_str(payload.body.as_deref());
-    let clinic_id = normalize_optional_str(payload.clinic_id.as_deref());
+    let version = non_empty(payload.version.as_deref())
+        .map(str::to_owned)
+        .unwrap_or_else(|| "1.0".to_owned());
+    let body = non_empty(payload.body.as_deref()).map(str::to_owned);
+    let clinic_id = non_empty(payload.clinic_id.as_deref()).map(str::to_owned);
 
     if !ALLOWED_FORM_TYPES.contains(&template_type.as_str())
         || code.is_empty()
@@ -366,13 +358,10 @@ pub async fn assign_patient_form(
         ));
     }
 
-    let expires_at = match normalize_optional_str(payload.expires_at.as_deref()) {
-        None => None,
-        Some(raw) => Some(
-            parse_optional_timestamp_vietnam(&raw)
-                .ok_or(ApiError::BadRequest("Invalid expiresAt date format."))?,
-        ),
-    };
+    let expires_at = optional_timestamp(
+        payload.expires_at.as_deref(),
+        "Invalid expiresAt date format.",
+    )?;
 
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -505,7 +494,7 @@ pub async fn complete_patient_form(
         return Err(ApiError::BadRequest("patientFormId is required."));
     }
 
-    let signature_url = match normalize_optional_str(payload.signature_url.as_deref()) {
+    let signature_url = match non_empty(payload.signature_url.as_deref()).map(str::to_owned) {
         None => None,
         Some(raw) => Some(
             normalize_signature_url(&raw)
@@ -627,7 +616,7 @@ pub async fn complete_patient_form(
         form_no,
         status: "COMPLETED".to_owned(),
         patient_id: Some(patient_id),
-        completed_at: Some(format_iso_utc(now)?),
+        completed_at: Some(iso_utc(now)),
     }))
 }
 
@@ -742,7 +731,8 @@ pub async fn create_patient_file(
 
     let patient_id = payload.patient_id.trim().to_owned();
     let title = payload.title.trim().to_owned();
-    let category = normalize_optional_str(payload.category.as_deref())
+    let category = non_empty(payload.category.as_deref())
+        .map(str::to_owned)
         .unwrap_or_else(|| "CLINICAL_IMAGE".to_owned());
     let safe_url = normalize_external_file_url(&payload.url).ok_or(ApiError::BadRequest(
         "Only valid http:// or https:// URLs are allowed.",
@@ -754,12 +744,13 @@ pub async fn create_patient_file(
         ));
     }
 
-    let file_name = normalize_optional_str(payload.file_name.as_deref());
-    let mime_type = normalize_optional_str(payload.mime_type.as_deref());
-    let notes = normalize_optional_str(payload.notes.as_deref());
-    let source_type = normalize_optional_str(payload.source_type.as_deref())
+    let file_name = non_empty(payload.file_name.as_deref()).map(str::to_owned);
+    let mime_type = non_empty(payload.mime_type.as_deref()).map(str::to_owned);
+    let notes = non_empty(payload.notes.as_deref()).map(str::to_owned);
+    let source_type = non_empty(payload.source_type.as_deref())
+        .map(str::to_owned)
         .unwrap_or_else(|| "EXTERNAL_URL".to_owned());
-    let source_id = normalize_optional_str(payload.source_id.as_deref());
+    let source_id = non_empty(payload.source_id.as_deref()).map(str::to_owned);
 
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -908,21 +899,21 @@ pub async fn upload_patient_file(
                     .text()
                     .await
                     .map_err(|_| ApiError::BadRequest("Invalid notes field."))?;
-                notes = normalize_optional_str(Some(&raw));
+                notes = non_empty(Some(&raw)).map(str::to_owned);
             }
             "fileName" => {
                 let raw = field
                     .text()
                     .await
                     .map_err(|_| ApiError::BadRequest("Invalid fileName field."))?;
-                explicit_file_name = normalize_optional_str(Some(&raw));
+                explicit_file_name = non_empty(Some(&raw)).map(str::to_owned);
             }
             "mimeType" => {
                 let raw = field
                     .text()
                     .await
                     .map_err(|_| ApiError::BadRequest("Invalid mimeType field."))?;
-                explicit_mime_type = normalize_optional_str(Some(&raw));
+                explicit_mime_type = non_empty(Some(&raw)).map(str::to_owned);
             }
             "file" => {
                 upload_part_name = field.file_name().map(str::to_owned);
@@ -1055,13 +1046,10 @@ pub async fn update_patient_file_governance(
         ));
     }
 
-    let retention_until = match normalize_optional_str(payload.retention_until.as_deref()) {
-        None => None,
-        Some(raw) => Some(
-            parse_optional_timestamp_vietnam(&raw)
-                .ok_or(ApiError::BadRequest("Invalid retentionUntil date format."))?,
-        ),
-    };
+    let retention_until = optional_timestamp(
+        payload.retention_until.as_deref(),
+        "Invalid retentionUntil date format.",
+    )?;
 
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1116,8 +1104,8 @@ pub async fn update_patient_file_governance(
     )
     .await?;
 
-    let prev_ret_iso = prev_retention.map(format_iso_utc).transpose()?;
-    let next_ret_iso = retention_until.map(format_iso_utc).transpose()?;
+    let prev_ret_iso = prev_retention.map(iso_utc);
+    let next_ret_iso = retention_until.map(iso_utc);
 
     write_audit_log(
         &tx,
@@ -1177,7 +1165,7 @@ pub async fn delete_patient_file(
             ));
         }
     };
-    let reason = normalize_optional_str(payload.reason.as_deref());
+    let reason = non_empty(payload.reason.as_deref()).map(str::to_owned);
 
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1568,101 +1556,6 @@ pub async fn download_patient_file(
 // Database & Policy Helpers
 // ============================================================================
 
-struct ScopedPatient {
-    id: String,
-    clinic_id: String,
-}
-
-async fn find_accessible_patient(
-    tx: &Transaction<'_>,
-    auth: &AuthContext,
-    patient_id: &str,
-) -> ApiResult<Option<ScopedPatient>> {
-    let org_id = &auth.session.organization_id;
-    let user_id = &auth.session.user_id;
-
-    let row = if auth.session.role == AppRole::Patient {
-        tx.query_opt(
-            r#"SELECT "id", "clinicId"
-               FROM "Patient"
-               WHERE "id" = $1
-                 AND "organizationId" = $2
-                 AND "portalUserId" = $3"#,
-            &[&patient_id, org_id, user_id],
-        )
-        .await?
-    } else if has_any_role(auth.session.role_context(), APPOINTMENT_ACCESS_ROLES) {
-        let now = OffsetDateTime::now_utc();
-        let window_from = to_utc_primitive(now - Duration::days(30));
-        let window_to = to_utc_primitive(now + Duration::days(7));
-        tx.query_opt(
-            r#"SELECT p."id", p."clinicId"
-               FROM "Patient" p
-               WHERE p."id" = $1
-                 AND p."organizationId" = $2
-                 AND (
-                     p."clinicId" = ANY($3)
-                     OR EXISTS (
-                         SELECT 1
-                         FROM "Appointment" a
-                         WHERE a."patientId" = p."id"
-                           AND a."providerId" = $4
-                           AND a."startsAt" >= $5
-                           AND a."startsAt" <= $6
-                           AND a."status" NOT IN (
-                               'CANCELLED'::"AppointmentStatus",
-                               'NO_SHOW'::"AppointmentStatus"
-                           )
-                     )
-                     OR EXISTS (
-                         SELECT 1
-                         FROM "TreatmentService" ts
-                         WHERE ts."patientId" = p."id"
-                           AND ts."createdById" = $4
-                     )
-                     OR EXISTS (
-                         SELECT 1
-                         FROM "TreatmentService" ts
-                         JOIN "TreatmentServiceProgressEvent" pe
-                           ON pe."treatmentServiceId" = ts."id"
-                         WHERE ts."patientId" = p."id"
-                           AND (
-                               pe."consultantId" = $4
-                               OR pe."performedById" = $4
-                               OR pe."clinicalSupportId" = $4
-                               OR pe."assistantPrimaryId" = $4
-                               OR pe."assistantSecondaryId" = $4
-                           )
-                     )
-                 )"#,
-            &[
-                &patient_id,
-                org_id,
-                &auth.accessible_clinic_ids,
-                user_id,
-                &window_from,
-                &window_to,
-            ],
-        )
-        .await?
-    } else {
-        tx.query_opt(
-            r#"SELECT "id", "clinicId"
-               FROM "Patient"
-               WHERE "id" = $1
-                 AND "organizationId" = $2
-                 AND "clinicId" = ANY($3)"#,
-            &[&patient_id, org_id, &auth.accessible_clinic_ids],
-        )
-        .await?
-    };
-
-    Ok(row.map(|r| ScopedPatient {
-        id: r.get(0),
-        clinic_id: r.get(1),
-    }))
-}
-
 async fn next_global_document_no(
     tx: &Transaction<'_>,
     doc_type: &str,
@@ -1882,45 +1775,6 @@ pub fn encode_rfc5987(value: &str) -> String {
     out
 }
 
-fn parse_optional_timestamp_vietnam(raw: &str) -> Option<OffsetDateTime> {
-    if let Ok(dt) = OffsetDateTime::parse(raw, &Rfc3339) {
-        return Some(dt);
-    }
-    let parts: Vec<&str> = raw.split('-').collect();
-    if parts.len() != 3 {
-        return None;
-    }
-    let year: i32 = parts[0].parse().ok()?;
-    let month_u8: u8 = parts[1].parse().ok()?;
-    let day: u8 = parts[2].parse().ok()?;
-    let month = Month::try_from(month_u8).ok()?;
-    let date = Date::from_calendar_date(year, month, day).ok()?;
-    Some(
-        date.with_time(time!(00:00:00))
-            .assume_offset(offset!(+07:00)),
-    )
-}
-
-fn normalize_optional_str(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-}
-
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> ApiResult<String> {
-    dt.format(&Rfc3339)
-        .map_err(|err| ApiError::from_internal("format_iso_utc", err))
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -2102,10 +1956,5 @@ mod tests {
         let encoded = encode_rfc5987("Hồ sơ (1).pdf");
         assert!(encoded.contains("%281%29.pdf"));
         assert!(!encoded.contains(' '));
-
-        let parsed = parse_optional_timestamp_vietnam("2026-12-31").unwrap();
-        assert_eq!(parsed.year(), 2026);
-        assert_eq!(parsed.offset(), offset!(+07:00));
-        assert!(parse_optional_timestamp_vietnam("2026-02-30").is_none());
     }
 }

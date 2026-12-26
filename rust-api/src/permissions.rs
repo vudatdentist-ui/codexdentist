@@ -413,6 +413,35 @@ pub fn roles_from_assignments(assignments: &[RoleAssignment]) -> Vec<AppRole> {
         .collect()
 }
 
+/// Who also reaches patients through their own appointments and treatments.
+pub const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
+
+pub const MUTABLE_FORMS_ROLES: &[AppRole] = &[
+    AppRole::Owner,
+    AppRole::AreaManager,
+    AppRole::ClinicManager,
+    AppRole::Dentist,
+    AppRole::Hygienist,
+    AppRole::FrontDesk,
+];
+
+pub const MUTABLE_SERVICE_ROLES: &[AppRole] = &[
+    AppRole::Owner,
+    AppRole::AreaManager,
+    AppRole::ClinicManager,
+    AppRole::Billing,
+];
+
+pub const MUTABLE_TASK_ROLES: &[AppRole] = &[
+    AppRole::Owner,
+    AppRole::AreaManager,
+    AppRole::ClinicManager,
+    AppRole::Dentist,
+    AppRole::Hygienist,
+    AppRole::FrontDesk,
+    AppRole::Billing,
+];
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

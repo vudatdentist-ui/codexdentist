@@ -1,8 +1,13 @@
 use crate::AppState;
+use crate::dates::optional_day;
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::input::{
+    MAX_EMAIL_LEN, MAX_ID_LEN, MAX_NAME_LEN, MAX_PHONE_LEN, optional_text, required_text,
+};
 use crate::permissions::{ActionKey, AppRole, ViewKey, has_any_role};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
@@ -11,8 +16,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use time::macros::{offset, time};
-use time::{Date, Month, OffsetDateTime, PrimitiveDateTime};
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::IsolationLevel;
 
 const PATIENT_LEAD_SOURCE_ROLES: &[AppRole] =
@@ -44,10 +48,6 @@ const REMINDER_CONSENT_PURPOSE: &str = "Appointment reminder email";
 const REMINDER_CONSENT_CHANNEL: &str = "email";
 const REMINDER_CONSENT_VERSION: &str = "email-reminder-v1";
 
-const MAX_ID_LEN: usize = 128;
-const MAX_NAME_LEN: usize = 200;
-const MAX_PHONE_LEN: usize = 64;
-const MAX_EMAIL_LEN: usize = 254;
 const MAX_TEXT_LEN: usize = 500;
 const MAX_ALERTS_COUNT: usize = 50;
 const MAX_ALERT_ITEM_LEN: usize = 160;
@@ -155,13 +155,13 @@ pub async fn create_patient(
     auth.require_view(ViewKey::Patients)?;
     auth.require_action(ActionKey::PatientCreate)?;
 
-    let clinic_id = require_non_empty(&payload.clinic_id, MAX_ID_LEN, "Clinic ID is required.")?;
-    let full_name = require_non_empty(
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "Clinic ID is required.")?;
+    let full_name = required_text(
         &payload.full_name,
         MAX_NAME_LEN,
         "Patient full name is required.",
     )?;
-    let phone = require_non_empty(
+    let phone = required_text(
         &payload.phone,
         MAX_PHONE_LEN,
         "Patient phone number is required.",
@@ -169,30 +169,30 @@ pub async fn create_patient(
 
     require_clinic_access(&auth, &clinic_id)?;
 
-    let email = normalize_optional(
+    let email = optional_text(
         payload.email.as_deref(),
         MAX_EMAIL_LEN,
         "Email is too long.",
     )?;
     let gender = parse_gender(payload.gender.as_deref())?;
-    let visit_reason = normalize_optional(
+    let visit_reason = optional_text(
         payload.visit_reason.as_deref(),
         MAX_TEXT_LEN,
         "Visit reason is too long.",
     )?;
     let lead_source = parse_lead_source(payload.lead_source.as_deref(), true)?;
-    let date_of_birth = parse_date_in_vietnam(payload.date_of_birth.as_deref())?;
-    let guardian_name = normalize_optional(
+    let date_of_birth = parse_date_of_birth(payload.date_of_birth.as_deref())?;
+    let guardian_name = optional_text(
         payload.guardian_name.as_deref(),
         MAX_NAME_LEN,
         "Guardian name is too long.",
     )?;
-    let address = normalize_optional(
+    let address = optional_text(
         payload.address.as_deref(),
         MAX_TEXT_LEN,
         "Address is too long.",
     )?;
-    let national_id = normalize_optional(
+    let national_id = optional_text(
         payload.national_id.as_deref(),
         MAX_PHONE_LEN,
         "National ID is too long.",
@@ -350,14 +350,14 @@ pub async fn update_patient(
     auth.require_view(ViewKey::Patients)?;
     auth.require_action(ActionKey::PatientUpdate)?;
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
-    let clinic_id = require_non_empty(&payload.clinic_id, MAX_ID_LEN, "Clinic ID is required.")?;
-    let full_name = require_non_empty(
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "Clinic ID is required.")?;
+    let full_name = required_text(
         &payload.full_name,
         MAX_NAME_LEN,
         "Patient full name is required.",
     )?;
-    let phone = require_non_empty(
+    let phone = required_text(
         &payload.phone,
         MAX_PHONE_LEN,
         "Patient phone number is required.",
@@ -365,29 +365,29 @@ pub async fn update_patient(
 
     require_clinic_access(&auth, &clinic_id)?;
 
-    let email = normalize_optional(
+    let email = optional_text(
         payload.email.as_deref(),
         MAX_EMAIL_LEN,
         "Email is too long.",
     )?;
     let gender = parse_gender(payload.gender.as_deref())?;
-    let visit_reason = normalize_optional(
+    let visit_reason = optional_text(
         payload.visit_reason.as_deref(),
         MAX_TEXT_LEN,
         "Visit reason is too long.",
     )?;
-    let date_of_birth = parse_date_in_vietnam(payload.date_of_birth.as_deref())?;
-    let guardian_name = normalize_optional(
+    let date_of_birth = parse_date_of_birth(payload.date_of_birth.as_deref())?;
+    let guardian_name = optional_text(
         payload.guardian_name.as_deref(),
         MAX_NAME_LEN,
         "Guardian name is too long.",
     )?;
-    let address = normalize_optional(
+    let address = optional_text(
         payload.address.as_deref(),
         MAX_TEXT_LEN,
         "Address is too long.",
     )?;
-    let national_id = normalize_optional(
+    let national_id = optional_text(
         payload.national_id.as_deref(),
         MAX_PHONE_LEN,
         "National ID is too long.",
@@ -562,7 +562,7 @@ pub async fn update_patient_consent(
     auth.require_view(ViewKey::Patients)?;
     auth.require_action(ActionKey::PatientUpdate)?;
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
     let status = parse_consent_status(&payload.status)?;
 
     let org_id = &auth.session.organization_id;
@@ -685,9 +685,9 @@ pub async fn update_patient_lead_source(
         return Err(ApiError::Forbidden);
     }
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
     let lead_source = parse_lead_source(Some(&payload.lead_source), false)?;
-    let reason = require_non_empty(
+    let reason = required_text(
         &payload.reason,
         MAX_TEXT_LEN,
         "A reason is required to update the patient lead source.",
@@ -780,35 +780,6 @@ fn require_clinic_access(auth: &AuthContext, clinic_id: &str) -> ApiResult<()> {
     }
 }
 
-fn require_non_empty(raw: &str, max_chars: usize, empty_msg: &'static str) -> ApiResult<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(empty_msg));
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional(
-    raw: Option<&str>,
-    max_chars: usize,
-    too_long_msg: &'static str,
-) -> ApiResult<Option<String>> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest(too_long_msg));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
 fn parse_gender(raw: Option<&str>) -> ApiResult<Option<&'static str>> {
     let Some(value) = raw else {
         return Ok(None);
@@ -887,42 +858,9 @@ fn normalize_medical_alerts(input: Option<MedicalAlertsInput>) -> ApiResult<Vec<
     Ok(items)
 }
 
-fn parse_date_in_vietnam(raw: Option<&str>) -> ApiResult<Option<PrimitiveDateTime>> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-
-    let date = parse_calendar_date(trimmed)
-        .ok_or(ApiError::BadRequest("Invalid date of birth format."))?;
-    let dt = PrimitiveDateTime::new(date, time!(00:00:00)).assume_offset(offset!(+7));
-    Ok(Some(to_utc_primitive(dt)))
-}
-
-fn parse_calendar_date(raw: &str) -> Option<Date> {
-    if raw.len() != 10 {
-        return None;
-    }
-    let bytes = raw.as_bytes();
-    if bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
-        return None;
-    }
-    let year: i32 = raw.get(0..4)?.parse().ok()?;
-    let month_num: u8 = raw.get(5..7)?.parse().ok()?;
-    let day: u8 = raw.get(8..10)?.parse().ok()?;
-    let month = Month::try_from(month_num).ok()?;
-    Date::from_calendar_date(year, month, day).ok()
-}
-
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
+fn parse_date_of_birth(raw: Option<&str>) -> ApiResult<Option<PrimitiveDateTime>> {
+    let born = optional_day(raw, "Invalid date of birth format.")?;
+    Ok(born.map(to_utc_primitive))
 }
 
 fn map_patient_write_error(err: tokio_postgres::Error) -> ApiError {
@@ -940,22 +878,22 @@ mod tests {
 
     #[test]
     fn parses_vietnam_date_to_utc_primitive_and_rejects_invalid_calendar_dates() {
-        let parsed = parse_date_in_vietnam(Some("2000-05-15")).unwrap().unwrap();
+        let parsed = parse_date_of_birth(Some("2000-05-15")).unwrap().unwrap();
         assert_eq!(parsed, to_utc_primitive(datetime!(2000-05-14 17:00:00 UTC)));
 
-        assert!(parse_date_in_vietnam(None).unwrap().is_none());
-        assert!(parse_date_in_vietnam(Some("   ")).unwrap().is_none());
+        assert!(parse_date_of_birth(None).unwrap().is_none());
+        assert!(parse_date_of_birth(Some("   ")).unwrap().is_none());
 
         assert!(matches!(
-            parse_date_in_vietnam(Some("2025-02-29")),
+            parse_date_of_birth(Some("2025-02-29")),
             Err(ApiError::BadRequest(_))
         ));
         assert!(matches!(
-            parse_date_in_vietnam(Some("2025-13-01")),
+            parse_date_of_birth(Some("2025-13-01")),
             Err(ApiError::BadRequest(_))
         ));
         assert!(matches!(
-            parse_date_in_vietnam(Some("15/05/2000")),
+            parse_date_of_birth(Some("15/05/2000")),
             Err(ApiError::BadRequest(_))
         ));
     }

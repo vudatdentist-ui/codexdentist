@@ -1,15 +1,19 @@
 use crate::AppState;
+use crate::dates::{
+    age_in_years, iso_utc, vietnam_date_key, vietnam_datetime_english, vietnam_datetime_short,
+};
 use crate::db::to_utc_primitive;
 use crate::error::ApiError;
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::input::non_empty;
+use crate::labels::treatment_status_label;
+use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_role};
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use time::macros::offset;
-use time::{Duration, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::Row;
 
 const CLINICAL_WORKSPACE_VIEWS: &[ViewKey] =
@@ -46,8 +50,6 @@ const MUTABLE_JOURNEY_ROLES: &[AppRole] = &[
     AppRole::Hygienist,
     AppRole::FrontDesk,
 ];
-
-const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 
 const MAX_ODONTOGRAM_SNAPSHOT_BYTES: usize = 64 * 1024;
 
@@ -361,10 +363,6 @@ fn resolve_patient_access_mode(auth: &AuthContext) -> PatientAccessMode {
     }
 }
 
-fn normalize_patient_id(patient_id: Option<&str>) -> Option<&str> {
-    patient_id.map(str::trim).filter(|id| !id.is_empty())
-}
-
 async fn query_with_patient_access(
     db: &deadpool_postgres::Object,
     auth: &AuthContext,
@@ -475,7 +473,7 @@ pub async fn clinical_workspace(
     }
 
     let now = OffsetDateTime::now_utc();
-    let patient_id = normalize_patient_id(query.patient_id.as_deref());
+    let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
 
     let patient_rows = query_with_patient_access(
@@ -539,12 +537,12 @@ pub async fn clinical_workspace(
             ClinicalPatientSummary {
                 id,
                 name: row.get(1),
-                age: dob.map_or(0, |d| age_from_dob(d, now)),
+                age: dob.map_or(0, |d| age_in_years(d, now)),
                 phone: row.get(3),
                 email: row.get(4),
                 city: row.get(5),
                 clinic_id: row.get(6),
-                date_of_birth: dob.map(format_vietnam_date_iso),
+                date_of_birth: dob.map(vietnam_date_key),
                 guardian_name: row.get(7),
                 address: row.get(8),
                 national_id: row.get(9),
@@ -557,7 +555,7 @@ pub async fn clinical_workspace(
                     "Needs renewal"
                 },
                 consent_version,
-                consent_signed_at: consent_signed_at.map(format_vietnam_date_iso),
+                consent_signed_at: consent_signed_at.map(vietnam_date_key),
                 flags,
                 treatment_progress: 0,
             }
@@ -609,9 +607,9 @@ pub async fn clinical_workspace(
                     assessment: row.get(6),
                     prognosis: row.get(7),
                     plan: row.get(8),
-                    locked_at: locked_at.map(format_en_gb_vietnam_datetime),
-                    created_at: format_en_gb_vietnam_datetime(created_at),
-                    created_at_iso: Some(format_iso_utc(created_at)),
+                    locked_at: locked_at.map(vietnam_datetime_english),
+                    created_at: vietnam_datetime_english(created_at),
+                    created_at_iso: Some(iso_utc(created_at)),
                 }
             })
             .collect()
@@ -647,7 +645,7 @@ pub async fn treatment_workspace(
     }
 
     let now = OffsetDateTime::now_utc();
-    let patient_id = normalize_patient_id(query.patient_id.as_deref());
+    let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
 
     let patient_rows = query_with_patient_access(
@@ -763,7 +761,7 @@ pub async fn treatment_workspace(
                     estimated_cost: plan.total_amount,
                     patient_share: plan.patient_due,
                     tasks,
-                    created_at: format_iso_utc(plan.created_at),
+                    created_at: iso_utc(plan.created_at),
                 }
             })
             .collect()
@@ -799,7 +797,7 @@ pub async fn journey_records_workspace(
     }
 
     let now = OffsetDateTime::now_utc();
-    let patient_id = normalize_patient_id(query.patient_id.as_deref());
+    let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
 
     let state_rows = query_with_patient_access(
@@ -835,7 +833,7 @@ pub async fn journey_records_workspace(
                 treatment_goal: row.get::<_, Option<String>>(3).unwrap_or_default(),
                 treatment_plan: row.get::<_, Option<String>>(4).unwrap_or_default(),
                 odontogram_teeth: row.get(5),
-                updated_at: format_vietnam_datetime_short(updated_at),
+                updated_at: vietnam_datetime_short(updated_at),
                 updated_by_name: row.get(7),
             }
         })
@@ -892,8 +890,8 @@ pub async fn journey_records_workspace(
                 (Some(snapshot), Some(updated_at)) => Some(PatientOdontogramStageSummary {
                     snapshot,
                     revision: row.get(7),
-                    updated_at: format_vietnam_datetime_short(updated_at),
-                    updated_at_iso: format_iso_utc(updated_at),
+                    updated_at: vietnam_datetime_short(updated_at),
+                    updated_at_iso: iso_utc(updated_at),
                 }),
                 _ => None,
             };
@@ -906,15 +904,15 @@ pub async fn journey_records_workspace(
                     initial: PatientOdontogramStageSummary {
                         snapshot: initial_snapshot,
                         revision: row.get(6),
-                        updated_at: format_vietnam_datetime_short(initial_updated_at),
-                        updated_at_iso: format_iso_utc(initial_updated_at),
+                        updated_at: vietnam_datetime_short(initial_updated_at),
+                        updated_at_iso: iso_utc(initial_updated_at),
                     },
                     expected: expected_stage,
                     current: PatientOdontogramStageSummary {
                         snapshot: current_snapshot,
                         revision: row.get(8),
-                        updated_at: format_vietnam_datetime_short(current_updated_at),
-                        updated_at_iso: format_iso_utc(current_updated_at),
+                        updated_at: vietnam_datetime_short(current_updated_at),
+                        updated_at_iso: iso_utc(current_updated_at),
                     },
                 },
                 updated_by_name: row.get(12),
@@ -1037,8 +1035,8 @@ pub async fn journey_records_workspace(
                 attachment_name: comment.attachment_name,
                 attachment_mime: comment.attachment_mime,
                 attachments,
-                created_at: format_vietnam_datetime_short(comment.created_at),
-                created_at_iso: format_iso_utc(comment.created_at),
+                created_at: vietnam_datetime_short(comment.created_at),
+                created_at_iso: iso_utc(comment.created_at),
             }
         })
         .collect();
@@ -1053,89 +1051,6 @@ pub async fn journey_records_workspace(
         odontograms,
         comments,
     }))
-}
-
-fn treatment_status_label(status: &str) -> &'static str {
-    match status {
-        "DRAFT" => "Draft",
-        "PRESENTED" => "Presented",
-        "ACCEPTED" => "Accepted",
-        "IN_PROGRESS" => "In progress",
-        "COMPLETED" => "Completed",
-        "DECLINED" => "Declined",
-        _ => "Draft",
-    }
-}
-
-fn age_from_dob(dob: OffsetDateTime, now: OffsetDateTime) -> u32 {
-    let mut age = now.year() - dob.year();
-    let month_delta = i32::from(u8::from(now.month())) - i32::from(u8::from(dob.month()));
-    if month_delta < 0 || (month_delta == 0 && now.day() < dob.day()) {
-        age -= 1;
-    }
-    u32::try_from(age.max(0)).unwrap_or(0)
-}
-
-fn format_vietnam_date_iso(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{:04}-{:02}-{:02}",
-        vn.year(),
-        u8::from(vn.month()),
-        vn.day()
-    )
-}
-
-fn format_en_gb_vietnam_datetime(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    let month_short = match vn.month() {
-        Month::January => "Jan",
-        Month::February => "Feb",
-        Month::March => "Mar",
-        Month::April => "Apr",
-        Month::May => "May",
-        Month::June => "Jun",
-        Month::July => "Jul",
-        Month::August => "Aug",
-        Month::September => "Sept",
-        Month::October => "Oct",
-        Month::November => "Nov",
-        Month::December => "Dec",
-    };
-    format!(
-        "{} {} {}, {:02}:{:02}",
-        vn.day(),
-        month_short,
-        vn.year(),
-        vn.hour(),
-        vn.minute()
-    )
-}
-
-fn format_vietnam_datetime_short(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{:02}:{:02} {}/{}/{:02}",
-        vn.hour(),
-        vn.minute(),
-        vn.day(),
-        u8::from(vn.month()),
-        vn.year().rem_euclid(100)
-    )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
 }
 
 pub(crate) fn normalize_odontogram_data(value: &Value) -> Option<OdontogramData> {
@@ -1780,22 +1695,22 @@ mod tests {
     #[test]
     fn date_and_time_formatters_match_node_intl() {
         let jan = datetime!(2026-01-05 01:05:00 UTC);
-        assert_eq!(format_vietnam_date_iso(jan), "2026-01-05");
-        assert_eq!(format_en_gb_vietnam_datetime(jan), "5 Jan 2026, 08:05");
-        assert_eq!(format_vietnam_datetime_short(jan), "08:05 5/1/26");
-        assert_eq!(format_iso_utc(jan), "2026-01-05T01:05:00.000Z");
+        assert_eq!(vietnam_date_key(jan), "2026-01-05");
+        assert_eq!(vietnam_datetime_english(jan), "5 Jan 2026, 08:05");
+        assert_eq!(vietnam_datetime_short(jan), "08:05 5/1/26");
+        assert_eq!(iso_utc(jan), "2026-01-05T01:05:00.000Z");
 
         let sept = datetime!(2026-09-15 14:30:00 UTC);
-        assert_eq!(format_en_gb_vietnam_datetime(sept), "15 Sept 2026, 21:30");
-        assert_eq!(format_vietnam_datetime_short(sept), "21:30 15/9/26");
+        assert_eq!(vietnam_datetime_english(sept), "15 Sept 2026, 21:30");
+        assert_eq!(vietnam_datetime_short(sept), "21:30 15/9/26");
 
         let year_2005 = datetime!(2005-03-04 00:05:00 UTC);
-        assert_eq!(format_vietnam_datetime_short(year_2005), "07:05 4/3/05");
+        assert_eq!(vietnam_datetime_short(year_2005), "07:05 4/3/05");
 
         let rollover = datetime!(2026-12-31 17:00:00 UTC);
-        assert_eq!(format_vietnam_date_iso(rollover), "2027-01-01");
-        assert_eq!(format_en_gb_vietnam_datetime(rollover), "1 Jan 2027, 00:00");
-        assert_eq!(format_vietnam_datetime_short(rollover), "00:00 1/1/27");
+        assert_eq!(vietnam_date_key(rollover), "2027-01-01");
+        assert_eq!(vietnam_datetime_english(rollover), "1 Jan 2027, 00:00");
+        assert_eq!(vietnam_datetime_short(rollover), "00:00 1/1/27");
     }
 
     #[test]

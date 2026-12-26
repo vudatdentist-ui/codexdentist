@@ -93,6 +93,23 @@ pub fn to_utc_primitive(dt: OffsetDateTime) -> PrimitiveDateTime {
     PrimitiveDateTime::new(utc.date(), utc.time().truncate_to_millisecond())
 }
 
+/// Demo sessions have no user row to point at.
+pub fn database_actor_id(user_id: &str) -> Option<&str> {
+    if user_id.starts_with("demo-") {
+        None
+    } else {
+        Some(user_id)
+    }
+}
+
+pub fn map_unique_violation(err: tokio_postgres::Error, conflict_msg: &'static str) -> ApiError {
+    if err.code() == Some(&tokio_postgres::error::SqlState::UNIQUE_VIOLATION) {
+        ApiError::Conflict(conflict_msg)
+    } else {
+        ApiError::from(err)
+    }
+}
+
 pub struct AuditLogEntry<'a> {
     pub organization_id: &'a str,
     pub actor_id: Option<&'a str>,

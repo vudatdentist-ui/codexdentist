@@ -1,25 +1,17 @@
 use crate::AppState;
+use crate::dates::{VIETNAM, vietnam_date_short, vietnam_datetime_short, vietnam_time};
 use crate::db::to_utc_primitive;
 use crate::error::ApiResult;
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::money::format_vnd;
+use crate::permissions::{MUTABLE_TASK_ROLES, ViewKey, has_any_role};
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::State;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
-use time::macros::{offset, time};
+use time::macros::time;
 use time::{Date, Duration, OffsetDateTime, PrimitiveDateTime};
-
-const MUTABLE_TASK_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-    AppRole::Dentist,
-    AppRole::Hygienist,
-    AppRole::FrontDesk,
-    AppRole::Billing,
-];
 
 const CREDENTIAL_TEMPLATE_KEYS: &[&str] = &["PASSWORD_RESET", "STAFF_PASSWORD_SETUP"];
 
@@ -662,7 +654,7 @@ pub async fn dashboard(
         .map(|appt| DashboardAppointmentSummary {
             id: appt.id.clone(),
             clinic_id: appt.clinic_id.clone(),
-            time: format_vietnam_time(appt.starts_at),
+            time: vietnam_time(appt.starts_at),
             patient_name: appt.patient_name.clone(),
             provider_name: appt.provider_name.clone(),
             clinic_name: appt.clinic_name.clone(),
@@ -678,7 +670,7 @@ pub async fn dashboard(
         } else {
             None
         },
-        generated_at: format_vietnam_datetime(now),
+        generated_at: vietnam_datetime_short(now),
         metrics,
         flow,
         clinic_summaries,
@@ -739,8 +731,8 @@ pub async fn task_inbox(
         };
         let due_at = row
             .get::<_, Option<PrimitiveDateTime>>(4)
-            .map(|dt| format_vietnam_datetime(dt.assume_utc()));
-        let created_at = format_vietnam_datetime(row.get::<_, PrimitiveDateTime>(6).assume_utc());
+            .map(|dt| vietnam_datetime_short(dt.assume_utc()));
+        let created_at = vietnam_datetime_short(row.get::<_, PrimitiveDateTime>(6).assume_utc());
 
         items.push(TaskInboxItemSummary {
             id: format!("work-{id}"),
@@ -817,7 +809,7 @@ pub async fn task_inbox(
             title: row.get(1),
             detail,
             href: "/crm".to_owned(),
-            due_at: due_opt.map(format_vietnam_datetime),
+            due_at: due_opt.map(vietnam_datetime_short),
             patient_name,
             clinic_name: row.get(7),
             status: "OPEN".to_owned(),
@@ -869,7 +861,7 @@ pub async fn task_inbox(
             title: format!("Overdue {invoice_no}"),
             detail: format_vnd((amount - paid_amount).max(0.0)),
             href: "/billing".to_owned(),
-            due_at: Some(format_vietnam_date(due_date)),
+            due_at: Some(vietnam_date_short(due_date)),
             patient_name: Some(row.get(6)),
             clinic_name: Some(row.get(7)),
             status: row.get(5),
@@ -969,11 +961,11 @@ pub async fn task_inbox(
             title: format!("Leave request: {staff_name}"),
             detail: format!(
                 "{leave_type} {} - {}",
-                format_vietnam_date(starts_at),
-                format_vietnam_date(ends_at)
+                vietnam_date_short(starts_at),
+                vietnam_date_short(ends_at)
             ),
             href: "/staff".to_owned(),
-            due_at: Some(format_vietnam_date(starts_at)),
+            due_at: Some(vietnam_date_short(starts_at)),
             patient_name: None,
             clinic_name: row.get(6),
             status: row.get(2),
@@ -1021,7 +1013,7 @@ pub async fn task_inbox(
             title: format!("Appointment request: {patient_name}"),
             detail: row.get(1),
             href: "/schedule".to_owned(),
-            due_at: Some(format_vietnam_datetime(starts_at)),
+            due_at: Some(vietnam_datetime_short(starts_at)),
             patient_name: Some(patient_name),
             clinic_name: Some(row.get(5)),
             status: row.get(2),
@@ -1068,7 +1060,7 @@ pub async fn task_inbox(
             title: row.get(3),
             detail: "Learning assignment".to_owned(),
             href: "/learning".to_owned(),
-            due_at: Some(format_vietnam_date(assigned_at)),
+            due_at: Some(vietnam_date_short(assigned_at)),
             patient_name: None,
             clinic_name: row.get(4),
             status: row.get(1),
@@ -1131,8 +1123,8 @@ pub async fn task_inbox(
         let channel: String = row.get(5);
         let scheduled_at = row
             .get::<_, Option<PrimitiveDateTime>>(6)
-            .map(|dt| format_vietnam_datetime(dt.assume_utc()));
-        let created_at = format_vietnam_datetime(row.get::<_, PrimitiveDateTime>(7).assume_utc());
+            .map(|dt| vietnam_datetime_short(dt.assume_utc()));
+        let created_at = vietnam_datetime_short(row.get::<_, PrimitiveDateTime>(7).assume_utc());
         let metadata: Option<Value> = row.get(8);
 
         let action_url = metadata_action_url(metadata.as_ref());
@@ -1276,7 +1268,7 @@ pub async fn task_inbox(
         source: "database",
         can_mutate,
         message: None,
-        generated_at: format_vietnam_datetime(now),
+        generated_at: vietnam_datetime_short(now),
         chains,
         clinics,
         patients,
@@ -1288,7 +1280,7 @@ pub async fn task_inbox(
 fn vietnam_day_and_month_bounds(
     now_utc: OffsetDateTime,
 ) -> (OffsetDateTime, OffsetDateTime, OffsetDateTime) {
-    let vn = now_utc.to_offset(offset!(+7));
+    let vn = now_utc.to_offset(VIETNAM);
     let day_start = vn.replace_time(time!(00:00:00));
     let day_end = vn.replace_time(time!(23:59:59.999));
     let first_of_month = Date::from_calendar_date(vn.year(), vn.month(), 1)
@@ -1307,52 +1299,6 @@ fn compute_utilization(active: usize, chairs: usize) -> u32 {
     } else {
         pct as u32
     }
-}
-
-fn format_vnd(amount: f64) -> String {
-    let rounded = amount.round() as i64;
-    let negative = rounded < 0;
-    let digits = rounded.unsigned_abs().to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (idx, ch) in digits.chars().rev().enumerate() {
-        if idx > 0 && idx % 3 == 0 {
-            grouped.push('.');
-        }
-        grouped.push(ch);
-    }
-    let formatted: String = grouped.chars().rev().collect();
-    if negative {
-        format!("-{formatted}\u{00a0}₫")
-    } else {
-        format!("{formatted}\u{00a0}₫")
-    }
-}
-
-fn format_vietnam_time(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!("{:02}:{:02}", vn.hour(), vn.minute())
-}
-
-fn format_vietnam_date(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{}/{}/{:02}",
-        vn.day(),
-        u8::from(vn.month()),
-        vn.year() % 100
-    )
-}
-
-fn format_vietnam_datetime(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{:02}:{:02} {}/{}/{:02}",
-        vn.hour(),
-        vn.minute(),
-        vn.day(),
-        u8::from(vn.month()),
-        vn.year() % 100
-    )
 }
 
 fn metadata_action_url(metadata: Option<&Value>) -> Option<String> {

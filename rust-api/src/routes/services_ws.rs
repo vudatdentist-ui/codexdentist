@@ -1,20 +1,13 @@
 use crate::AppState;
+use crate::dates::{iso_utc, vietnam_date_key, vietnam_datetime_english};
 use crate::error::ApiError;
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::permissions::{AppRole, MUTABLE_SERVICE_ROLES, ViewKey, has_any_role};
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use time::macros::offset;
-use time::{Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
-
-const MUTABLE_SERVICE_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-    AppRole::Billing,
-];
+use time::{OffsetDateTime, PrimitiveDateTime};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -611,7 +604,7 @@ pub async fn services_workspace(
                 price: row.get(2),
                 currency: row.get(3),
                 active: row.get(4),
-                effective_from: format_vietnam_date_iso(effective_from),
+                effective_from: vietnam_date_key(effective_from),
             });
         }
 
@@ -744,8 +737,8 @@ pub async fn services_workspace(
                 assistant_primary_name: row.get(8),
                 assistant_secondary_name: row.get(9),
                 note: row.get(10),
-                occurred_at: format_vietnam_datetime_en_gb(occurred_at),
-                occurred_at_iso: format_iso_utc(occurred_at),
+                occurred_at: vietnam_datetime_english(occurred_at),
+                occurred_at_iso: iso_utc(occurred_at),
                 total_compensation_amount: total_comp.unwrap_or(0.0),
             });
         }
@@ -901,7 +894,7 @@ pub async fn services_workspace(
                 compensation_rule_version: ts.compensation_rule_version,
                 created_by_id: ts.created_by_id,
                 created_by_name: ts.created_by_name,
-                created_at: format_vietnam_date_iso(ts.created_at),
+                created_at: vietnam_date_key(ts.created_at),
                 steps,
                 progress_events,
             }
@@ -958,56 +951,6 @@ fn sort_service_steps(steps: &[RawServiceStep]) -> Vec<ServiceStepSummary> {
         .collect()
 }
 
-fn format_vietnam_date_iso(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{:04}-{:02}-{:02}",
-        vn.year(),
-        u8::from(vn.month()),
-        vn.day()
-    )
-}
-
-fn format_vietnam_datetime_en_gb(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    let month_short = match vn.month() {
-        Month::January => "Jan",
-        Month::February => "Feb",
-        Month::March => "Mar",
-        Month::April => "Apr",
-        Month::May => "May",
-        Month::June => "Jun",
-        Month::July => "Jul",
-        Month::August => "Aug",
-        Month::September => "Sept",
-        Month::October => "Oct",
-        Month::November => "Nov",
-        Month::December => "Dec",
-    };
-    format!(
-        "{} {} {}, {:02}:{:02}",
-        vn.day(),
-        month_short,
-        vn.year(),
-        vn.hour(),
-        vn.minute()
-    )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -1017,12 +960,12 @@ mod tests {
     #[test]
     fn formats_vietnam_dates_matching_node_intl() {
         let dt = datetime!(2026-04-05 02:07:00 UTC);
-        assert_eq!(format_vietnam_date_iso(dt), "2026-04-05");
-        assert_eq!(format_vietnam_datetime_en_gb(dt), "5 Apr 2026, 09:07");
-        assert_eq!(format_iso_utc(dt), "2026-04-05T02:07:00.000Z");
+        assert_eq!(vietnam_date_key(dt), "2026-04-05");
+        assert_eq!(vietnam_datetime_english(dt), "5 Apr 2026, 09:07");
+        assert_eq!(iso_utc(dt), "2026-04-05T02:07:00.000Z");
 
         let sept = datetime!(2026-09-05 02:07:00 UTC);
-        assert_eq!(format_vietnam_datetime_en_gb(sept), "5 Sept 2026, 09:07");
+        assert_eq!(vietnam_datetime_english(sept), "5 Sept 2026, 09:07");
     }
 
     #[test]

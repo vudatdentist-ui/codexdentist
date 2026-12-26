@@ -1,14 +1,15 @@
 use crate::AppState;
+use crate::dates::{VIETNAM, age_in_years, english_month, vietnam_date_key, vietnam_time};
 use crate::db::to_utc_primitive;
+use crate::demo_clinics::demo_clinic_defaults;
 use crate::error::ApiError;
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_role};
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use time::macros::offset;
-use time::{Duration, Month, OffsetDateTime, PrimitiveDateTime};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 
 const PATIENT_WORKSPACE_VIEWS: &[ViewKey] = &[
     ViewKey::Patients,
@@ -29,8 +30,6 @@ const MUTABLE_PATIENT_ROLES: &[AppRole] = &[
     AppRole::Hygienist,
     AppRole::FrontDesk,
 ];
-
-const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -123,15 +122,6 @@ pub struct StaffDirectoryItem {
     pub full_name: String,
     pub active: bool,
     pub role_assignments: Vec<StaffDirectoryRoleAssignment>,
-}
-
-struct DemoClinicDefaults {
-    doctors: usize,
-    today_visits: u32,
-    utilization: u32,
-    production: u64,
-    collection: u64,
-    pending_claims: u32,
 }
 
 struct RawPatientRow {
@@ -594,7 +584,7 @@ pub async fn patients_workspace(
             let consent_version = latest_consent.map(|c| c.version.clone());
             let consent_signed_at = latest_consent
                 .and_then(|c| c.signed_at)
-                .map(format_vietnam_date_input);
+                .map(vietnam_date_key);
 
             let consent_history: Vec<PatientConsentHistoryItem> = consents
                 .iter()
@@ -602,8 +592,8 @@ pub async fn patients_workspace(
                     id: item.id.clone(),
                     status: consent_label(Some(item), now),
                     version: item.version.clone(),
-                    signed_at: item.signed_at.map(format_vietnam_date_input),
-                    recorded_at: format_vietnam_date_input(item.created_at),
+                    signed_at: item.signed_at.map(vietnam_date_key),
+                    recorded_at: vietnam_date_key(item.created_at),
                     channel: item.channel.clone(),
                 })
                 .collect();
@@ -632,7 +622,7 @@ pub async fn patients_workspace(
                 name: patient.full_name,
                 age: patient
                     .date_of_birth
-                    .map_or(0, |dob| age_from_dob(dob, now)),
+                    .map_or(0, |dob| age_in_years(dob, now)),
                 phone: patient.phone,
                 email: patient.email,
                 reminder_enabled: patient.reminder_enabled,
@@ -641,7 +631,7 @@ pub async fn patients_workspace(
                 lead_source: patient.lead_source,
                 city: patient.city,
                 clinic_id: patient.clinic_id,
-                date_of_birth: patient.date_of_birth.map(format_vietnam_date_input),
+                date_of_birth: patient.date_of_birth.map(vietnam_date_key),
                 guardian_name: patient.guardian_name,
                 address: patient.address,
                 national_id: patient.national_id,
@@ -751,44 +741,6 @@ pub async fn staff_directory(
     Ok(Json(items))
 }
 
-fn demo_clinic_defaults(clinic_id: &str) -> Option<DemoClinicDefaults> {
-    match clinic_id {
-        "hcm-q1" => Some(DemoClinicDefaults {
-            doctors: 11,
-            today_visits: 64,
-            utilization: 86,
-            production: 284_000_000,
-            collection: 221_000_000,
-            pending_claims: 18,
-        }),
-        "hn-tayho" => Some(DemoClinicDefaults {
-            doctors: 8,
-            today_visits: 43,
-            utilization: 78,
-            production: 176_000_000,
-            collection: 149_000_000,
-            pending_claims: 11,
-        }),
-        "dn-haichau" => Some(DemoClinicDefaults {
-            doctors: 6,
-            today_visits: 31,
-            utilization: 72,
-            production: 119_000_000,
-            collection: 101_000_000,
-            pending_claims: 7,
-        }),
-        "ct-ninhkieu" => Some(DemoClinicDefaults {
-            doctors: 5,
-            today_visits: 26,
-            utilization: 69,
-            production: 87_000_000,
-            collection: 76_000_000,
-            pending_claims: 4,
-        }),
-        _ => None,
-    }
-}
-
 fn consent_label(consent: Option<&RawConsentRow>, now: OffsetDateTime) -> &'static str {
     let Some(item) = consent else {
         return "Needs renewal";
@@ -839,47 +791,13 @@ fn compute_patient_due_amount(services: &[ServiceBillingRow]) -> f64 {
     (minimum_due_amount - paid_amount).max(0.0)
 }
 
-fn age_from_dob(dob: OffsetDateTime, now: OffsetDateTime) -> u32 {
-    let mut age = now.year() - dob.year();
-    let month_delta = i32::from(u8::from(now.month())) - i32::from(u8::from(dob.month()));
-    if month_delta < 0 || (month_delta == 0 && now.day() < dob.day()) {
-        age -= 1;
-    }
-    u32::try_from(age.max(0)).unwrap_or(0)
-}
-
-fn format_vietnam_date_input(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{:04}-{:02}-{:02}",
-        vn.year(),
-        u8::from(vn.month()),
-        vn.day()
-    )
-}
-
 fn format_en_gb_vietnam_appointment(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    let month = match vn.month() {
-        Month::January => "Jan",
-        Month::February => "Feb",
-        Month::March => "Mar",
-        Month::April => "Apr",
-        Month::May => "May",
-        Month::June => "Jun",
-        Month::July => "Jul",
-        Month::August => "Aug",
-        Month::September => "Sept",
-        Month::October => "Oct",
-        Month::November => "Nov",
-        Month::December => "Dec",
-    };
+    let vn = dt.to_offset(VIETNAM);
     format!(
-        "{:02} {}, {:02}:{:02}",
+        "{:02} {}, {}",
         vn.day(),
-        month,
-        vn.hour(),
-        vn.minute()
+        english_month(vn.month()),
+        vietnam_time(dt)
     )
 }
 
@@ -902,15 +820,15 @@ mod tests {
             format_en_gb_vietnam_appointment(midnight_vn),
             "01 Jan, 00:00"
         );
-        assert_eq!(format_vietnam_date_input(midnight_vn), "2027-01-01");
+        assert_eq!(vietnam_date_key(midnight_vn), "2027-01-01");
     }
 
     #[test]
     fn age_and_consent_and_treatment_progress_match_ts() {
         let now = datetime!(2026-05-10 00:00:00 UTC);
-        assert_eq!(age_from_dob(datetime!(1990-05-10 00:00:00 UTC), now), 36);
-        assert_eq!(age_from_dob(datetime!(1990-05-11 00:00:00 UTC), now), 35);
-        assert_eq!(age_from_dob(datetime!(2030-01-01 00:00:00 UTC), now), 0);
+        assert_eq!(age_in_years(datetime!(1990-05-10 00:00:00 UTC), now), 36);
+        assert_eq!(age_in_years(datetime!(1990-05-11 00:00:00 UTC), now), 35);
+        assert_eq!(age_in_years(datetime!(2030-01-01 00:00:00 UTC), now), 0);
 
         let granted = RawConsentRow {
             id: "c1".to_owned(),

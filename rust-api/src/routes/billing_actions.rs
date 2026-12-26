@@ -1,8 +1,14 @@
 use crate::AppState;
+use crate::dates::{VIETNAM, end_of_day_or, iso_utc};
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::input::{MAX_ID_LEN, optional_text, required_text};
+use crate::money::{
+    MoneyInput, cents_to_f64, json_value_to_cents, parse_money_cents, receipt_commission_cents,
+};
 use crate::permissions::{ActionKey, ViewKey};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
@@ -12,26 +18,14 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use time::macros::{offset, time};
-use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::{IsolationLevel, Transaction};
 
-const MAX_ID_LEN: usize = 128;
 const MAX_TEXT_LEN: usize = 500;
 const MAX_NOTE_LEN: usize = 1000;
 const MAX_REF_LEN: usize = 150;
-const MAX_MONEY_CENTS: i64 = 999_999_999_999; // DECIMAL(12,2) max: 9,999,999,999.99
-
 const RECEIPT_METHODS: &[&str] = &["cash", "card", "bank_transfer", "credit_balance"];
 const EXTERNAL_PAYMENT_METHODS: &[&str] = &["cash", "card", "bank_transfer"];
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum MoneyInput {
-    Int(i64),
-    Float(f64),
-    Text(String),
-}
 
 // ============================================================================
 // Request & Response DTOs (11 Billing Actions)
@@ -245,15 +239,18 @@ pub async fn create_invoice(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceCreate)?;
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
     let amount_cents = parse_money_cents(&payload.amount)?;
     if amount_cents <= 0 {
         return Err(ApiError::BadRequest("Invoice amount must be positive."));
     }
 
     let now_utc = OffsetDateTime::now_utc();
-    let due_date_utc =
-        parse_end_of_date_vietnam(payload.due_date.as_deref(), || now_utc + Duration::days(7))?;
+    let due_date_utc = end_of_day_or(
+        payload.due_date.as_deref(),
+        now_utc + Duration::days(7),
+        "Invalid date value.",
+    )?;
 
     let org_id = &auth.session.organization_id;
     let accessible_clinics = &auth.accessible_clinic_ids;
@@ -372,7 +369,7 @@ pub async fn record_payment(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingPaymentRecord)?;
 
-    let invoice_no = require_non_empty(
+    let invoice_no = required_text(
         &payload.invoice_no,
         MAX_ID_LEN,
         "Invoice number is required.",
@@ -623,7 +620,7 @@ async fn record_service_collection(
         auth.require_action(ActionKey::BillingBalanceAllocate)?;
     }
 
-    let treatment_service_id = require_non_empty(
+    let treatment_service_id = required_text(
         &payload.treatment_service_id,
         MAX_ID_LEN,
         "Treatment service ID is required.",
@@ -637,7 +634,7 @@ async fn record_service_collection(
     if !is_credit_balance && input_amount_cents.is_none_or(|cents| cents <= 0) {
         return Err(ApiError::BadRequest("Payment amount must be positive."));
     }
-    let reference = normalize_optional(
+    let reference = optional_text(
         payload.reference.as_deref(),
         MAX_REF_LEN,
         "Reference is too long.",
@@ -983,7 +980,7 @@ pub async fn record_patient_receipt(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingReceiptRecord)?;
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
     let amount_cents = parse_money_cents(&payload.amount)?;
     if amount_cents <= 0 {
         return Err(ApiError::BadRequest("Receipt amount must be positive."));
@@ -993,12 +990,12 @@ pub async fn record_patient_receipt(
         Some("bank_transfer") => "bank_transfer",
         _ => "cash",
     };
-    let reference = normalize_optional(
+    let reference = optional_text(
         payload.reference.as_deref(),
         MAX_REF_LEN,
         "Reference is too long.",
     )?;
-    let note = normalize_optional(payload.note.as_deref(), MAX_TEXT_LEN, "Note is too long.")?;
+    let note = optional_text(payload.note.as_deref(), MAX_TEXT_LEN, "Note is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let accessible_clinics = &auth.accessible_clinic_ids;
@@ -1108,7 +1105,7 @@ pub async fn issue_service_invoice(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceIssue)?;
 
-    let treatment_service_id = require_non_empty(
+    let treatment_service_id = required_text(
         &payload.treatment_service_id,
         MAX_ID_LEN,
         "Treatment service ID is required.",
@@ -1297,12 +1294,12 @@ pub async fn void_invoice(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceVoid)?;
 
-    let invoice_no = require_non_empty(
+    let invoice_no = required_text(
         &payload.invoice_no,
         MAX_ID_LEN,
         "Invoice number is required.",
     )?;
-    let reason = normalize_optional(
+    let reason = optional_text(
         payload.reason.as_deref(),
         MAX_TEXT_LEN,
         "Reason is too long.",
@@ -1613,7 +1610,7 @@ pub async fn adjust_invoice_amount(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceVoid)?;
 
-    let invoice_no = require_non_empty(
+    let invoice_no = required_text(
         &payload.invoice_no,
         MAX_ID_LEN,
         "Invoice number is required.",
@@ -1622,7 +1619,7 @@ pub async fn adjust_invoice_amount(
     if amount_cents <= 0 {
         return Err(ApiError::BadRequest("Invoice amount must be positive."));
     }
-    let reason = normalize_optional(
+    let reason = optional_text(
         payload.reason.as_deref(),
         MAX_TEXT_LEN,
         "Reason is too long.",
@@ -1791,7 +1788,7 @@ pub async fn record_invoice_refund(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingPaymentRefund)?;
 
-    let invoice_no = require_non_empty(
+    let invoice_no = required_text(
         &payload.invoice_no,
         MAX_ID_LEN,
         "Invoice number is required.",
@@ -1801,7 +1798,7 @@ pub async fn record_invoice_refund(
         return Err(ApiError::BadRequest("Refund amount must be positive."));
     }
     let method = parse_external_payment_method(payload.method.as_deref())?;
-    let reference = normalize_optional(
+    let reference = optional_text(
         payload.reference.as_deref(),
         MAX_REF_LEN,
         "Reference is too long.",
@@ -2077,14 +2074,18 @@ pub async fn create_payment_plan_reminder(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceCreate)?;
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
     let amount_cents = parse_money_cents(&payload.amount)?;
     if amount_cents <= 0 {
         return Err(ApiError::BadRequest("Reminder amount must be positive."));
     }
     let now_utc = OffsetDateTime::now_utc();
-    let scheduled_at_utc = parse_end_of_date_vietnam(payload.scheduled_at.as_deref(), || now_utc)?;
-    let note = normalize_optional(payload.note.as_deref(), MAX_NOTE_LEN, "Note is too long.")?;
+    let scheduled_at_utc = end_of_day_or(
+        payload.scheduled_at.as_deref(),
+        now_utc,
+        "Invalid date value.",
+    )?;
+    let note = optional_text(payload.note.as_deref(), MAX_NOTE_LEN, "Note is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let accessible_clinics = &auth.accessible_clinic_ids;
@@ -2171,7 +2172,7 @@ pub async fn create_payment_plan_reminder(
             metadata: Some(json!({
                 "patientId": patient_id,
                 "amount": cents_to_f64(amount_cents),
-                "scheduledAt": format_iso_utc(scheduled_at_utc),
+                "scheduledAt": iso_utc(scheduled_at_utc),
             })),
         },
     )
@@ -2202,7 +2203,7 @@ pub async fn create_payment_plan(
     auth.require_view(ViewKey::Billing)?;
     auth.require_action(ActionKey::BillingInvoiceCreate)?;
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
     let total_amount_cents = parse_money_cents(&payload.amount)?;
     if total_amount_cents <= 0 {
         return Err(ApiError::BadRequest(
@@ -2221,8 +2222,12 @@ pub async fn create_payment_plan(
         ));
     }
     let now_utc = OffsetDateTime::now_utc();
-    let first_due_utc = parse_end_of_date_vietnam(payload.first_due_at.as_deref(), || now_utc)?;
-    let note = normalize_optional(payload.note.as_deref(), MAX_NOTE_LEN, "Note is too long.")?;
+    let first_due_utc = end_of_day_or(
+        payload.first_due_at.as_deref(),
+        now_utc,
+        "Invalid date value.",
+    )?;
+    let note = optional_text(payload.note.as_deref(), MAX_NOTE_LEN, "Note is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let accessible_clinics = &auth.accessible_clinic_ids;
@@ -3187,20 +3192,6 @@ fn plan_refund_shares_cents(
         .collect())
 }
 
-/// Exact integer-cent parity with TS `receiptCommission(base, ratePercent, fixedAmount)`.
-/// Rounds to nearest whole VND (multiples of 100 cents), returning 0 when `base_cents <= 0`.
-pub fn receipt_commission_cents(base_cents: i64, rate_bp: i64, fixed_cents: i64) -> i64 {
-    if base_cents <= 0 {
-        return 0;
-    }
-    let scaled = i128::from(base_cents) * i128::from(rate_bp) + i128::from(fixed_cents) * 10_000;
-    if scaled <= 0 {
-        return 0;
-    }
-    let rounded_vnd = (scaled + 500_000) / 1_000_000;
-    i64::try_from(rounded_vnd * 100).unwrap_or(MAX_MONEY_CENTS)
-}
-
 fn split_installments_cents(total_cents: i64, count: i32) -> Vec<i64> {
     let count_i64 = i64::from(count.max(1));
     let base_cents = if total_cents >= count_i64 * 100 {
@@ -3293,170 +3284,6 @@ async fn upsert_credit_balance_increment(
 // Validation & Parsing Helpers (Exact Integer Cents)
 // ============================================================================
 
-pub fn parse_money_cents(input: &MoneyInput) -> ApiResult<i64> {
-    match input {
-        MoneyInput::Int(val) => {
-            if *val < 0 {
-                return Err(ApiError::BadRequest("Amount must not be negative."));
-            }
-            let cents = val
-                .checked_mul(100)
-                .ok_or(ApiError::BadRequest("Amount is out of range."))?;
-            if cents > MAX_MONEY_CENTS {
-                return Err(ApiError::BadRequest("Amount exceeds maximum limit."));
-            }
-            Ok(cents)
-        }
-        MoneyInput::Float(val) => {
-            if !val.is_finite() || *val < 0.0 {
-                return Err(ApiError::BadRequest("Amount is invalid."));
-            }
-            let scaled = val * 100.0;
-            let rounded = scaled.round();
-            if (scaled - rounded).abs() > 1e-4 {
-                return Err(ApiError::BadRequest(
-                    "Amount must have at most two decimal places.",
-                ));
-            }
-            if rounded > MAX_MONEY_CENTS as f64 {
-                return Err(ApiError::BadRequest("Amount exceeds maximum limit."));
-            }
-            Ok(rounded as i64)
-        }
-        MoneyInput::Text(raw) => parse_money_text_cents(raw),
-    }
-}
-
-pub fn parse_money_text_cents(raw: &str) -> ApiResult<i64> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest("Amount is required."));
-    }
-    let compact: String = trimmed
-        .chars()
-        .filter(|ch| !ch.is_whitespace())
-        .collect::<String>()
-        .to_lowercase();
-    let stripped = compact
-        .strip_suffix("vnd")
-        .or_else(|| compact.strip_suffix('₫'))
-        .or_else(|| compact.strip_suffix('đ'))
-        .unwrap_or(&compact);
-
-    if stripped.is_empty() || stripped.starts_with('-') {
-        return Err(ApiError::BadRequest("Amount is invalid."));
-    }
-
-    // Check Vietnamese shorthand suffixes (k, nghin, ngan, ngàn, m, tr, trieu, triệu, ty, tỷ)
-    let suffixes: &[(&str, i64)] = &[
-        ("nghin", 1_000),
-        ("ngan", 1_000),
-        ("ngàn", 1_000),
-        ("trieu", 1_000_000),
-        ("triệu", 1_000_000),
-        ("tr", 1_000_000),
-        ("ty", 1_000_000_000),
-        ("tỷ", 1_000_000_000),
-        ("k", 1_000),
-        ("m", 1_000_000),
-    ];
-    for &(suffix, multiplier) in suffixes {
-        if let Some(prefix) = stripped.strip_suffix(suffix)
-            && !prefix.is_empty()
-        {
-            let normalized = prefix.replace(',', ".");
-            let val: f64 = normalized
-                .parse()
-                .map_err(|_| ApiError::BadRequest("Amount is invalid."))?;
-            if !val.is_finite() || val < 0.0 {
-                return Err(ApiError::BadRequest("Amount is invalid."));
-            }
-            let whole_vnd = (val * multiplier as f64).round();
-            if whole_vnd > (MAX_MONEY_CENTS / 100) as f64 {
-                return Err(ApiError::BadRequest("Amount exceeds maximum limit."));
-            }
-            return Ok(whole_vnd as i64 * 100);
-        }
-    }
-
-    // Grouped thousands like "2.000.000" or "2,000,000"
-    if is_grouped_thousands(stripped, '.') || is_grouped_thousands(stripped, ',') {
-        let digits: String = stripped.chars().filter(|ch| ch.is_ascii_digit()).collect();
-        let whole: i64 = digits
-            .parse()
-            .map_err(|_| ApiError::BadRequest("Amount is out of range."))?;
-        let cents = whole
-            .checked_mul(100)
-            .ok_or(ApiError::BadRequest("Amount is out of range."))?;
-        if cents > MAX_MONEY_CENTS {
-            return Err(ApiError::BadRequest("Amount exceeds maximum limit."));
-        }
-        return Ok(cents);
-    }
-
-    // Strict decimal string: digits with optional ".dd"
-    parse_strict_cents_str(stripped)
-        .filter(|c| (0..=MAX_MONEY_CENTS).contains(c))
-        .ok_or(ApiError::BadRequest("Amount is invalid."))
-}
-
-fn is_grouped_thousands(text: &str, sep: char) -> bool {
-    let parts: Vec<&str> = text.split(sep).collect();
-    if parts.len() < 2 {
-        return false;
-    }
-    let Some(first) = parts.first() else {
-        return false;
-    };
-    if first.is_empty() || first.len() > 3 || !first.bytes().all(|b| b.is_ascii_digit()) {
-        return false;
-    }
-    parts[1..]
-        .iter()
-        .all(|p| p.len() == 3 && p.bytes().all(|b| b.is_ascii_digit()))
-}
-
-pub fn parse_strict_cents_str(raw: &str) -> Option<i64> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let (negative, rest) = if let Some(r) = trimmed.strip_prefix('-') {
-        (true, r)
-    } else {
-        (false, trimmed)
-    };
-    let (whole_str, frac_str) = match rest.split_once('.') {
-        Some((w, f)) => (w, f),
-        None => (rest, ""),
-    };
-    if whole_str.is_empty()
-        || !whole_str.bytes().all(|b| b.is_ascii_digit())
-        || !frac_str.bytes().all(|b| b.is_ascii_digit())
-    {
-        return None;
-    }
-    if frac_str.len() > 2 && frac_str[2..].bytes().any(|b| b != b'0') {
-        return None;
-    }
-
-    let whole: i128 = whole_str.parse().ok()?;
-    let frac_bytes = frac_str.as_bytes();
-    let d1 = i128::from(frac_bytes.first().map_or(0, |b| b - b'0'));
-    let d2 = i128::from(frac_bytes.get(1).map_or(0, |b| b - b'0'));
-    let magnitude = whole.checked_mul(100)?.checked_add(d1 * 10 + d2)?;
-    let signed = if negative { -magnitude } else { magnitude };
-    i64::try_from(signed).ok()
-}
-
-fn json_value_to_cents(value: &Value) -> Option<i64> {
-    match value {
-        Value::Number(num) => parse_strict_cents_str(&num.to_string()),
-        Value::String(text) => parse_strict_cents_str(text),
-        _ => None,
-    }
-}
-
 fn parse_external_payment_method(raw: Option<&str>) -> ApiResult<&'static str> {
     let trimmed = raw.map_or("cash", str::trim);
     let candidate = if trimmed.is_empty() { "cash" } else { trimmed };
@@ -3474,59 +3301,6 @@ fn parse_receipt_method(raw: Option<&str>) -> &'static str {
         .copied()
         .find(|&m| m == candidate)
         .unwrap_or("cash")
-}
-
-fn require_non_empty(raw: &str, max_chars: usize, empty_msg: &'static str) -> ApiResult<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(empty_msg));
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional(
-    raw: Option<&str>,
-    max_chars: usize,
-    too_long_msg: &'static str,
-) -> ApiResult<Option<String>> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest(too_long_msg));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
-fn parse_end_of_date_vietnam<F>(raw: Option<&str>, fallback: F) -> ApiResult<OffsetDateTime>
-where
-    F: FnOnce() -> OffsetDateTime,
-{
-    let Some(value) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
-        return Ok(fallback());
-    };
-    let date = parse_calendar_date(value).ok_or(ApiError::BadRequest("Invalid date value."))?;
-    let local = date.with_time(time!(23:59:00)).assume_offset(offset!(+7));
-    Ok(local.to_offset(time::UtcOffset::UTC))
-}
-
-fn parse_calendar_date(value: &str) -> Option<Date> {
-    let parts: Vec<&str> = value.split('-').collect();
-    if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
-        return None;
-    }
-    let year: i32 = parts[0].parse().ok()?;
-    let month_num: u8 = parts[1].parse().ok()?;
-    let day: u8 = parts[2].parse().ok()?;
-    let month = Month::try_from(month_num).ok()?;
-    Date::from_calendar_date(year, month, day).ok()
 }
 
 fn service_invoice_description(
@@ -3568,39 +3342,13 @@ fn format_vnd_notification(cents: i64) -> String {
 }
 
 fn format_vietnam_short_date(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(offset!(+7));
+    let local = dt.to_offset(VIETNAM);
     format!(
         "{}/{}/{}",
         local.day(),
         u8::from(local.month()),
         local.year()
     )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(time::UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
-}
-
-fn cents_to_f64(cents: i64) -> f64 {
-    cents as f64 / 100.0
-}
-
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
 }
 
 #[cfg(test)]

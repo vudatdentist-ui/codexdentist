@@ -1,12 +1,24 @@
 use crate::AppState;
-use crate::db::{AuditLogEntry, generate_id, to_utc_primitive, write_audit_log};
+use crate::dates::{
+    end_of_day_or, iso_utc, vietnam_date, vietnam_date_key, vietnam_datetime,
+    vietnam_datetime_english,
+};
+use crate::db::{AuditLogEntry, database_actor_id, generate_id, to_utc_primitive, write_audit_log};
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{AppRole, RoleAssignment, ViewKey, can_use_all_clinics, has_any_role};
+use crate::input::{
+    FlexibleBool, FlexibleNumber, MAX_CODE_LEN, MAX_EMAIL_LEN, MAX_ID_LEN, optional_text,
+    required_text, round_2,
+};
+use crate::labels::{appointment_status_label, invoice_status_label, treatment_status_label};
+use crate::permissions::{
+    AppRole, MUTABLE_TASK_ROLES, RoleAssignment, ViewKey, can_use_all_clinics, has_any_role,
+};
 use crate::security::{extract_client_ip, extract_hostname, hash_password};
 use crate::session::{
     AppSession, AppSessionClinic, AuthContext, SESSION_TTL_SECONDS, format_session_set_cookie,
     generate_session_id, hash_session_token, sign_session_cookie, unix_millis,
 };
+use crate::tenant_slug::{is_valid_tenant_slug, slugify};
 use crate::uploads::{StoredFile, Submission, ensure_uploads_allowed, storage_root};
 use axum::Json;
 use axum::extract::State;
@@ -20,18 +32,15 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use subtle::ConstantTimeEq;
-use time::macros::{offset, time};
-use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
+use time::macros::time;
+use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::{Client, IsolationLevel, Transaction};
 use zeroize::Zeroizing;
 
-const MAX_ID_LEN: usize = 128;
-const MAX_CODE_LEN: usize = 64;
 const MAX_SHORT_TEXT_LEN: usize = 200;
 const MAX_TITLE_LEN: usize = 300;
 const MAX_BODY_LEN: usize = 10_000;
 const MAX_URL_LEN: usize = 2_000;
-const MAX_EMAIL_LEN: usize = 254;
 const MAX_PASSWORD_LEN: usize = 512;
 const MIN_RESET_PASSWORD_LEN: usize = 10;
 const MIN_SIGNUP_PASSWORD_LEN: usize = 12;
@@ -78,16 +87,6 @@ const PORTAL_MUTATE_ROLES: &[AppRole] = &[
     AppRole::Patient,
 ];
 
-const MUTABLE_TASK_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-    AppRole::Dentist,
-    AppRole::Hygienist,
-    AppRole::FrontDesk,
-    AppRole::Billing,
-];
-
 const LEARNING_TYPES: &[&str] = &["BOOK", "ARTICLE", "VIDEO", "COURSE", "CHECKLIST", "POLICY"];
 
 const ENROLLMENT_STATUSES: &[&str] = &["ASSIGNED", "IN_PROGRESS", "COMPLETED", "EXPIRED"];
@@ -110,52 +109,9 @@ const STAFF_ROLE_STRINGS: &[&str] = &[
     "BILLING",
 ];
 
-const RESERVED_TENANT_SLUGS: &[&str] = &[
-    "admin",
-    "api",
-    "app",
-    "assets",
-    "billing",
-    "demo",
-    "docs",
-    "mail",
-    "odontogram",
-    "status",
-    "static",
-    "support",
-    "www",
-];
-
 // ============================================================================
 // Flexible Input Helpers
 // ============================================================================
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleNumber {
-    Int(i64),
-    Float(f64),
-    Text(String),
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleBool {
-    Bool(bool),
-    Text(String),
-}
-
-impl FlexibleBool {
-    fn as_bool(&self) -> bool {
-        match self {
-            Self::Bool(v) => *v,
-            Self::Text(raw) => matches!(
-                raw.trim().to_lowercase().as_str(),
-                "on" | "true" | "1" | "yes"
-            ),
-        }
-    }
-}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
@@ -862,7 +818,7 @@ pub async fn learning_workspace(
                     size_bytes: row.get(8),
                     preview_url: row.get(9),
                     thumbnail_url: row.get(10),
-                    created_at: format_vietnam_short_datetime(created_at.assume_utc()),
+                    created_at: vietnam_datetime(created_at.assume_utc()),
                 });
         }
 
@@ -914,12 +870,12 @@ pub async fn learning_workspace(
                 body: row.get(7),
                 media_url: row.get(8),
                 duration_minutes: row.get(9),
-                published_at: published_at.map(|dt| format_vietnam_short_date(dt.assume_utc())),
+                published_at: published_at.map(|dt| vietnam_date(dt.assume_utc())),
                 active: row.get(11),
                 assets,
                 enrollment_count,
                 completed_count,
-                created_at: format_vietnam_short_datetime(created_at.assume_utc()),
+                created_at: vietnam_datetime(created_at.assume_utc()),
             }
         })
         .collect();
@@ -970,9 +926,9 @@ pub async fn learning_workspace(
                 user_name: row.get(7),
                 assigned_by_name: row.get(8),
                 status: row.get(9),
-                assigned_at: format_vietnam_short_datetime(assigned_at.assume_utc()),
-                started_at: started_at.map(|dt| format_vietnam_short_datetime(dt.assume_utc())),
-                completed_at: completed_at.map(|dt| format_vietnam_short_datetime(dt.assume_utc())),
+                assigned_at: vietnam_datetime(assigned_at.assume_utc()),
+                started_at: started_at.map(|dt| vietnam_datetime(dt.assume_utc())),
+                completed_at: completed_at.map(|dt| vietnam_datetime(dt.assume_utc())),
                 score: row.get(13),
             }
         })
@@ -1008,20 +964,36 @@ pub async fn create_learning_content(
 
     let content_type = normalize_learning_type(&payload.content_type)
         .ok_or(ApiError::BadRequest("Unsupported learning content type."))?;
-    let title = require_non_empty(&payload.title, MAX_TITLE_LEN, "Content title is required.")?;
-    let summary = normalize_optional(payload.summary.as_deref(), MAX_BODY_LEN)?;
+    let title = required_text(&payload.title, MAX_TITLE_LEN, "Content title is required.")?;
+    let summary = optional_text(
+        payload.summary.as_deref(),
+        MAX_BODY_LEN,
+        "Input field exceeds maximum length.",
+    )?;
     let duration_minutes = parse_optional_nonneg_i32(payload.duration_minutes.as_ref())?;
     let (resource_lines, first_resource_url) =
         format_learning_resources(payload.resources.as_deref().unwrap_or(&[]))?;
-    let base_body = normalize_optional(payload.body.as_deref(), MAX_BODY_LEN)?;
+    let base_body = optional_text(
+        payload.body.as_deref(),
+        MAX_BODY_LEN,
+        "Input field exceeds maximum length.",
+    )?;
     let combined_body = combine_learning_body(base_body, resource_lines);
-    let raw_media_url =
-        normalize_optional(payload.media_url.as_deref(), MAX_URL_LEN)?.or(first_resource_url);
+    let raw_media_url = optional_text(
+        payload.media_url.as_deref(),
+        MAX_URL_LEN,
+        "Input field exceeds maximum length.",
+    )?
+    .or(first_resource_url);
     let media_url = validate_optional_safe_url(raw_media_url)?;
     let clinic_id = normalize_scoped_clinic_id(payload.clinic_id.as_deref(), &auth)?;
 
-    let raw_code =
-        normalize_optional(payload.code.as_deref(), MAX_CODE_LEN)?.map(|s| s.to_uppercase());
+    let raw_code = optional_text(
+        payload.code.as_deref(),
+        MAX_CODE_LEN,
+        "Input field exceeds maximum length.",
+    )?
+    .map(|s| s.to_uppercase());
     let published = payload
         .published
         .as_ref()
@@ -1167,8 +1139,8 @@ pub async fn assign_learning_content(
         return Err(ApiError::Forbidden);
     }
 
-    let content_id = require_non_empty(&payload.content_id, MAX_ID_LEN, "Content ID is required.")?;
-    let user_id = require_non_empty(&payload.user_id, MAX_ID_LEN, "User ID is required.")?;
+    let content_id = required_text(&payload.content_id, MAX_ID_LEN, "Content ID is required.")?;
+    let user_id = required_text(&payload.user_id, MAX_ID_LEN, "User ID is required.")?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -1336,7 +1308,7 @@ pub async fn update_learning_enrollment_status(
         return Err(ApiError::Forbidden);
     }
 
-    let enrollment_id = require_non_empty(
+    let enrollment_id = required_text(
         &payload.enrollment_id,
         MAX_ID_LEN,
         "Enrollment ID is required.",
@@ -1541,7 +1513,7 @@ pub async fn community_workspace(
                     id: row.get(0),
                     author: row.get(2),
                     body: row.get(3),
-                    created_at: format_vietnam_medium_datetime(created_at.assume_utc()),
+                    created_at: vietnam_datetime_english(created_at.assume_utc()),
                 });
         }
     }
@@ -1565,7 +1537,7 @@ pub async fn community_workspace(
                 body: row.get(6),
                 tags: row.get(7),
                 replies,
-                created_at: format_vietnam_medium_datetime(created_at.assume_utc()),
+                created_at: vietnam_datetime_english(created_at.assume_utc()),
                 comments,
             }
         })
@@ -1597,8 +1569,8 @@ pub async fn create_community_post(
         return Err(ApiError::Forbidden);
     }
 
-    let title = require_non_empty(&payload.title, MAX_TITLE_LEN, "Post title is required.")?;
-    let body = require_non_empty(&payload.body, MAX_BODY_LEN, "Post body is required.")?;
+    let title = required_text(&payload.title, MAX_TITLE_LEN, "Post title is required.")?;
+    let body = required_text(&payload.body, MAX_BODY_LEN, "Post body is required.")?;
     let post_type = normalize_post_type(&payload.post_type)
         .ok_or(ApiError::BadRequest("Unsupported community post type."))?;
     let tags = parse_lowercase_tags(payload.tags.as_ref(), 6);
@@ -1695,8 +1667,8 @@ pub async fn add_community_comment(
         return Err(ApiError::Forbidden);
     }
 
-    let post_id = require_non_empty(&payload.post_id, MAX_ID_LEN, "Post ID is required.")?;
-    let body = require_non_empty(&payload.body, MAX_BODY_LEN, "Comment body is required.")?;
+    let post_id = required_text(&payload.post_id, MAX_ID_LEN, "Post ID is required.")?;
+    let body = required_text(&payload.body, MAX_BODY_LEN, "Comment body is required.")?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -1780,7 +1752,7 @@ pub async fn delete_community_post(
         return Err(ApiError::Forbidden);
     }
 
-    let post_id = require_non_empty(&payload.post_id, MAX_ID_LEN, "Post ID is required.")?;
+    let post_id = required_text(&payload.post_id, MAX_ID_LEN, "Post ID is required.")?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -2020,7 +1992,7 @@ pub async fn patient_portal_workspace(
             let duration = ((ends - starts).whole_seconds() + 30) / 60;
             PortalAppointmentSummary {
                 id: row.get(0),
-                time: format_vietnam_medium_datetime(starts),
+                time: vietnam_datetime_english(starts),
                 patient: patient_name.clone(),
                 patient_id: patient_id.clone(),
                 clinic_id: patient_clinic_id.clone(),
@@ -2031,8 +2003,8 @@ pub async fn patient_portal_workspace(
                 procedure: row.get(7),
                 status: appointment_status_label(&status_raw),
                 duration: duration.max(0),
-                starts_at: format_iso_utc(starts),
-                ends_at: format_iso_utc(ends),
+                starts_at: iso_utc(starts),
+                ends_at: iso_utc(ends),
             }
         })
         .collect();
@@ -2062,7 +2034,7 @@ pub async fn patient_portal_workspace(
                 amount: row.get(1),
                 paid_amount: row.get(2),
                 status: invoice_status_label(&status_raw, due_dt, now_dt),
-                due: format_vietnam_iso_date(due_dt),
+                due: vietnam_date_key(due_dt),
             }
         })
         .collect();
@@ -2140,7 +2112,7 @@ pub async fn patient_portal_workspace(
                 estimated_cost: row.get(3),
                 patient_share: row.get(4),
                 tasks,
-                created_at: format_iso_utc(created_dt),
+                created_at: iso_utc(created_dt),
             }
         })
         .collect();
@@ -2176,7 +2148,7 @@ pub async fn patient_portal_workspace(
                 file_name: row.get(3),
                 mime_type: row.get(4),
                 url,
-                created_at: format_vietnam_medium_datetime(created_dt),
+                created_at: vietnam_datetime_english(created_dt),
             }
         })
         .collect();
@@ -2223,7 +2195,7 @@ pub async fn patient_portal_workspace(
                 current_progress_percent: row.get(6),
                 collected_amount,
                 remaining_amount: (final_price - collected_amount).max(0.0),
-                updated_at: format_vietnam_medium_datetime(updated_dt),
+                updated_at: vietnam_datetime_english(updated_dt),
             }
         })
         .collect();
@@ -2264,7 +2236,7 @@ pub async fn confirm_portal_appointment(
 ) -> ApiResult<Json<ConfirmPortalAppointmentResponse>> {
     auth.require_view(ViewKey::PatientApp)?;
 
-    let appointment_id = require_non_empty(
+    let appointment_id = required_text(
         &payload.appointment_id,
         MAX_ID_LEN,
         "Appointment ID is required.",
@@ -2366,7 +2338,7 @@ pub async fn accept_portal_treatment(
 ) -> ApiResult<Json<AcceptPortalTreatmentResponse>> {
     auth.require_view(ViewKey::PatientApp)?;
 
-    let plan_id = require_non_empty(
+    let plan_id = required_text(
         &payload.plan_id,
         MAX_ID_LEN,
         "Treatment plan ID is required.",
@@ -2461,7 +2433,7 @@ pub async fn renew_portal_consent(
 ) -> ApiResult<(StatusCode, Json<RenewPortalConsentResponse>)> {
     auth.require_view(ViewKey::PatientApp)?;
 
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -2564,17 +2536,21 @@ pub async fn create_in_app_notification(
         return Err(ApiError::Forbidden);
     }
 
-    let subject = require_non_empty(
+    let subject = required_text(
         &payload.subject,
         MAX_TITLE_LEN,
         "Notification subject is required.",
     )?;
-    let body = require_non_empty(
+    let body = required_text(
         &payload.body,
         MAX_BODY_LEN,
         "Notification body is required.",
     )?;
-    let raw_action_url = normalize_optional(payload.action_url.as_deref(), MAX_URL_LEN)?;
+    let raw_action_url = optional_text(
+        payload.action_url.as_deref(),
+        MAX_URL_LEN,
+        "Input field exceeds maximum length.",
+    )?;
     let safe_action_url = raw_action_url.filter(|u| is_safe_relative_path(u));
     let priority = normalize_priority(payload.priority.as_deref());
 
@@ -2824,15 +2800,31 @@ pub async fn create_work_item(
         return Err(ApiError::Forbidden);
     }
 
-    let title = require_non_empty(&payload.title, MAX_TITLE_LEN, "Task title is required.")?;
-    let detail = normalize_optional(payload.detail.as_deref(), MAX_BODY_LEN)?;
-    let patient_id = normalize_optional(payload.patient_id.as_deref(), MAX_ID_LEN)?;
-    let assigned_to_id = normalize_optional(payload.assigned_to_id.as_deref(), MAX_ID_LEN)?;
-    let requested_clinic_id = normalize_optional(payload.clinic_id.as_deref(), MAX_ID_LEN)?;
+    let title = required_text(&payload.title, MAX_TITLE_LEN, "Task title is required.")?;
+    let detail = optional_text(
+        payload.detail.as_deref(),
+        MAX_BODY_LEN,
+        "Input field exceeds maximum length.",
+    )?;
+    let patient_id = optional_text(
+        payload.patient_id.as_deref(),
+        MAX_ID_LEN,
+        "Input field exceeds maximum length.",
+    )?;
+    let assigned_to_id = optional_text(
+        payload.assigned_to_id.as_deref(),
+        MAX_ID_LEN,
+        "Input field exceeds maximum length.",
+    )?;
+    let requested_clinic_id = optional_text(
+        payload.clinic_id.as_deref(),
+        MAX_ID_LEN,
+        "Input field exceeds maximum length.",
+    )?;
     let priority = normalize_priority(payload.priority.as_deref());
 
     let now_dt = OffsetDateTime::now_utc();
-    let due_at_dt = parse_end_of_date_vietnam(payload.due_at.as_deref(), || now_dt)?;
+    let due_at_dt = end_of_day_or(payload.due_at.as_deref(), now_dt, "Invalid due date value.")?;
     let due_at = to_utc_primitive(due_at_dt);
     let now = to_utc_primitive(now_dt);
 
@@ -2961,7 +2953,7 @@ pub async fn complete_work_item(
         return Err(ApiError::Forbidden);
     }
 
-    let work_item_id = require_non_empty(
+    let work_item_id = required_text(
         &payload.work_item_id,
         MAX_ID_LEN,
         "Work item ID is required.",
@@ -3028,7 +3020,7 @@ pub async fn retry_failed_notification(
         return Err(ApiError::Forbidden);
     }
 
-    let notification_id = require_non_empty(
+    let notification_id = required_text(
         &payload.notification_id,
         MAX_ID_LEN,
         "Notification ID is required.",
@@ -3745,10 +3737,7 @@ async fn create_organization_workspace_tx(
     } else {
         "first-run"
     };
-    let expires_iso = input
-        .demo_expires_at
-        .or(input.trial_ends_at)
-        .map(format_iso_utc);
+    let expires_iso = input.demo_expires_at.or(input.trial_ends_at).map(iso_utc);
 
     write_audit_log(
         tx,
@@ -4530,39 +4519,6 @@ fn random_base64url(num_bytes: usize) -> ApiResult<String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
-}
-
-fn require_non_empty(raw: &str, max_chars: usize, empty_msg: &'static str) -> ApiResult<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(empty_msg));
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional(raw: Option<&str>, max_chars: usize) -> ApiResult<Option<String>> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
 fn dedup_non_empty(values: &[String], max_chars: usize) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
@@ -4687,60 +4643,42 @@ fn parse_lowercase_tags(input: Option<&TagsInput>, limit: usize) -> Vec<String> 
 }
 
 fn parse_optional_nonneg_i32(input: Option<&FlexibleNumber>) -> ApiResult<Option<i32>> {
-    let Some(num) = input else {
+    let Some(minutes) = optional_number(input, "Duration must be a valid number.")? else {
         return Ok(None);
     };
-    let parsed: i64 = match num {
-        FlexibleNumber::Int(v) => *v,
-        FlexibleNumber::Float(v) => {
-            if !v.is_finite() {
-                return Err(ApiError::BadRequest("Duration must be a valid number."));
-            }
-            v.round() as i64
-        }
-        FlexibleNumber::Text(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Ok(None);
-            }
-            let f: f64 = trimmed
-                .parse()
-                .map_err(|_| ApiError::BadRequest("Duration must be a valid number."))?;
-            if !f.is_finite() {
-                return Err(ApiError::BadRequest("Duration must be a valid number."));
-            }
-            f.round() as i64
-        }
-    };
-    if parsed < 0 || parsed > i64::from(i32::MAX) {
+    let rounded = minutes.round();
+    if !(0.0..=f64::from(i32::MAX)).contains(&rounded) {
         return Err(ApiError::BadRequest(
             "Duration must be a non-negative integer.",
         ));
     }
-    Ok(Some(parsed as i32))
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(Some(rounded as i32))
+}
+
+fn optional_number(
+    input: Option<&FlexibleNumber>,
+    invalid: &'static str,
+) -> ApiResult<Option<f64>> {
+    let number = match input {
+        None => return Ok(None),
+        Some(FlexibleNumber::String(raw)) if raw.trim().is_empty() => return Ok(None),
+        Some(FlexibleNumber::Number(number)) => Some(*number),
+        Some(FlexibleNumber::String(raw)) => raw.trim().parse().ok(),
+    };
+    match number {
+        Some(value) if value.is_finite() => Ok(Some(value)),
+        _ => Err(ApiError::BadRequest(invalid)),
+    }
 }
 
 fn parse_optional_score(input: Option<&FlexibleNumber>) -> ApiResult<Option<f64>> {
-    let Some(num) = input else {
-        return Ok(None);
-    };
-    let val = match num {
-        FlexibleNumber::Int(v) => *v as f64,
-        FlexibleNumber::Float(v) => *v,
-        FlexibleNumber::Text(raw) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Ok(None);
-            }
-            trimmed
-                .parse::<f64>()
-                .map_err(|_| ApiError::BadRequest("Score must be a valid number."))?
+    match optional_number(input, "Score must be a valid number.")? {
+        Some(score) if !(0.0..=100.0).contains(&score) => {
+            Err(ApiError::BadRequest("Score must be between 0 and 100."))
         }
-    };
-    if !val.is_finite() || !(0.0..=100.0).contains(&val) {
-        return Err(ApiError::BadRequest("Score must be between 0 and 100."));
+        score => Ok(score.map(round_2)),
     }
-    Ok(Some((val * 100.0).round() / 100.0))
 }
 
 fn format_learning_resources(
@@ -4750,7 +4688,12 @@ fn format_learning_resources(
     let mut first_url: Option<String> = None;
 
     for item in resources.iter().take(20) {
-        let Some(url) = normalize_optional(item.url.as_deref(), MAX_URL_LEN)? else {
+        let Some(url) = optional_text(
+            item.url.as_deref(),
+            MAX_URL_LEN,
+            "Input field exceeds maximum length.",
+        )?
+        else {
             continue;
         };
         let Some(safe_url) = validate_optional_safe_url(Some(url))? else {
@@ -4767,8 +4710,12 @@ fn format_learning_resources(
             "DOCUMENT" => "DOCUMENT",
             _ => "LINK",
         };
-        let title = normalize_optional(item.title.as_deref(), MAX_SHORT_TEXT_LEN)?
-            .unwrap_or_else(|| safe_url.clone());
+        let title = optional_text(
+            item.title.as_deref(),
+            MAX_SHORT_TEXT_LEN,
+            "Input field exceeds maximum length.",
+        )?
+        .unwrap_or_else(|| safe_url.clone());
         lines.push(format!("[{kind}] {title} | {safe_url}"));
         if first_url.is_none() {
             first_url = Some(safe_url);
@@ -4899,47 +4846,6 @@ pub fn is_valid_email(email: &str) -> bool {
         && !domain.ends_with('.')
 }
 
-pub fn is_valid_tenant_slug(value: &str) -> bool {
-    let slug = value.trim().to_lowercase();
-    let len = slug.len();
-    if !(3..=40).contains(&len)
-        || slug.contains("--")
-        || RESERVED_TENANT_SLUGS.contains(&slug.as_str())
-    {
-        return false;
-    }
-    let bytes = slug.as_bytes();
-    let starts_alnum = bytes.first().is_some_and(u8::is_ascii_alphanumeric);
-    let ends_alnum = bytes.last().is_some_and(u8::is_ascii_alphanumeric);
-    starts_alnum
-        && ends_alnum
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
-}
-
-pub fn slugify(value: &str) -> String {
-    let mut raw = String::with_capacity(value.len());
-    let mut prev_dash = true;
-    for ch in value.chars() {
-        let mapped = fold_vietnamese_char(ch);
-        if mapped.is_ascii_alphanumeric() {
-            raw.push(mapped.to_ascii_lowercase());
-            prev_dash = false;
-        } else if !prev_dash {
-            raw.push('-');
-            prev_dash = true;
-        }
-    }
-    let trimmed = raw.trim_matches('-');
-    trimmed
-        .chars()
-        .take(40)
-        .collect::<String>()
-        .trim_end_matches('-')
-        .to_owned()
-}
-
 fn generate_trial_slug(clinic_name: &str) -> ApiResult<String> {
     let base_full = slugify(clinic_name);
     let base: String = base_full
@@ -4962,69 +4868,6 @@ fn generate_trial_slug(clinic_name: &str) -> ApiResult<String> {
     }
 }
 
-fn fold_vietnamese_char(ch: char) -> char {
-    match ch {
-        'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ' | 'ẩ'
-        | 'ẫ' | 'ậ' | 'À' | 'Á' | 'Ả' | 'Ã' | 'Ạ' | 'Ă' | 'Ằ' | 'Ắ' | 'Ẳ' | 'Ẵ' | 'Ặ' | 'Â'
-        | 'Ầ' | 'Ấ' | 'Ẩ' | 'Ẫ' | 'Ậ' => 'a',
-        'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'È' | 'É' | 'Ẻ' | 'Ẽ'
-        | 'Ẹ' | 'Ê' | 'Ề' | 'Ế' | 'Ể' | 'Ễ' | 'Ệ' => 'e',
-        'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'Ì' | 'Í' | 'Ỉ' | 'Ĩ' | 'Ị' => 'i',
-        'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở'
-        | 'ỡ' | 'ợ' | 'Ò' | 'Ó' | 'Ỏ' | 'Õ' | 'Ọ' | 'Ô' | 'Ồ' | 'Ố' | 'Ổ' | 'Ỗ' | 'Ộ' | 'Ơ'
-        | 'Ờ' | 'Ớ' | 'Ở' | 'Ỡ' | 'Ợ' => 'o',
-        'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'Ù' | 'Ú' | 'Ủ' | 'Ũ'
-        | 'Ụ' | 'Ư' | 'Ừ' | 'Ứ' | 'Ử' | 'Ữ' | 'Ự' => 'u',
-        'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' | 'Ỳ' | 'Ý' | 'Ỷ' | 'Ỹ' | 'Ỵ' => 'y',
-        'đ' | 'Đ' => 'd',
-        other => other,
-    }
-}
-
-fn appointment_status_label(status: &str) -> &'static str {
-    match status {
-        "REQUESTED" => "Requested",
-        "CONFIRMED" => "Confirmed",
-        "ARRIVED" => "Arrived",
-        "IN_CHAIR" => "In chair",
-        "COMPLETED" => "Completed",
-        "CANCELLED" => "Cancelled",
-        "NO_SHOW" => "No-show",
-        _ => "Confirmed",
-    }
-}
-
-fn invoice_status_label(
-    status: &str,
-    due_date: OffsetDateTime,
-    now: OffsetDateTime,
-) -> &'static str {
-    if status != "PAID" && status != "VOID" && due_date < now {
-        return "Overdue";
-    }
-    match status {
-        "DRAFT" => "Draft",
-        "OPEN" => "Open",
-        "PARTIAL" => "Partial",
-        "PAID" => "Paid",
-        "OVERDUE" => "Overdue",
-        "VOID" => "Void",
-        _ => "Open",
-    }
-}
-
-fn treatment_status_label(status: &str) -> &'static str {
-    match status {
-        "DRAFT" => "Draft",
-        "PRESENTED" => "Presented",
-        "ACCEPTED" => "Accepted",
-        "IN_PROGRESS" => "In progress",
-        "COMPLETED" => "Completed",
-        "DECLINED" => "Declined",
-        _ => "Draft",
-    }
-}
-
 fn treatment_service_status_label(status: &str) -> String {
     match status {
         "PLANNED" => "Planned".to_owned(),
@@ -5033,102 +4876,6 @@ fn treatment_service_status_label(status: &str) -> String {
         "CANCELLED" => "Cancelled".to_owned(),
         other => other.to_owned(),
     }
-}
-
-fn parse_end_of_date_vietnam<F>(raw: Option<&str>, fallback: F) -> ApiResult<OffsetDateTime>
-where
-    F: FnOnce() -> OffsetDateTime,
-{
-    let Some(value) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
-        return Ok(fallback());
-    };
-    let date = parse_calendar_date(value).ok_or(ApiError::BadRequest("Invalid due date value."))?;
-    let local = date.with_time(time!(23:59:00)).assume_offset(offset!(+7));
-    Ok(local.to_offset(UtcOffset::UTC))
-}
-
-fn parse_calendar_date(value: &str) -> Option<Date> {
-    let parts: Vec<&str> = value.split('-').collect();
-    if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
-        return None;
-    }
-    let year: i32 = parts[0].parse().ok()?;
-    let month_num: u8 = parts[1].parse().ok()?;
-    let day: u8 = parts[2].parse().ok()?;
-    let month = Month::try_from(month_num).ok()?;
-    Date::from_calendar_date(year, month, day).ok()
-}
-
-fn format_vietnam_short_date(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(offset!(+7));
-    format!(
-        "{:02}/{:02}/{:04}",
-        local.day(),
-        u8::from(local.month()),
-        local.year()
-    )
-}
-
-fn format_vietnam_short_datetime(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(offset!(+7));
-    format!(
-        "{:02}:{:02} {:02}/{:02}/{:04}",
-        local.hour(),
-        local.minute(),
-        local.day(),
-        u8::from(local.month()),
-        local.year()
-    )
-}
-
-fn format_vietnam_medium_datetime(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(offset!(+7));
-    let month_short = match local.month() {
-        Month::January => "Jan",
-        Month::February => "Feb",
-        Month::March => "Mar",
-        Month::April => "Apr",
-        Month::May => "May",
-        Month::June => "Jun",
-        Month::July => "Jul",
-        Month::August => "Aug",
-        Month::September => "Sep",
-        Month::October => "Oct",
-        Month::November => "Nov",
-        Month::December => "Dec",
-    };
-    format!(
-        "{} {} {}, {:02}:{:02}",
-        local.day(),
-        month_short,
-        local.year(),
-        local.hour(),
-        local.minute()
-    )
-}
-
-fn format_vietnam_iso_date(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(offset!(+7));
-    format!(
-        "{:04}-{:02}-{:02}",
-        local.year(),
-        u8::from(local.month()),
-        local.day()
-    )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
 }
 
 #[cfg(test)]

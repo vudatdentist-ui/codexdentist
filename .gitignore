@@ -34,3 +34,5 @@ selfhost-notes/
 *.p12
 *.pfx
 public/fonts/*.ttf
+
+rust-api/target/

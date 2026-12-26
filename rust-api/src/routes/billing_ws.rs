@@ -1,6 +1,11 @@
 use crate::AppState;
+use crate::csv::{csv_cell, filename_part};
+use crate::dates::{iso_utc, vietnam_date_key};
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::input::non_empty;
+use crate::labels::invoice_status_label;
+use crate::money::{cents_text, cents_to_f64};
+use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_role};
 use crate::session::{AuthContext, unix_millis};
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -11,8 +16,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
-use time::macros::offset;
-use time::{Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
+use time::{OffsetDateTime, PrimitiveDateTime};
 
 const MUTABLE_BILLING_ROLES: &[AppRole] = &[
     AppRole::Owner,
@@ -21,8 +25,6 @@ const MUTABLE_BILLING_ROLES: &[AppRole] = &[
     AppRole::FrontDesk,
     AppRole::Billing,
 ];
-
-const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -292,7 +294,7 @@ pub async fn billing_workspace(
 ) -> Result<Json<BillingWorkspace>, ApiError> {
     auth.require_view(ViewKey::Billing)?;
 
-    let patient_id = normalize_optional_id(query.patient_id.as_deref());
+    let patient_id = non_empty(query.patient_id.as_deref());
     let workspace = load_billing_workspace(&state, &auth, patient_id).await?;
     Ok(Json(workspace))
 }
@@ -483,7 +485,7 @@ pub async fn printable_invoice(
                 amount: cents_to_f64(pay_row.get(0)),
                 method: payment_method_label(&method).to_owned(),
                 reference: pay_row.get(2),
-                paid_at: format_vietnam_date_iso(paid_at),
+                paid_at: vietnam_date_key(paid_at),
             }
         })
         .collect();
@@ -502,8 +504,8 @@ pub async fn printable_invoice(
         amount: cents_to_f64(amount_cents),
         paid_amount: cents_to_f64(paid_amount_cents),
         status: invoice_status_label(&status_raw, due_date, now),
-        due: format_vietnam_date_iso(due_date),
-        issued_at: format_vietnam_date_iso(created_at),
+        due: vietnam_date_key(due_date),
+        issued_at: vietnam_date_key(created_at),
         items,
         payments,
     }))
@@ -516,7 +518,7 @@ pub async fn export_billing_csv(
     auth.require_view(ViewKey::Billing)?;
 
     let now = OffsetDateTime::now_utc();
-    let generated_at = format_vietnam_date_iso(now);
+    let generated_at = vietnam_date_key(now);
     let clinic_ids = &auth.accessible_clinic_ids;
     let org_id = &auth.session.organization_id;
 
@@ -587,11 +589,11 @@ pub async fn export_billing_csv(
             .get(clinic_id.as_str())
             .copied()
             .unwrap_or((clinic_id.as_str(), ""));
-        let due_str = format_vietnam_date_iso(due_date);
+        let due_str = vietnam_date_key(due_date);
         let status = invoice_status_label(&status_raw, due_date, now);
-        let amount_str = format_cents_csv(amount_cents);
-        let paid_str = format_cents_csv(paid_cents);
-        let balance_str = format_cents_csv(balance_cents);
+        let amount_str = cents_text(amount_cents);
+        let paid_str = cents_text(paid_cents);
+        let balance_str = cents_text(balance_cents);
 
         let line = [
             invoice_no.as_str(),
@@ -616,7 +618,7 @@ pub async fn export_billing_csv(
     let body = format!("\u{FEFF}{}", csv_lines.join("\r\n"));
     let disposition = format!(
         "attachment; filename=\"codexmed-invoices-{}.csv\"",
-        sanitize_filename_segment(&generated_at)
+        filename_part(&generated_at)
     );
     let disposition_header = HeaderValue::from_str(&disposition)
         .map_err(|err| ApiError::from_internal("billing_csv_disposition", err))?;
@@ -994,7 +996,7 @@ async fn load_billing_workspace(
                 recipient: row.get(4),
                 subject: row.get(5),
                 body: row.get(6),
-                scheduled_at: scheduled_at.map(format_vietnam_date_iso),
+                scheduled_at: scheduled_at.map(vietnam_date_key),
                 status: row.get(8),
                 amount: notification_amount(metadata.as_ref()),
             }
@@ -1056,9 +1058,9 @@ async fn load_billing_workspace(
                     id: inst.get(0),
                     sequence: inst.get(2),
                     amount: cents_to_f64(inst.get(3)),
-                    due_at: format_vietnam_date_iso(due_at),
+                    due_at: vietnam_date_key(due_at),
                     status: inst.get(5),
-                    paid_at: paid_at.map(format_vietnam_date_iso),
+                    paid_at: paid_at.map(vietnam_date_key),
                 },
             );
         }
@@ -1079,7 +1081,7 @@ async fn load_billing_workspace(
                 status: row.get(5),
                 total_amount: cents_to_f64(row.get(6)),
                 note: row.get(7),
-                created_at: format_vietnam_date_iso(created_at),
+                created_at: vietnam_date_key(created_at),
                 installments,
             }
         })
@@ -1110,8 +1112,8 @@ async fn load_billing_workspace(
             unallocated_amount: cents_to_f64(r.unallocated_amount_cents),
             method: r.method.clone(),
             reference: r.reference.clone(),
-            received_at: format_vietnam_date_iso(r.received_at),
-            received_at_iso: format_iso_utc(r.received_at),
+            received_at: vietnam_date_key(r.received_at),
+            received_at_iso: iso_utc(r.received_at),
         });
     }
     for p in &raw_payments {
@@ -1133,8 +1135,8 @@ async fn load_billing_workspace(
                 unallocated_amount: 0.0,
                 method: p.method.clone(),
                 reference: Some(p.reference.clone().unwrap_or_else(|| p.invoice_no.clone())),
-                received_at: format_vietnam_date_iso(p.paid_at),
-                received_at_iso: format_iso_utc(p.paid_at),
+                received_at: vietnam_date_key(p.paid_at),
+                received_at_iso: iso_utc(p.paid_at),
             });
         }
     }
@@ -1150,7 +1152,7 @@ async fn load_billing_workspace(
             amount: cents_to_f64(inv.amount_cents),
             paid_amount: cents_to_f64(inv.paid_amount_cents),
             status: invoice_status_label(&inv.status, inv.due_date, now),
-            due: format_vietnam_date_iso(inv.due_date),
+            due: vietnam_date_key(inv.due_date),
             service_id: inv.service_id,
             service_code: inv.service_code,
             issued_at_ms: unix_millis(inv.created_at),
@@ -1182,7 +1184,7 @@ async fn load_billing_workspace(
                 credit_allocated_amount: cents_to_f64(credit_alloc),
                 invoiced_amount: cents_to_f64(invoiced),
                 invoice_nos,
-                created_at: format_vietnam_date_iso(svc.created_at),
+                created_at: vietnam_date_key(svc.created_at),
             }
         })
         .collect();
@@ -1336,7 +1338,7 @@ fn build_statement_lines(
                 patient_id: line.patient_id,
                 patient_name,
                 clinic_id: line.clinic_id,
-                date: format_vietnam_date_iso(line.occurred_at),
+                date: vietnam_date_key(line.occurred_at),
                 kind: line.kind,
                 description: line.description,
                 debit: cents_to_f64(line.debit_cents),
@@ -1345,25 +1347,6 @@ fn build_statement_lines(
             }
         })
         .collect()
-}
-
-pub fn invoice_status_label(
-    status: &str,
-    due_date: OffsetDateTime,
-    now: OffsetDateTime,
-) -> &'static str {
-    if status != "PAID" && status != "VOID" && due_date < now {
-        return "Overdue";
-    }
-    match status {
-        "DRAFT" => "Draft",
-        "OPEN" => "Open",
-        "PARTIAL" => "Partial",
-        "PAID" => "Paid",
-        "OVERDUE" => "Overdue",
-        "VOID" => "Void",
-        _ => "Open",
-    }
 }
 
 fn payment_method_label(method: &str) -> &str {
@@ -1388,41 +1371,6 @@ fn notification_amount(metadata: Option<&Value>) -> Option<f64> {
     obj.get("amount").and_then(Value::as_f64)
 }
 
-pub fn csv_cell(value: &str) -> String {
-    let needs_formula_guard = value.starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
-        || value.trim_start().starts_with(['=', '+', '-', '@']);
-    let safe_text = if needs_formula_guard {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    };
-
-    if safe_text.contains([',', '"', '\r', '\n']) {
-        format!("\"{}\"", safe_text.replace('"', "\"\""))
-    } else {
-        safe_text
-    }
-}
-
-fn format_cents_csv(cents: i64) -> String {
-    let negative = cents < 0;
-    let abs = cents.unsigned_abs();
-    let whole = abs / 100;
-    let frac = abs % 100;
-    let sign = if negative { "-" } else { "" };
-    if frac == 0 {
-        format!("{sign}{whole}")
-    } else if frac.is_multiple_of(10) {
-        format!("{sign}{whole}.{}", frac / 10)
-    } else {
-        format!("{sign}{whole}.{frac:02}")
-    }
-}
-
-fn cents_to_f64(cents: i64) -> f64 {
-    cents as f64 / 100.0
-}
-
 fn tail_upper(value: &str, count: usize) -> String {
     let chars: Vec<char> = value.chars().collect();
     let start = chars.len().saturating_sub(count);
@@ -1430,62 +1378,6 @@ fn tail_upper(value: &str, count: usize) -> String {
         .iter()
         .collect::<String>()
         .to_ascii_uppercase()
-}
-
-fn sanitize_filename_segment(value: &str) -> String {
-    value
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
-        .collect()
-}
-
-fn normalize_optional_id(raw: Option<&str>) -> Option<&str> {
-    raw.map(str::trim).filter(|s| !s.is_empty())
-}
-
-fn vietnam_offset() -> UtcOffset {
-    offset!(+7)
-}
-
-fn format_vietnam_date_iso(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(vietnam_offset());
-    format!(
-        "{:04}-{:02}-{:02}",
-        local.year(),
-        month_number(local.month()),
-        local.day()
-    )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        month_number(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
-}
-
-fn month_number(month: Month) -> u8 {
-    match month {
-        Month::January => 1,
-        Month::February => 2,
-        Month::March => 3,
-        Month::April => 4,
-        Month::May => 5,
-        Month::June => 6,
-        Month::July => 7,
-        Month::August => 8,
-        Month::September => 9,
-        Month::October => 10,
-        Month::November => 11,
-        Month::December => 12,
-    }
 }
 
 #[cfg(test)]
@@ -1604,10 +1496,10 @@ mod tests {
 
     #[test]
     fn formats_cents_csv_without_trailing_zeroes() {
-        assert_eq!(format_cents_csv(150_000_000), "1500000");
-        assert_eq!(format_cents_csv(1_500_050), "15000.5");
-        assert_eq!(format_cents_csv(1_500_005), "15000.05");
-        assert_eq!(format_cents_csv(-25_000), "-250");
-        assert_eq!(format_cents_csv(-1), "-0.01");
+        assert_eq!(cents_text(150_000_000), "1500000");
+        assert_eq!(cents_text(1_500_050), "15000.5");
+        assert_eq!(cents_text(1_500_005), "15000.05");
+        assert_eq!(cents_text(-25_000), "-250");
+        assert_eq!(cents_text(-1), "-0.01");
     }
 }

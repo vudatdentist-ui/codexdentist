@@ -1,8 +1,18 @@
 use crate::AppState;
+use crate::dates::{
+    VIETNAM, end_of_day, iso_utc, parse_clock_time, parse_date, start_of_day, start_of_today,
+    vietnam_date_key,
+};
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::input::{
+    FlexibleBool, FlexibleNumber, MAX_DECIMAL, MAX_ID_LEN, decimal_text, is_ticked, optional_text,
+    required_text, round_2,
+};
+use crate::money::cents_to_f64;
 use crate::permissions::{ActionKey, AppRole, ViewKey, can_use_all_clinics, has_any_role};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
@@ -12,16 +22,12 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
-use time::format_description::well_known::Rfc3339;
-use time::macros::{offset, time};
-use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::Transaction;
 
-const MAX_ID_LEN: usize = 128;
 const MAX_TEXT_LEN: usize = 500;
 const MAX_NOTE_LEN: usize = 2000;
 const MAX_CSV_LEN: usize = 1_000_000;
-const MAX_MONEY_VALUE: f64 = 9_999_999_999.99;
 const MAX_WORKDAYS: i32 = 31;
 
 const SELF_LEAVE_TYPES: &[&str] = &["ANNUAL", "SICK", "UNPAID", "TRAINING"];
@@ -39,21 +45,6 @@ const PAYROLL_USER_ROLES: &[&str] = &[
 // ============================================================================
 // Flexible Input Deserializers
 // ============================================================================
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleNumber {
-    Int(i64),
-    Float(f64),
-    String(String),
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleBool {
-    Bool(bool),
-    String(String),
-}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
@@ -320,12 +311,13 @@ pub async fn create_payroll_run_from_accruals(
     auth.require_action(ActionKey::PayrollManage)?;
 
     let now = OffsetDateTime::now_utc();
-    let period_start = parse_vietnam_date_start(&payload.period_start)
+    let period_start = parse_date(&payload.period_start)
+        .map(start_of_day)
         .ok_or(ApiError::BadRequest("Invalid periodStart date."))?;
     let period_end = match payload.period_end.as_deref().map(str::trim) {
-        Some(raw) if !raw.is_empty() => {
-            parse_vietnam_date_end(raw).ok_or(ApiError::BadRequest("Invalid periodEnd date."))?
-        }
+        Some(raw) if !raw.is_empty() => parse_date(raw)
+            .map(end_of_day)
+            .ok_or(ApiError::BadRequest("Invalid periodEnd date."))?,
         _ => now,
     };
     if period_start > period_end {
@@ -337,7 +329,7 @@ pub async fn create_payroll_run_from_accruals(
     let scoped_clinic_id = normalize_scope_clinic_id(payload.clinic_id.as_deref())?;
     require_payroll_scope(&auth, scoped_clinic_id.as_deref())?;
 
-    let include_base_salary = parse_flexible_bool(payload.include_base_salary.as_ref(), false);
+    let include_base_salary = is_ticked(payload.include_base_salary.as_ref());
     let submitted_workdays = parse_optional_positive_i32(payload.standard_workdays.as_ref());
     let submitted_tax = parse_optional_percentage(payload.tax_percent.as_ref());
     let submitted_insurance = parse_optional_percentage(payload.insurance_percent.as_ref());
@@ -613,10 +605,10 @@ pub async fn create_payroll_run_from_accruals(
         let line_net = round_2((gross_line - line_deduction).max(0.0));
 
         let payroll_line_id = generate_id("prl_")?;
-        let base_str = format_decimal_2(base_amount);
-        let comm_str = format_decimal_2(commission_amount);
-        let ded_str = format_decimal_2(line_deduction);
-        let net_str = format_decimal_2(line_net);
+        let base_str = decimal_text(base_amount);
+        let comm_str = decimal_text(commission_amount);
+        let ded_str = decimal_text(line_deduction);
+        let net_str = decimal_text(line_net);
         let metrics = json!({
             "compensationLineCount": line_ids.len(),
             "standardWorkdays": effective.standard_workdays,
@@ -708,9 +700,9 @@ pub async fn create_payroll_run_from_accruals(
         }
     }
 
-    let gross_total_str = format_decimal_2(gross_total);
-    let ded_total_str = format_decimal_2(deduction_total);
-    let net_total_str = format_decimal_2(net_total);
+    let gross_total_str = decimal_text(gross_total);
+    let ded_total_str = decimal_text(deduction_total);
+    let net_total_str = decimal_text(net_total);
 
     tx.execute(
         r#"UPDATE "PayrollRun"
@@ -746,14 +738,14 @@ pub async fn create_payroll_run_from_accruals(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "payroll.run_created_from_accruals",
             entity_type: "PayrollRun",
             entity_id: Some(&payroll_run_id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
-                "periodStart": format_iso_utc(period_start),
-                "periodEnd": format_iso_utc(period_end),
+                "periodStart": iso_utc(period_start),
+                "periodEnd": iso_utc(period_end),
                 "clinicId": scoped_clinic_id,
                 "accrualCount": accrual_ids.len(),
                 "includeBaseSalary": include_base_salary,
@@ -802,7 +794,7 @@ pub async fn update_payroll_policy(
     let scoped_clinic_id = normalize_scope_clinic_id(payload.clinic_id.as_deref())?;
     require_payroll_scope(&auth, scoped_clinic_id.as_deref())?;
 
-    let include_base_salary = parse_flexible_bool(payload.include_base_salary.as_ref(), false);
+    let include_base_salary = is_ticked(payload.include_base_salary.as_ref());
     let standard_workdays = parse_optional_positive_i32(payload.standard_workdays.as_ref())
         .unwrap_or(26)
         .clamp(1, MAX_WORKDAYS);
@@ -842,9 +834,9 @@ pub async fn update_payroll_policy(
 
     let scope_key = scoped_clinic_id.as_deref().unwrap_or("all");
     let new_id = generate_id("ppol_")?;
-    let tax_str = format_decimal_2(tax_percent);
-    let ins_str = format_decimal_2(insurance_percent);
-    let other_str = format_decimal_2(other_deduction_amount);
+    let tax_str = decimal_text(tax_percent);
+    let ins_str = decimal_text(insurance_percent);
+    let other_str = decimal_text(other_deduction_amount);
 
     let row = tx
         .query_one(
@@ -896,7 +888,7 @@ pub async fn update_payroll_policy(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "payroll.policy_upserted",
             entity_type: "PayrollPolicy",
             entity_id: Some(&policy_id),
@@ -1049,9 +1041,9 @@ pub async fn import_payroll_policies(
         let active = parse_bool_str(row.get("active").map(String::as_str), true);
 
         let new_id = generate_id("ppol_")?;
-        let tax_str = format_decimal_2(tax_percent);
-        let ins_str = format_decimal_2(insurance_percent);
-        let other_str = format_decimal_2(other_deduction);
+        let tax_str = decimal_text(tax_percent);
+        let ins_str = decimal_text(insurance_percent);
+        let other_str = decimal_text(other_deduction);
 
         let upsert_row = tx
             .query_one(
@@ -1104,7 +1096,7 @@ pub async fn import_payroll_policies(
             &tx,
             AuditLogEntry {
                 organization_id: org_id,
-                actor_id: actor_id.as_deref(),
+                actor_id,
                 action: "payroll.policy_imported",
                 entity_type: "PayrollPolicy",
                 entity_id: Some(&policy_id),
@@ -1157,12 +1149,12 @@ pub async fn create_staff_shift(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::StaffManage)?;
 
-    let staff_profile_id = require_trimmed(
+    let staff_profile_id = required_text(
         &payload.staff_profile_id,
         MAX_ID_LEN,
         "staffProfileId is required.",
     )?;
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
     let starts_at = parse_vietnam_date_time(&payload.date, &payload.start_time)
         .ok_or(ApiError::BadRequest("Invalid shift start date or time."))?;
     let ends_at = parse_vietnam_date_time(&payload.date, &payload.end_time)
@@ -1176,13 +1168,12 @@ pub async fn create_staff_shift(
         return Err(ApiError::Forbidden);
     }
 
-    let role_on_shift = normalize_optional_str(
+    let role_on_shift = optional_text(
         payload.role_on_shift.as_deref(),
         MAX_TEXT_LEN,
         "roleOnShift is too long.",
     )?;
-    let notes =
-        normalize_optional_str(payload.notes.as_deref(), MAX_NOTE_LEN, "notes is too long.")?;
+    let notes = optional_text(payload.notes.as_deref(), MAX_NOTE_LEN, "notes is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1225,7 +1216,7 @@ pub async fn create_staff_shift(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "staff_shift.created",
             entity_type: "StaffShift",
             entity_id: Some(&shift_id),
@@ -1262,16 +1253,16 @@ pub async fn clock_in_staff(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::StaffManage)?;
 
-    let staff_profile_id = require_trimmed(
+    let staff_profile_id = required_text(
         &payload.staff_profile_id,
         MAX_ID_LEN,
         "staffProfileId is required.",
     )?;
-    let clinic_id = require_trimmed(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "clinicId is required.")?;
     if !auth.accessible_clinic_ids.contains(&clinic_id) {
         return Err(ApiError::Forbidden);
     }
-    let note = normalize_optional_str(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
+    let note = optional_text(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1322,7 +1313,7 @@ pub async fn clock_in_staff(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "attendance.clock_in",
             entity_type: "AttendanceLog",
             entity_id: Some(&log_id),
@@ -1353,14 +1344,13 @@ pub async fn clock_out_staff(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::StaffManage)?;
 
-    let attendance_log_id = require_trimmed(
+    let attendance_log_id = required_text(
         &payload.attendance_log_id,
         MAX_ID_LEN,
         "attendanceLogId is required.",
     )?;
-    let out_status =
-        normalize_optional_str(payload.out_status.as_deref(), 64, "outStatus is too long.")?
-            .unwrap_or_else(|| "NORMAL".to_owned());
+    let out_status = optional_text(payload.out_status.as_deref(), 64, "outStatus is too long.")?
+        .unwrap_or_else(|| "NORMAL".to_owned());
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1401,7 +1391,7 @@ pub async fn clock_out_staff(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "attendance.clock_out",
             entity_type: "AttendanceLog",
             entity_id: Some(&attendance_log_id),
@@ -1435,18 +1425,19 @@ pub async fn create_leave_request(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::StaffManage)?;
 
-    let staff_profile_id = require_trimmed(
+    let staff_profile_id = required_text(
         &payload.staff_profile_id,
         MAX_ID_LEN,
         "staffProfileId is required.",
     )?;
     let now = OffsetDateTime::now_utc();
-    let starts_at = parse_vietnam_date_start(&payload.starts_at)
+    let starts_at = parse_date(&payload.starts_at)
+        .map(start_of_day)
         .ok_or(ApiError::BadRequest("Invalid startsAt date."))?;
     let ends_at = match payload.ends_at.as_deref().map(str::trim) {
-        Some(raw) if !raw.is_empty() => {
-            parse_vietnam_date_end(raw).ok_or(ApiError::BadRequest("Invalid endsAt date."))?
-        }
+        Some(raw) if !raw.is_empty() => parse_date(raw)
+            .map(end_of_day)
+            .ok_or(ApiError::BadRequest("Invalid endsAt date."))?,
         _ => now,
     };
     if starts_at > ends_at {
@@ -1455,16 +1446,15 @@ pub async fn create_leave_request(
         ));
     }
 
-    let leave_type =
-        normalize_optional_str(payload.leave_type.as_deref(), 64, "leaveType is too long.")?
-            .unwrap_or_else(|| "ANNUAL".to_owned());
+    let leave_type = optional_text(payload.leave_type.as_deref(), 64, "leaveType is too long.")?
+        .unwrap_or_else(|| "ANNUAL".to_owned());
     let hours = parse_optional_money(payload.hours.as_ref())?;
     if let Some(h) = hours
         && h <= 0.0
     {
         return Err(ApiError::BadRequest("hours must be greater than zero."));
     }
-    let reason = normalize_optional_str(
+    let reason = optional_text(
         payload.reason.as_deref(),
         MAX_NOTE_LEN,
         "reason is too long.",
@@ -1477,7 +1467,7 @@ pub async fn create_leave_request(
     let ends_at_p = to_utc_primitive(ends_at);
     let now_p = to_utc_primitive(now);
 
-    let should_approve_immediately = starts_at <= vietnam_start_of_today(now);
+    let should_approve_immediately = starts_at <= start_of_today(now);
     let status = if should_approve_immediately {
         "APPROVED"
     } else {
@@ -1500,7 +1490,7 @@ pub async fn create_leave_request(
         .ok_or(ApiError::NotFound)?;
 
     let leave_id = generate_id("leave_")?;
-    let hours_str = hours.map(format_decimal_2);
+    let hours_str = hours.map(decimal_text);
 
     tx.execute(
         r#"INSERT INTO "LeaveRequest"
@@ -1533,7 +1523,7 @@ pub async fn create_leave_request(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: if should_approve_immediately {
                 "leave_request.created_approved_same_day"
             } else {
@@ -1571,7 +1561,7 @@ pub async fn update_leave_request_status(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::StaffManage)?;
 
-    let leave_request_id = require_trimmed(
+    let leave_request_id = required_text(
         &payload.leave_request_id,
         MAX_ID_LEN,
         "leaveRequestId is required.",
@@ -1583,7 +1573,7 @@ pub async fn update_leave_request_status(
             return Err(ApiError::BadRequest("status must be APPROVED or REJECTED."));
         }
     };
-    let decision_note = normalize_optional_str(
+    let decision_note = optional_text(
         payload.decision_note.as_deref(),
         MAX_NOTE_LEN,
         "decisionNote is too long.",
@@ -1628,7 +1618,7 @@ pub async fn update_leave_request_status(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: if next_status == "APPROVED" {
                 "leave_request.approved"
             } else {
@@ -1666,7 +1656,7 @@ pub async fn adjust_attendance_log(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::StaffManage)?;
 
-    let attendance_log_id = require_trimmed(
+    let attendance_log_id = required_text(
         &payload.attendance_log_id,
         MAX_ID_LEN,
         "attendanceLogId is required.",
@@ -1704,10 +1694,9 @@ pub async fn adjust_attendance_log(
         }
     };
 
-    let out_status =
-        normalize_optional_str(payload.out_status.as_deref(), 64, "outStatus is too long.")?
-            .unwrap_or_else(|| "ADJUSTED".to_owned());
-    let note = normalize_optional_str(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
+    let out_status = optional_text(payload.out_status.as_deref(), 64, "outStatus is too long.")?
+        .unwrap_or_else(|| "ADJUSTED".to_owned());
+    let note = optional_text(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
 
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1755,7 +1744,7 @@ pub async fn adjust_attendance_log(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "attendance.adjusted",
             entity_type: "AttendanceLog",
             entity_id: Some(&attendance_log_id),
@@ -1789,7 +1778,7 @@ pub async fn approve_payroll_run(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::PayrollManage)?;
 
-    let payroll_run_id = require_trimmed(
+    let payroll_run_id = required_text(
         &payload.payroll_run_id,
         MAX_ID_LEN,
         "payrollRunId is required.",
@@ -1855,7 +1844,7 @@ pub async fn approve_payroll_run(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "payroll.run_approved",
             entity_type: "PayrollRun",
             entity_id: Some(&payroll_run_id),
@@ -1889,7 +1878,7 @@ pub async fn mark_payroll_run_paid(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::PayrollManage)?;
 
-    let payroll_run_id = require_trimmed(
+    let payroll_run_id = required_text(
         &payload.payroll_run_id,
         MAX_ID_LEN,
         "payrollRunId is required.",
@@ -1955,7 +1944,7 @@ pub async fn mark_payroll_run_paid(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "payroll.run_paid",
             entity_type: "PayrollRun",
             entity_id: Some(&payroll_run_id),
@@ -1989,7 +1978,7 @@ pub async fn void_payroll_run(
     auth.require_view(ViewKey::Staff)?;
     auth.require_action(ActionKey::PayrollManage)?;
 
-    let payroll_run_id = require_trimmed(
+    let payroll_run_id = required_text(
         &payload.payroll_run_id,
         MAX_ID_LEN,
         "payrollRunId is required.",
@@ -2083,7 +2072,7 @@ pub async fn void_payroll_run(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "payroll.run_voided",
             entity_type: "PayrollRun",
             entity_id: Some(&payroll_run_id),
@@ -2122,7 +2111,7 @@ pub async fn clock_in_current_staff(
 ) -> ApiResult<(StatusCode, Json<StaffActionResponse>)> {
     auth.require_view(ViewKey::EmployeeApp)?;
 
-    let note = normalize_optional_str(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
+    let note = optional_text(payload.note.as_deref(), MAX_NOTE_LEN, "note is too long.")?;
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -2176,7 +2165,7 @@ pub async fn clock_in_current_staff(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "employee_app.clock_in",
             entity_type: "AttendanceLog",
             entity_id: Some(&log_id),
@@ -2254,7 +2243,7 @@ pub async fn clock_out_current_staff(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "employee_app.clock_out",
             entity_type: "AttendanceLog",
             entity_id: Some(&log_id),
@@ -2290,12 +2279,13 @@ pub async fn create_current_staff_leave_request(
     let leave_type = normalize_self_leave_type(&payload.leave_type)
         .ok_or(ApiError::BadRequest("Invalid leaveType."))?;
     let now = OffsetDateTime::now_utc();
-    let starts_at = parse_vietnam_date_start(&payload.starts_at)
+    let starts_at = parse_date(&payload.starts_at)
+        .map(start_of_day)
         .ok_or(ApiError::BadRequest("Invalid startsAt date."))?;
     let ends_at = match payload.ends_at.as_deref().map(str::trim) {
-        Some(raw) if !raw.is_empty() => {
-            parse_vietnam_date_end(raw).ok_or(ApiError::BadRequest("Invalid endsAt date."))?
-        }
+        Some(raw) if !raw.is_empty() => parse_date(raw)
+            .map(end_of_day)
+            .ok_or(ApiError::BadRequest("Invalid endsAt date."))?,
         _ => now,
     };
     if starts_at > ends_at {
@@ -2310,7 +2300,7 @@ pub async fn create_current_staff_leave_request(
     {
         return Err(ApiError::BadRequest("hours must be greater than zero."));
     }
-    let reason = normalize_optional_str(
+    let reason = optional_text(
         payload.reason.as_deref(),
         MAX_NOTE_LEN,
         "reason is too long.",
@@ -2331,7 +2321,7 @@ pub async fn create_current_staff_leave_request(
         .ok_or(ApiError::NotFound)?;
 
     let leave_id = generate_id("leave_")?;
-    let hours_str = hours.map(format_decimal_2);
+    let hours_str = hours.map(decimal_text);
 
     tx.execute(
         r#"INSERT INTO "LeaveRequest"
@@ -2360,7 +2350,7 @@ pub async fn create_current_staff_leave_request(
         &tx,
         AuditLogEntry {
             organization_id: org_id,
-            actor_id: actor_id.as_deref(),
+            actor_id,
             action: "employee_app.leave_requested",
             entity_type: "LeaveRequest",
             entity_id: Some(&leave_id),
@@ -2659,7 +2649,7 @@ fn override_percent(entry: &Map<String, Value>, key: &str, fallback: f64) -> f64
 
 fn override_money(entry: &Map<String, Value>, key: &str, fallback: f64) -> f64 {
     match entry.get(key).and_then(value_as_f64) {
-        Some(v) if v.is_finite() && v >= 0.0 => v.min(MAX_MONEY_VALUE),
+        Some(v) if v.is_finite() && v >= 0.0 => v.min(MAX_DECIMAL),
         _ => fallback,
     }
 }
@@ -2749,14 +2739,6 @@ fn split_csv_line(line: &str) -> Vec<String> {
 // Validation & Parsing Helpers
 // ============================================================================
 
-fn database_actor_id(user_id: &str) -> Option<String> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id.to_owned())
-    }
-}
-
 fn role_title(role: &str) -> &'static str {
     match AppRole::from_db_str(role) {
         Some(AppRole::Owner) => "Owner",
@@ -2805,43 +2787,6 @@ fn normalize_scope_clinic_id(value: Option<&str>) -> ApiResult<Option<String>> {
     Ok(Some(trimmed.to_owned()))
 }
 
-fn require_trimmed(value: &str, max_len: usize, missing_msg: &'static str) -> ApiResult<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(missing_msg));
-    }
-    if trimmed.len() > max_len {
-        return Err(ApiError::BadRequest("Input exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional_str(
-    value: Option<&str>,
-    max_len: usize,
-    too_long_msg: &'static str,
-) -> ApiResult<Option<String>> {
-    let Some(raw) = value else {
-        return Ok(None);
-    };
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.len() > max_len {
-        return Err(ApiError::BadRequest(too_long_msg));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
-fn parse_flexible_bool(value: Option<&FlexibleBool>, default: bool) -> bool {
-    match value {
-        Some(FlexibleBool::Bool(b)) => *b,
-        Some(FlexibleBool::String(s)) => parse_bool_str(Some(s.as_str()), default),
-        None => default,
-    }
-}
-
 fn parse_bool_str(value: Option<&str>, fallback: bool) -> bool {
     let Some(raw) = value else {
         return fallback;
@@ -2855,49 +2800,38 @@ fn parse_bool_str(value: Option<&str>, fallback: bool) -> bool {
 
 fn parse_optional_positive_i32(value: Option<&FlexibleNumber>) -> Option<i32> {
     match value? {
-        FlexibleNumber::Int(n) if *n > 0 => i32::try_from(*n).ok(),
-        FlexibleNumber::Float(n) if n.is_finite() && *n > 0.0 => {
-            let floored = n.floor().min(f64::from(i32::MAX));
-            #[allow(clippy::cast_possible_truncation)]
-            Some((floored as i32).max(1))
-        }
-        FlexibleNumber::String(s) => parse_positive_i32_str(s),
-        _ => None,
+        FlexibleNumber::Number(number) => positive_i32(*number),
+        FlexibleNumber::String(raw) => parse_positive_i32_str(raw),
     }
 }
 
 fn parse_positive_i32_str(raw: &str) -> Option<i32> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    positive_i32(raw.trim().parse().ok()?)
+}
+
+/// Whole days, at least one for anything above zero.
+fn positive_i32(number: f64) -> Option<i32> {
+    if !number.is_finite() || number <= 0.0 {
         return None;
     }
-    let parsed = trimmed.parse::<f64>().ok()?;
-    if !parsed.is_finite() || parsed <= 0.0 {
-        return None;
-    }
-    let floored = parsed.floor().min(f64::from(i32::MAX));
+    let floored = number.floor().min(f64::from(i32::MAX));
     #[allow(clippy::cast_possible_truncation)]
     Some((floored as i32).max(1))
 }
 
+/// Out of range reads as the nearest end; empty text means "not given".
 fn parse_optional_percentage(value: Option<&FlexibleNumber>) -> Option<f64> {
     match value? {
-        FlexibleNumber::Int(n) => {
-            if *n < 0 {
-                Some(0.0)
-            } else {
-                Some((*n as f64).min(100.0))
-            }
-        }
-        FlexibleNumber::Float(n) => {
-            if !n.is_finite() || *n < 0.0 {
-                Some(0.0)
-            } else {
-                Some(round_2(n.min(100.0)))
-            }
-        }
-        FlexibleNumber::String(s) => parse_percentage_str(s),
+        FlexibleNumber::Number(number) => Some(clamp_percentage(*number)),
+        FlexibleNumber::String(raw) => parse_percentage_str(raw),
     }
+}
+
+fn clamp_percentage(number: f64) -> f64 {
+    if !number.is_finite() || number < 0.0 {
+        return 0.0;
+    }
+    round_2(number.min(100.0))
 }
 
 fn parse_percentage_str(raw: &str) -> Option<f64> {
@@ -2905,32 +2839,17 @@ fn parse_percentage_str(raw: &str) -> Option<f64> {
     if trimmed.is_empty() {
         return None;
     }
-    let parsed = trimmed.replace(',', ".").parse::<f64>().ok()?;
-    if !parsed.is_finite() || parsed < 0.0 {
-        return Some(0.0);
-    }
-    Some(round_2(parsed.min(100.0)))
+    trimmed.replace(',', ".").parse().ok().map(clamp_percentage)
 }
 
 fn parse_optional_money(value: Option<&FlexibleNumber>) -> ApiResult<Option<f64>> {
     match value {
         None => Ok(None),
-        Some(FlexibleNumber::Int(n)) => {
-            let f = *n as f64;
-            if f > MAX_MONEY_VALUE {
-                return Err(ApiError::BadRequest(
-                    "Amount exceeds maximum allowed value.",
-                ));
-            }
-            Ok(Some(f))
+        Some(FlexibleNumber::Number(number)) if number.is_finite() && *number <= MAX_DECIMAL => {
+            Ok(Some(round_2(*number)))
         }
-        Some(FlexibleNumber::Float(n)) => {
-            if !n.is_finite() || *n > MAX_MONEY_VALUE {
-                return Err(ApiError::BadRequest("Invalid monetary amount."));
-            }
-            Ok(Some(round_2(*n)))
-        }
-        Some(FlexibleNumber::String(s)) => parse_money_str(s),
+        Some(FlexibleNumber::Number(_)) => Err(ApiError::BadRequest("Invalid monetary amount.")),
+        Some(FlexibleNumber::String(raw)) => parse_money_str(raw),
     }
 }
 
@@ -2961,7 +2880,7 @@ fn parse_money_str(raw: &str) -> ApiResult<Option<f64>> {
     let parsed = normalized
         .parse::<f64>()
         .map_err(|_| ApiError::BadRequest("Invalid numeric value."))?;
-    if !parsed.is_finite() || parsed > MAX_MONEY_VALUE {
+    if !parsed.is_finite() || parsed > MAX_DECIMAL {
         return Err(ApiError::BadRequest("Numeric value out of range."));
     }
     Ok(Some(round_2(parsed)))
@@ -2993,75 +2912,10 @@ fn parse_overrides_json_str(raw: Option<&str>) -> ApiResult<Option<Value>> {
     }
 }
 
-fn vietnam_offset() -> UtcOffset {
-    offset!(+07:00)
-}
-
-fn parse_ymd(raw: &str) -> Option<Date> {
-    let mut parts = raw.trim().split('-');
-    let year: i32 = parts.next()?.parse().ok()?;
-    let month_num: u8 = parts.next()?.parse().ok()?;
-    let day: u8 = parts.next()?.parse().ok()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    let month = Month::try_from(month_num).ok()?;
-    Date::from_calendar_date(year, month, day).ok()
-}
-
-fn parse_hm(raw: &str) -> Option<Time> {
-    let trimmed = raw.trim();
-    let (h_str, m_str) = trimmed.split_once(':')?;
-    if h_str.len() != 2 || m_str.len() != 2 {
-        return None;
-    }
-    let hour: u8 = h_str.parse().ok()?;
-    let minute: u8 = m_str.parse().ok()?;
-    Time::from_hms(hour, minute, 0).ok()
-}
-
-fn parse_vietnam_date_start(raw: &str) -> Option<OffsetDateTime> {
-    let date = parse_ymd(raw)?;
-    Some(PrimitiveDateTime::new(date, time!(00:00:00)).assume_offset(vietnam_offset()))
-}
-
-fn parse_vietnam_date_end(raw: &str) -> Option<OffsetDateTime> {
-    let date = parse_ymd(raw)?;
-    Some(PrimitiveDateTime::new(date, time!(23:59:00)).assume_offset(vietnam_offset()))
-}
-
 fn parse_vietnam_date_time(date_raw: &str, time_raw: &str) -> Option<OffsetDateTime> {
-    let date = parse_ymd(date_raw)?;
-    let time = parse_hm(time_raw)?;
-    Some(PrimitiveDateTime::new(date, time).assume_offset(vietnam_offset()))
-}
-
-fn vietnam_date_key(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(vietnam_offset());
-    format!("{:04}-{:02}-{:02}", vn.year(), vn.month() as u8, vn.day())
-}
-
-fn vietnam_start_of_today(now: OffsetDateTime) -> OffsetDateTime {
-    let vn = now.to_offset(vietnam_offset());
-    PrimitiveDateTime::new(vn.date(), time!(00:00:00)).assume_offset(vietnam_offset())
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    dt.to_offset(UtcOffset::UTC)
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_owned())
-}
-
-fn cents_to_f64(cents: i64) -> f64 {
-    (cents as f64) / 100.0
-}
-
-fn round_2(val: f64) -> f64 {
-    (val * 100.0).round() / 100.0
-}
-
-fn format_decimal_2(val: f64) -> String {
-    format!("{:.2}", round_2(val))
+    let date = parse_date(date_raw)?;
+    let time = parse_clock_time(time_raw)?;
+    Some(PrimitiveDateTime::new(date, time).assume_offset(VIETNAM))
 }
 
 // ============================================================================

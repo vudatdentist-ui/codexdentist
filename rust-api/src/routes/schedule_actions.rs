@@ -1,8 +1,11 @@
 use crate::AppState;
+use crate::dates::{VIETNAM, iso_utc, parse_clock_time, parse_date};
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::input::{MAX_ID_LEN, optional_text, required_text};
 use crate::permissions::{ActionKey, ViewKey};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
@@ -12,8 +15,7 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::format_description::well_known::Rfc3339;
-use time::macros::offset;
-use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time, UtcOffset};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::IsolationLevel;
 
 const ALLOWED_STATUS_UPDATES: &[&str] = &[
@@ -29,7 +31,6 @@ const DEFAULT_DURATION_MINUTES: i64 = 30;
 const MIN_DURATION_MINUTES: i64 = 15;
 const MAX_DURATION_MINUTES: i64 = 240;
 
-const MAX_ID_LEN: usize = 128;
 const MAX_REASON_LEN: usize = 500;
 
 #[derive(Debug, Deserialize)]
@@ -161,12 +162,15 @@ pub async fn create_appointment(
     auth.require_view(ViewKey::Schedule)?;
     auth.require_action(ActionKey::AppointmentCreate)?;
 
-    let clinic_id = require_non_empty(&payload.clinic_id, MAX_ID_LEN, "Clinic ID is required.")?;
-    let patient_id = require_non_empty(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
-    let provider_id =
-        require_non_empty(&payload.provider_id, MAX_ID_LEN, "Provider ID is required.")?;
-    let chair_id = normalize_optional(payload.chair_id.as_deref(), MAX_ID_LEN)?;
-    let reason = require_non_empty(
+    let clinic_id = required_text(&payload.clinic_id, MAX_ID_LEN, "Clinic ID is required.")?;
+    let patient_id = required_text(&payload.patient_id, MAX_ID_LEN, "Patient ID is required.")?;
+    let provider_id = required_text(&payload.provider_id, MAX_ID_LEN, "Provider ID is required.")?;
+    let chair_id = optional_text(
+        payload.chair_id.as_deref(),
+        MAX_ID_LEN,
+        "Input field exceeds maximum length.",
+    )?;
+    let reason = required_text(
         &payload.reason,
         MAX_REASON_LEN,
         "Appointment reason is required.",
@@ -334,8 +338,8 @@ pub async fn create_appointment(
     )
     .await?;
 
-    let starts_iso = format_iso_utc(starts_at);
-    let ends_iso = format_iso_utc(ends_at);
+    let starts_iso = iso_utc(starts_at);
+    let ends_iso = iso_utc(ends_at);
 
     write_audit_log(
         &tx,
@@ -453,7 +457,7 @@ pub async fn reschedule_appointment(
     auth.require_view(ViewKey::Schedule)?;
     auth.require_action(ActionKey::AppointmentUpdate)?;
 
-    let appointment_id = require_non_empty(
+    let appointment_id = required_text(
         &payload.appointment_id,
         MAX_ID_LEN,
         "Appointment ID is required.",
@@ -590,8 +594,8 @@ pub async fn reschedule_appointment(
     )
     .await?;
 
-    let starts_iso = format_iso_utc(starts_at);
-    let ends_iso = format_iso_utc(ends_at);
+    let starts_iso = iso_utc(starts_at);
+    let ends_iso = iso_utc(ends_at);
     write_audit_log(
         &tx,
         AuditLogEntry {
@@ -606,8 +610,8 @@ pub async fn reschedule_appointment(
                 "patientId": patient_id,
                 "providerId": provider_id,
                 "chairId": chair_id,
-                "previousStartsAt": format_iso_utc(expected_start),
-                "previousEndsAt": format_iso_utc(expected_end),
+                "previousStartsAt": iso_utc(expected_start),
+                "previousEndsAt": iso_utc(expected_end),
                 "startsAt": starts_iso,
                 "endsAt": ends_iso,
             })),
@@ -637,13 +641,17 @@ pub async fn update_appointment_status(
     auth.require_view(ViewKey::Schedule)?;
     auth.require_action(ActionKey::AppointmentUpdate)?;
 
-    let appointment_id = require_non_empty(
+    let appointment_id = required_text(
         &payload.appointment_id,
         MAX_ID_LEN,
         "Appointment ID is required.",
     )?;
     let next_status = parse_allowed_appointment_status(&payload.status)?;
-    let requested_chair_id = normalize_optional(payload.chair_id.as_deref(), MAX_ID_LEN)?;
+    let requested_chair_id = optional_text(
+        payload.chair_id.as_deref(),
+        MAX_ID_LEN,
+        "Input field exceeds maximum length.",
+    )?;
     let release_chair = payload.release_chair;
 
     if next_status == "IN_CHAIR" && requested_chair_id.is_none() {
@@ -892,7 +900,7 @@ pub async fn update_appointment_status(
         patient_id,
         status: next_status,
         chair_id: next_chair_id,
-        starts_at: format_iso_utc(starts_at),
+        starts_at: iso_utc(starts_at),
     }))
 }
 
@@ -905,7 +913,7 @@ pub async fn cancel_appointment(
     auth.require_view(ViewKey::Schedule)?;
     auth.require_action(ActionKey::AppointmentCancel)?;
 
-    let appointment_id = require_non_empty(
+    let appointment_id = required_text(
         &payload.appointment_id,
         MAX_ID_LEN,
         "Appointment ID is required.",
@@ -1022,7 +1030,7 @@ pub async fn cancel_appointment(
         clinic_id,
         patient_id,
         status: "CANCELLED",
-        starts_at: format_iso_utc(starts_at),
+        starts_at: iso_utc(starts_at),
     }))
 }
 
@@ -1035,9 +1043,13 @@ pub async fn update_chair_operational_status(
     auth.require_view(ViewKey::Schedule)?;
     auth.require_action(ActionKey::AppointmentUpdate)?;
 
-    let chair_id = require_non_empty(&payload.chair_id, MAX_ID_LEN, "Chair ID is required.")?;
+    let chair_id = required_text(&payload.chair_id, MAX_ID_LEN, "Chair ID is required.")?;
     let operational_status = parse_operational_status(&payload.operational_status)?;
-    let appointment_id = normalize_optional(payload.appointment_id.as_deref(), MAX_ID_LEN)?;
+    let appointment_id = optional_text(
+        payload.appointment_id.as_deref(),
+        MAX_ID_LEN,
+        "Input field exceeds maximum length.",
+    )?;
 
     let org_id = &auth.session.organization_id;
     let accessible_clinics = &auth.accessible_clinic_ids;
@@ -1131,8 +1143,7 @@ pub async fn update_provider_operational_status(
     auth.require_view(ViewKey::Schedule)?;
     auth.require_action(ActionKey::AppointmentUpdate)?;
 
-    let provider_id =
-        require_non_empty(&payload.provider_id, MAX_ID_LEN, "Provider ID is required.")?;
+    let provider_id = required_text(&payload.provider_id, MAX_ID_LEN, "Provider ID is required.")?;
     let operational_status = parse_operational_status(&payload.operational_status)?;
 
     let org_id = &auth.session.organization_id;
@@ -1236,31 +1247,6 @@ fn require_clinic_access(auth: &AuthContext, clinic_id: &str) -> ApiResult<()> {
     }
 }
 
-fn require_non_empty(raw: &str, max_chars: usize, empty_msg: &'static str) -> ApiResult<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(empty_msg));
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional(raw: Option<&str>, max_chars: usize) -> ApiResult<Option<String>> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
 fn parse_allowed_appointment_status(raw: &str) -> ApiResult<&'static str> {
     let upper = raw.trim().to_ascii_uppercase();
     ALLOWED_STATUS_UPDATES
@@ -1334,66 +1320,16 @@ fn validate_duration(duration: Option<i64>) -> ApiResult<i64> {
 }
 
 fn parse_datetime_in_vietnam(date_raw: &str, time_raw: &str) -> ApiResult<OffsetDateTime> {
-    let date = parse_calendar_date(date_raw)
-        .ok_or(ApiError::BadRequest("Invalid appointment date format."))?;
+    let date =
+        parse_date(date_raw).ok_or(ApiError::BadRequest("Invalid appointment date format."))?;
     let clock = parse_clock_time(time_raw).ok_or(ApiError::BadRequest(
         "Invalid appointment start time format.",
     ))?;
-    Ok(PrimitiveDateTime::new(date, clock).assume_offset(offset!(+7)))
-}
-
-fn parse_calendar_date(raw: &str) -> Option<Date> {
-    if raw.len() != 10 {
-        return None;
-    }
-    let bytes = raw.as_bytes();
-    if bytes.get(4) != Some(&b'-') || bytes.get(7) != Some(&b'-') {
-        return None;
-    }
-    let year: i32 = raw.get(0..4)?.parse().ok()?;
-    let month_num: u8 = raw.get(5..7)?.parse().ok()?;
-    let day: u8 = raw.get(8..10)?.parse().ok()?;
-    let month = Month::try_from(month_num).ok()?;
-    Date::from_calendar_date(year, month, day).ok()
-}
-
-fn parse_clock_time(raw: &str) -> Option<Time> {
-    if raw.len() != 5 {
-        return None;
-    }
-    let bytes = raw.as_bytes();
-    if bytes.get(2) != Some(&b':') {
-        return None;
-    }
-    let hour: u8 = raw.get(0..2)?.parse().ok()?;
-    let minute: u8 = raw.get(3..5)?.parse().ok()?;
-    Time::from_hms(hour, minute, 0).ok()
+    Ok(PrimitiveDateTime::new(date, clock).assume_offset(VIETNAM))
 }
 
 fn is_before_today_in_vietnam(starts_at_utc: OffsetDateTime, now_utc: OffsetDateTime) -> bool {
-    starts_at_utc.to_offset(offset!(+7)).date() < now_utc.to_offset(offset!(+7)).date()
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
-}
-
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
+    starts_at_utc.to_offset(VIETNAM).date() < now_utc.to_offset(VIETNAM).date()
 }
 
 #[cfg(test)]

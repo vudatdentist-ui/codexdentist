@@ -1,8 +1,15 @@
 use crate::AppState;
+use crate::csv::{csv_cell, filename_part};
+use crate::dates::{
+    VIETNAM, iso_utc, optional_day, start_of_today, vietnam_date_key, vietnam_datetime_english,
+};
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
+use crate::input::{MAX_ID_LEN, optional_text, required_text};
+use crate::money::{MoneyInput, cents_text, cents_to_f64, parse_money_cents};
 use crate::permissions::{AppRole, ViewKey, can_use_all_clinics, has_any_role};
 use crate::routes::staff_employee_actions::ensure_staff_profiles;
 use crate::security::extract_client_ip;
@@ -18,7 +25,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use time::macros::{offset, time};
+use time::macros::time;
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
 use tokio_postgres::{IsolationLevel, Transaction};
 
@@ -29,9 +36,7 @@ const MUTABLE_ACCOUNTING_ROLES: &[AppRole] =
 const MUTABLE_STAFF_ROLES: &[AppRole] =
     &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
-const MAX_ID_LEN: usize = 128;
 const MAX_TEXT_LEN: usize = 500;
-const MAX_MONEY_CENTS: i64 = 999_999_999_999;
 
 struct DefaultAccountingCategory {
     code: &'static str,
@@ -191,14 +196,6 @@ pub struct AccountingQuery {
     pub period_month: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum NumericInput {
-    Int(i64),
-    Float(f64),
-    Text(String),
-}
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountingCategorySummary {
@@ -307,7 +304,7 @@ pub struct CreateAccountingEntryRequest {
     pub clinic_id: Option<String>,
     pub category_id: String,
     pub kind: String,
-    pub amount: NumericInput,
+    pub amount: MoneyInput,
     pub occurred_at: String,
     pub vendor: Option<String>,
     pub description: String,
@@ -331,8 +328,8 @@ pub struct UpdateAccountingBudgetTargetRequest {
     pub clinic_id: Option<String>,
     pub category_id: String,
     pub period_month: String,
-    pub target_percent: NumericInput,
-    pub warning_percent: Option<NumericInput>,
+    pub target_percent: MoneyInput,
+    pub warning_percent: Option<MoneyInput>,
 }
 
 #[derive(Debug, Serialize)]
@@ -639,8 +636,8 @@ pub async fn accounting_workspace(
             category_name: row.get(5),
             kind: normalize_accounting_kind(&kind_raw),
             amount: cents_to_f64(amount_cents),
-            occurred_at: format_vietnam_date_iso(occurred_at),
-            occurred_at_iso: format_iso_utc(occurred_at),
+            occurred_at: vietnam_date_key(occurred_at),
+            occurred_at_iso: iso_utc(occurred_at),
             vendor: row.get(9),
             description: row.get(10),
             payment_method: row.get(11),
@@ -703,8 +700,8 @@ pub async fn accounting_workspace(
                 category_name: cat_name.to_owned(),
                 kind: "INCOME",
                 amount: cents_to_f64(amount_cents),
-                occurred_at: format_vietnam_date_iso(received_at),
-                occurred_at_iso: format_iso_utc(received_at),
+                occurred_at: vietnam_date_key(received_at),
+                occurred_at_iso: iso_utc(received_at),
                 vendor: None,
                 description: format!("Phiếu thu {receipt_no} - {patient_name}"),
                 payment_method: Some(row.get(7)),
@@ -763,13 +760,13 @@ pub async fn accounting_workspace(
                 category_name: cat_name.to_owned(),
                 kind: "EXPENSE",
                 amount: cents_to_f64(net_cents),
-                occurred_at: format_vietnam_date_iso(occurred_at),
-                occurred_at_iso: format_iso_utc(occurred_at),
+                occurred_at: vietnam_date_key(occurred_at),
+                occurred_at_iso: iso_utc(occurred_at),
                 vendor: None,
                 description: format!(
                     "Payroll {} - {}",
-                    format_vietnam_date_iso(period_start),
-                    format_vietnam_date_iso(period_end)
+                    vietnam_date_key(period_start),
+                    vietnam_date_key(period_end)
                 ),
                 payment_method: Some("payroll".to_owned()),
                 reference: Some(run_id.clone()),
@@ -837,8 +834,8 @@ pub async fn accounting_workspace(
                 category_name: cat_name.to_owned(),
                 kind: "EXPENSE",
                 amount: cents_to_f64(amount_cents),
-                occurred_at: format_vietnam_date_iso(occurred_at),
-                occurred_at_iso: format_iso_utc(occurred_at),
+                occurred_at: vietnam_date_key(occurred_at),
+                occurred_at_iso: iso_utc(occurred_at),
                 vendor: None,
                 description: format!("{po_no} - {supplier_name}"),
                 payment_method: Some("purchase_order".to_owned()),
@@ -926,7 +923,7 @@ pub async fn accounting_workspace(
         source: "database",
         can_mutate,
         message,
-        generated_at: format_en_gb_vietnam_datetime(now),
+        generated_at: vietnam_datetime_english(now),
         period_month,
         categories,
         entries: all_entries,
@@ -962,7 +959,7 @@ pub async fn create_accounting_entry(
         file.require_image(MAX_ATTACHMENT_BYTES)?;
     }
 
-    let clinic_id = normalize_optional(
+    let clinic_id = optional_text(
         payload.clinic_id.as_deref(),
         MAX_ID_LEN,
         "Clinic ID is too long.",
@@ -973,8 +970,7 @@ pub async fn create_accounting_entry(
         return Err(ApiError::Forbidden);
     }
 
-    let category_id =
-        require_non_empty(&payload.category_id, MAX_ID_LEN, "Category ID is required.")?;
+    let category_id = required_text(&payload.category_id, MAX_ID_LEN, "Category ID is required.")?;
     let kind = parse_accounting_kind(&payload.kind)?;
     let amount_cents = parse_money_cents(&payload.amount)?;
     if amount_cents <= 0 {
@@ -982,23 +978,24 @@ pub async fn create_accounting_entry(
             "Accounting entry amount must be positive.",
         ));
     }
-    let occurred_at_utc = parse_vietnam_date_midnight(&payload.occurred_at)?;
-    let description = require_non_empty(
+    let occurred_at_utc = optional_day(Some(&payload.occurred_at), "Invalid occurred date.")?
+        .ok_or(ApiError::BadRequest("Invalid occurred date."))?;
+    let description = required_text(
         &payload.description,
         MAX_TEXT_LEN,
         "Description is required.",
     )?;
-    let vendor = normalize_optional(
+    let vendor = optional_text(
         payload.vendor.as_deref(),
         MAX_TEXT_LEN,
         "Vendor is too long.",
     )?;
-    let payment_method = normalize_optional(
+    let payment_method = optional_text(
         payload.payment_method.as_deref(),
         MAX_ID_LEN,
         "Payment method is too long.",
     )?;
-    let reference = normalize_optional(
+    let reference = optional_text(
         payload.reference.as_deref(),
         MAX_TEXT_LEN,
         "Reference is too long.",
@@ -1137,7 +1134,7 @@ pub async fn update_accounting_budget_target(
         return Err(ApiError::Forbidden);
     }
 
-    let clinic_id = normalize_optional(
+    let clinic_id = optional_text(
         payload.clinic_id.as_deref(),
         MAX_ID_LEN,
         "Clinic ID is too long.",
@@ -1148,8 +1145,7 @@ pub async fn update_accounting_budget_target(
         return Err(ApiError::Forbidden);
     }
 
-    let category_id =
-        require_non_empty(&payload.category_id, MAX_ID_LEN, "Category ID is required.")?;
+    let category_id = required_text(&payload.category_id, MAX_ID_LEN, "Category ID is required.")?;
     let period_month = payload.period_month.trim().to_owned();
     if !is_valid_period_month(&period_month) {
         return Err(ApiError::BadRequest(
@@ -1485,8 +1481,8 @@ pub async fn payroll_workspace(
                 assistant_pool_amount: cents_to_f64(row.get(9)),
                 total_amount: cents_to_f64(row.get(10)),
                 rule_name: row.get(11),
-                created_at: format_en_gb_vietnam_datetime(created_at),
-                created_at_iso: format_iso_utc(created_at),
+                created_at: vietnam_datetime_english(created_at),
+                created_at_iso: iso_utc(created_at),
                 lines,
             }
         })
@@ -1550,15 +1546,15 @@ pub async fn payroll_workspace(
                 clinic_id: row.get(1),
                 status: row.get(2),
                 clinic_name: row.get(3),
-                period_start: format_vietnam_date_iso(period_start),
-                period_end: format_vietnam_date_iso(period_end),
+                period_start: vietnam_date_key(period_start),
+                period_end: vietnam_date_key(period_end),
                 gross_amount: cents_to_f64(row.get(6)),
                 deduction_amount: cents_to_f64(row.get(7)),
                 net_amount: cents_to_f64(row.get(8)),
                 line_count: row.get(9),
-                generated_at: format_en_gb_vietnam_datetime(generated_at),
-                approved_at: approved_at.map(format_en_gb_vietnam_datetime),
-                paid_at: paid_at.map(format_en_gb_vietnam_datetime),
+                generated_at: vietnam_datetime_english(generated_at),
+                approved_at: approved_at.map(vietnam_datetime_english),
+                paid_at: paid_at.map(vietnam_datetime_english),
             }
         })
         .collect();
@@ -1655,10 +1651,10 @@ pub async fn payroll_workspace(
                 clinic_name: row.get(4),
                 status: row.get(5),
                 role_on_shift: row.get(6),
-                starts_at: format_en_gb_vietnam_datetime(starts_at),
-                starts_at_iso: format_iso_utc(starts_at),
-                ends_at: format_en_gb_vietnam_datetime(ends_at),
-                ends_at_iso: format_iso_utc(ends_at),
+                starts_at: vietnam_datetime_english(starts_at),
+                starts_at_iso: iso_utc(starts_at),
+                ends_at: vietnam_datetime_english(ends_at),
+                ends_at_iso: iso_utc(ends_at),
                 notes: row.get(9),
             }
         })
@@ -1703,10 +1699,10 @@ pub async fn payroll_workspace(
                 staff_name: row.get(2),
                 clinic_id: row.get(3),
                 clinic_name: row.get(4),
-                clock_in_at: format_en_gb_vietnam_datetime(clock_in),
-                clock_in_at_iso: format_iso_utc(clock_in),
-                clock_out_at: clock_out.map(format_en_gb_vietnam_datetime),
-                clock_out_at_iso: clock_out.map(format_iso_utc),
+                clock_in_at: vietnam_datetime_english(clock_in),
+                clock_in_at_iso: iso_utc(clock_in),
+                clock_out_at: clock_out.map(vietnam_datetime_english),
+                clock_out_at_iso: clock_out.map(iso_utc),
                 out_status: row.get(7),
                 note: row.get(8),
             }
@@ -1755,10 +1751,10 @@ pub async fn payroll_workspace(
                 clinic_name: row.get(4),
                 leave_type: row.get(5),
                 status: row.get(6),
-                starts_at: format_vietnam_date_iso(starts_at),
-                starts_at_iso: format_iso_utc(starts_at),
-                ends_at: format_vietnam_date_iso(ends_at),
-                ends_at_iso: format_iso_utc(ends_at),
+                starts_at: vietnam_date_key(starts_at),
+                starts_at_iso: iso_utc(starts_at),
+                ends_at: vietnam_date_key(ends_at),
+                ends_at_iso: iso_utc(ends_at),
                 hours: hours_bp.map(cents_to_f64),
                 reason: row.get(10),
                 decision_note: row.get(11),
@@ -1798,7 +1794,7 @@ async fn reject_stale_leave_requests(
     self_scope: bool,
     now: OffsetDateTime,
 ) -> ApiResult<()> {
-    let today_start = to_utc_primitive(vietnam_start_of_today(now));
+    let today_start = to_utc_primitive(start_of_today(now));
     let org_id = &auth.session.organization_id;
     let user_id = &auth.session.user_id;
     let clinic_ids = &auth.accessible_clinic_ids;
@@ -1921,8 +1917,8 @@ pub async fn export_payroll_csv(
     let clinic_name: String = run_row
         .get::<_, Option<String>>(2)
         .unwrap_or_else(|| "All clinics".to_owned());
-    let period_start = format_vietnam_date_iso(run_row.get::<_, PrimitiveDateTime>(3).assume_utc());
-    let period_end = format_vietnam_date_iso(run_row.get::<_, PrimitiveDateTime>(4).assume_utc());
+    let period_start = vietnam_date_key(run_row.get::<_, PrimitiveDateTime>(3).assume_utc());
+    let period_end = vietnam_date_key(run_row.get::<_, PrimitiveDateTime>(4).assume_utc());
 
     let line_rows = db
         .query(
@@ -1978,11 +1974,11 @@ pub async fn export_payroll_csv(
         let employee_code: String = row.get(0);
         let full_name: String = row.get(1);
         let email: String = row.get(2);
-        let base_str = format_cents_csv(row.get(3));
-        let commission_str = format_cents_csv(row.get(4));
-        let bonus_str = format_cents_csv(row.get(5));
-        let deduction_str = format_cents_csv(row.get(6));
-        let net_str = format_cents_csv(row.get(7));
+        let base_str = cents_text(row.get(3));
+        let commission_str = cents_text(row.get(4));
+        let bonus_str = cents_text(row.get(5));
+        let deduction_str = cents_text(row.get(6));
+        let net_str = cents_text(row.get(7));
         let metrics: Option<Value> = row.get(8);
 
         let worked_days = payroll_metric(metrics.as_ref(), "workedDays");
@@ -2021,7 +2017,7 @@ pub async fn export_payroll_csv(
     }
 
     let body = format!("\u{FEFF}{}", csv_lines.join("\r\n"));
-    let safe_id = sanitize_filename_segment(&payroll_run_id);
+    let safe_id = filename_part(&payroll_run_id);
     let disposition = format!("attachment; filename=\"codexmed-payroll-{safe_id}.csv\"");
     let disposition_header = HeaderValue::from_str(&disposition)
         .map_err(|err| ApiError::from_internal("payroll_csv_disposition", err))?;
@@ -2103,9 +2099,9 @@ pub async fn export_payroll_policy_csv(
         let policy_name: String = row.get(2);
         let include_base: bool = row.get(3);
         let standard_workdays: i32 = row.get(4);
-        let tax_str = format_cents_csv(row.get(5));
-        let insurance_str = format_cents_csv(row.get(6));
-        let other_deduction_str = format_cents_csv(row.get(7));
+        let tax_str = cents_text(row.get(5));
+        let insurance_str = cents_text(row.get(6));
+        let other_deduction_str = cents_text(row.get(7));
         let role_overrides: Option<Value> = row.get(8);
         let staff_overrides: Option<Value> = row.get(9);
         let active: bool = row.get(10);
@@ -2317,7 +2313,7 @@ pub fn normalize_accounting_period_month(raw: Option<&str>, now: OffsetDateTime)
     {
         return candidate.to_owned();
     }
-    let date_str = format_vietnam_date_iso(now);
+    let date_str = vietnam_date_key(now);
     date_str[..7].to_owned()
 }
 
@@ -2362,7 +2358,7 @@ pub fn month_bounds_utc(period_month: &str) -> ApiResult<(OffsetDateTime, Offset
     let end_date = Date::from_calendar_date(next_year, next_month, 1)
         .map_err(|_| ApiError::BadRequest("Invalid period month."))?;
 
-    let vn = offset!(+7);
+    let vn = VIETNAM;
     let start = start_date
         .with_time(time!(00:00:00))
         .assume_offset(vn)
@@ -2374,112 +2370,11 @@ pub fn month_bounds_utc(period_month: &str) -> ApiResult<(OffsetDateTime, Offset
     Ok((start, end))
 }
 
-fn parse_vietnam_date_midnight(raw: &str) -> ApiResult<OffsetDateTime> {
-    let trimmed = raw.trim();
-    let parts: Vec<&str> = trimmed.split('-').collect();
-    if parts.len() != 3 || parts[0].len() != 4 || parts[1].len() != 2 || parts[2].len() != 2 {
-        return Err(ApiError::BadRequest(
-            "Occurred date must be in YYYY-MM-DD format.",
-        ));
-    }
-    let year: i32 = parts[0]
-        .parse()
-        .map_err(|_| ApiError::BadRequest("Invalid occurred date."))?;
-    let month_num: u8 = parts[1]
-        .parse()
-        .map_err(|_| ApiError::BadRequest("Invalid occurred date."))?;
-    let day: u8 = parts[2]
-        .parse()
-        .map_err(|_| ApiError::BadRequest("Invalid occurred date."))?;
-    let month =
-        Month::try_from(month_num).map_err(|_| ApiError::BadRequest("Invalid occurred date."))?;
-    let date = Date::from_calendar_date(year, month, day)
-        .map_err(|_| ApiError::BadRequest("Invalid occurred date."))?;
-    Ok(date
-        .with_time(time!(00:00:00))
-        .assume_offset(offset!(+7))
-        .to_offset(UtcOffset::UTC))
-}
-
-fn vietnam_start_of_today(now: OffsetDateTime) -> OffsetDateTime {
-    let local = now.to_offset(offset!(+7));
-    local
-        .date()
-        .with_time(time!(00:00:00))
-        .assume_offset(offset!(+7))
-        .to_offset(UtcOffset::UTC)
-}
-
-fn parse_money_cents(input: &NumericInput) -> ApiResult<i64> {
-    match input {
-        NumericInput::Int(val) => {
-            if *val < 0 {
-                return Err(ApiError::BadRequest("Amount must not be negative."));
-            }
-            let cents = val
-                .checked_mul(100)
-                .ok_or(ApiError::BadRequest("Amount is out of range."))?;
-            if cents > MAX_MONEY_CENTS {
-                return Err(ApiError::BadRequest("Amount exceeds maximum limit."));
-            }
-            Ok(cents)
-        }
-        NumericInput::Float(val) => {
-            if !val.is_finite() || *val < 0.0 {
-                return Err(ApiError::BadRequest("Amount is invalid."));
-            }
-            let scaled = val * 100.0;
-            let rounded = scaled.round();
-            if (scaled - rounded).abs() > 1e-4 {
-                return Err(ApiError::BadRequest(
-                    "Amount must have at most two decimal places.",
-                ));
-            }
-            if rounded > MAX_MONEY_CENTS as f64 {
-                return Err(ApiError::BadRequest("Amount exceeds maximum limit."));
-            }
-            Ok(rounded as i64)
-        }
-        NumericInput::Text(raw) => {
-            let trimmed = raw.trim();
-            let compact: String = trimmed
-                .chars()
-                .filter(|ch| !ch.is_whitespace())
-                .collect::<String>()
-                .to_lowercase();
-            let stripped = compact
-                .strip_suffix("vnd")
-                .or_else(|| compact.strip_suffix('₫'))
-                .or_else(|| compact.strip_suffix('đ'))
-                .unwrap_or(&compact);
-            if stripped.is_empty() || stripped.starts_with('-') {
-                return Err(ApiError::BadRequest("Amount is invalid."));
-            }
-            if let Some(cents) = parse_decimal_cents(stripped)
-                && cents <= MAX_MONEY_CENTS
-            {
-                return Ok(cents);
-            }
-            let no_seps = stripped.replace(['.', ','], "");
-            let whole: i64 = no_seps
-                .parse()
-                .map_err(|_| ApiError::BadRequest("Amount is invalid."))?;
-            let cents = whole
-                .checked_mul(100)
-                .ok_or(ApiError::BadRequest("Amount is out of range."))?;
-            if cents > MAX_MONEY_CENTS {
-                return Err(ApiError::BadRequest("Amount exceeds maximum limit."));
-            }
-            Ok(cents)
-        }
-    }
-}
-
-fn parse_percent_bp(input: &NumericInput) -> ApiResult<i64> {
+fn parse_percent_bp(input: &MoneyInput) -> ApiResult<i64> {
     let val: f64 = match input {
-        NumericInput::Int(v) => *v as f64,
-        NumericInput::Float(v) => *v,
-        NumericInput::Text(s) => s
+        MoneyInput::Int(v) => *v as f64,
+        MoneyInput::Float(v) => *v,
+        MoneyInput::Text(s) => s
             .trim()
             .replace(',', ".")
             .parse::<f64>()
@@ -2491,35 +2386,13 @@ fn parse_percent_bp(input: &NumericInput) -> ApiResult<i64> {
     Ok((val * 100.0).round() as i64)
 }
 
-fn parse_optional_percent_bp(input: &NumericInput) -> ApiResult<Option<i64>> {
-    if let NumericInput::Text(ref s) = *input
+fn parse_optional_percent_bp(input: &MoneyInput) -> ApiResult<Option<i64>> {
+    if let MoneyInput::Text(ref s) = *input
         && s.trim().is_empty()
     {
         return Ok(None);
     }
     parse_percent_bp(input).map(Some)
-}
-
-fn parse_decimal_cents(text: &str) -> Option<i64> {
-    let (whole_str, frac_str) = match text.split_once('.') {
-        Some((w, f)) => (w, f),
-        None => (text, ""),
-    };
-    if whole_str.is_empty()
-        || !whole_str.bytes().all(|b| b.is_ascii_digit())
-        || !frac_str.bytes().all(|b| b.is_ascii_digit())
-    {
-        return None;
-    }
-    if frac_str.len() > 2 {
-        return None;
-    }
-    let whole: i128 = whole_str.parse().ok()?;
-    let frac_bytes = frac_str.as_bytes();
-    let d1 = i128::from(frac_bytes.first().map_or(0, |b| b - b'0'));
-    let d2 = i128::from(frac_bytes.get(1).map_or(0, |b| b - b'0'));
-    let total = whole.checked_mul(100)?.checked_add(d1 * 10 + d2)?;
-    i64::try_from(total).ok()
 }
 
 fn payroll_metric(metrics: Option<&Value>, key: &str) -> String {
@@ -2531,135 +2404,6 @@ fn payroll_metric(metrics: Option<&Value>, key: &str) -> String {
         Some(Value::Number(n)) => n.to_string(),
         _ => String::new(),
     }
-}
-
-pub fn csv_cell(value: &str) -> String {
-    let needs_formula_guard = value.starts_with(['=', '+', '-', '@', '\t', '\r', '\n'])
-        || value.trim_start().starts_with(['=', '+', '-', '@']);
-    let safe_text = if needs_formula_guard {
-        format!("'{value}")
-    } else {
-        value.to_owned()
-    };
-
-    if safe_text.contains([',', '"', '\r', '\n']) {
-        format!("\"{}\"", safe_text.replace('"', "\"\""))
-    } else {
-        safe_text
-    }
-}
-
-fn format_cents_csv(cents: i64) -> String {
-    let negative = cents < 0;
-    let abs = cents.unsigned_abs();
-    let whole = abs / 100;
-    let frac = abs % 100;
-    let sign = if negative { "-" } else { "" };
-    if frac == 0 {
-        format!("{sign}{whole}")
-    } else if frac.is_multiple_of(10) {
-        format!("{sign}{whole}.{}", frac / 10)
-    } else {
-        format!("{sign}{whole}.{frac:02}")
-    }
-}
-
-fn sanitize_filename_segment(value: &str) -> String {
-    value
-        .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
-        .collect()
-}
-
-fn require_non_empty(raw: &str, max_chars: usize, empty_msg: &'static str) -> ApiResult<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ApiError::BadRequest(empty_msg));
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest("Input field exceeds maximum length."));
-    }
-    Ok(trimmed.to_owned())
-}
-
-fn normalize_optional(
-    raw: Option<&str>,
-    max_chars: usize,
-    too_long_msg: &'static str,
-) -> ApiResult<Option<String>> {
-    let Some(value) = raw else {
-        return Ok(None);
-    };
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    if trimmed.chars().count() > max_chars {
-        return Err(ApiError::BadRequest(too_long_msg));
-    }
-    Ok(Some(trimmed.to_owned()))
-}
-
-fn cents_to_f64(cents: i64) -> f64 {
-    cents as f64 / 100.0
-}
-
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
-}
-
-fn format_vietnam_date_iso(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(offset!(+7));
-    format!(
-        "{:04}-{:02}-{:02}",
-        local.year(),
-        u8::from(local.month()),
-        local.day()
-    )
-}
-
-fn format_en_gb_vietnam_datetime(dt: OffsetDateTime) -> String {
-    let local = dt.to_offset(offset!(+7));
-    let month_abbr = match local.month() {
-        Month::January => "Jan",
-        Month::February => "Feb",
-        Month::March => "Mar",
-        Month::April => "Apr",
-        Month::May => "May",
-        Month::June => "Jun",
-        Month::July => "Jul",
-        Month::August => "Aug",
-        Month::September => "Sept",
-        Month::October => "Oct",
-        Month::November => "Nov",
-        Month::December => "Dec",
-    };
-    format!(
-        "{} {} {:04}, {:02}:{:02}",
-        local.day(),
-        month_abbr,
-        local.year(),
-        local.hour(),
-        local.minute()
-    )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
 }
 
 #[cfg(test)]

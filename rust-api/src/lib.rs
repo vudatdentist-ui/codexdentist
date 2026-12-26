@@ -1,10 +1,17 @@
 pub mod config;
+pub mod csv;
+pub mod dates;
 pub mod db;
+pub mod demo_clinics;
 pub mod durable_storage;
 pub mod error;
+pub mod input;
+pub mod labels;
 pub mod migrate;
+pub mod money;
 pub mod notification_delivery;
 pub mod object_storage;
+pub mod patient_access;
 pub mod permissions;
 pub mod private_tls;
 pub mod retry;
@@ -12,6 +19,7 @@ pub mod routes;
 pub mod security;
 pub mod session;
 pub mod static_ui;
+pub mod tenant_slug;
 pub mod uploads;
 
 use crate::config::AppConfig;

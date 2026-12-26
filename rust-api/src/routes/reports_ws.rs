@@ -1,14 +1,16 @@
 use crate::AppState;
+use crate::dates::{VIETNAM, date_key, parse_date, vietnam_date_short, vietnam_datetime_short};
 use crate::db::to_utc_primitive;
 use crate::error::ApiError;
+use crate::money::format_vnd;
 use crate::permissions::ViewKey;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use time::macros::{offset, time};
-use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime};
+use std::collections::{BTreeMap, HashMap};
+use time::macros::time;
+use time::{Date, Duration, OffsetDateTime, PrimitiveDateTime};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -254,7 +256,7 @@ pub async fn reports_workspace(
         .to_date
         .checked_sub(Duration::days(6))
         .unwrap_or(period.to_date);
-    let trend_start = OffsetDateTime::new_in_offset(trend_start_date, time!(00:00:00), offset!(+7));
+    let trend_start = OffsetDateTime::new_in_offset(trend_start_date, time!(00:00:00), VIETNAM);
     let appointment_start = period.start.min(trend_start);
 
     let period_start_p = to_utc_primitive(period.start);
@@ -825,11 +827,11 @@ pub async fn reports_workspace(
     Ok(Json(ReportsWorkspace {
         source: "database",
         message,
-        generated_at: format_vietnam_datetime_short(now),
+        generated_at: vietnam_datetime_short(now),
         period_label: format!(
             "{} - {}",
-            format_vietnam_date_short(period.start),
-            format_vietnam_date_short(period.end)
+            vietnam_date_short(period.start),
+            vietnam_date_short(period.end)
         ),
         filters: ReportsFilters {
             from: period.from_key,
@@ -853,16 +855,12 @@ fn resolve_report_period(
     to_raw: Option<&str>,
     now_utc: OffsetDateTime,
 ) -> ReportPeriod {
-    let today_date = now_utc.to_offset(offset!(+7)).date();
+    let today_date = now_utc.to_offset(VIETNAM).date();
     let month_start =
         Date::from_calendar_date(today_date.year(), today_date.month(), 1).unwrap_or(today_date);
 
-    let parsed_from = from_raw
-        .and_then(parse_vietnam_date_key)
-        .unwrap_or(month_start);
-    let parsed_to = to_raw
-        .and_then(parse_vietnam_date_key)
-        .unwrap_or(today_date);
+    let parsed_from = from_raw.and_then(parse_date).unwrap_or(month_start);
+    let parsed_to = to_raw.and_then(parse_date).unwrap_or(today_date);
 
     let (from_date, to_date) = if parsed_from <= parsed_to {
         (parsed_from, parsed_to)
@@ -870,34 +868,16 @@ fn resolve_report_period(
         (parsed_to, parsed_from)
     };
 
-    let start = OffsetDateTime::new_in_offset(from_date, time!(00:00:00), offset!(+7));
-    let end = OffsetDateTime::new_in_offset(to_date, time!(23:59:59.999), offset!(+7));
+    let start = OffsetDateTime::new_in_offset(from_date, time!(00:00:00), VIETNAM);
+    let end = OffsetDateTime::new_in_offset(to_date, time!(23:59:59.999), VIETNAM);
 
     ReportPeriod {
-        from_key: format_date_key(from_date),
-        to_key: format_date_key(to_date),
+        from_key: date_key(from_date),
+        to_key: date_key(to_date),
         to_date,
         start,
         end,
     }
-}
-
-fn parse_vietnam_date_key(value: &str) -> Option<Date> {
-    let bytes = value.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return None;
-    }
-    if !bytes[..4].iter().all(u8::is_ascii_digit)
-        || !bytes[5..7].iter().all(u8::is_ascii_digit)
-        || !bytes[8..10].iter().all(u8::is_ascii_digit)
-    {
-        return None;
-    }
-    let year: i32 = value[..4].parse().ok()?;
-    let month_num: u8 = value[5..7].parse().ok()?;
-    let day: u8 = value[8..10].parse().ok()?;
-    let month = Month::try_from(month_num).ok()?;
-    Date::from_calendar_date(year, month, day).ok()
 }
 
 fn build_summary(
@@ -1000,19 +980,19 @@ fn build_trend(
 ) -> Vec<ReportTrendPoint> {
     let mut visits_by_day: HashMap<Date, usize> = HashMap::new();
     for appt in appointments {
-        let day = appt.starts_at.to_offset(offset!(+7)).date();
+        let day = appt.starts_at.to_offset(VIETNAM).date();
         *visits_by_day.entry(day).or_insert(0) += 1;
     }
 
     let mut production_by_day: HashMap<Date, f64> = HashMap::new();
     for inv in active_period_invoices {
-        let day = inv.created_at.to_offset(offset!(+7)).date();
+        let day = inv.created_at.to_offset(VIETNAM).date();
         *production_by_day.entry(day).or_insert(0.0) += inv.amount;
     }
 
     let mut collection_by_day: HashMap<Date, f64> = HashMap::new();
     for receipt in actual_receipts {
-        let day = receipt.received_at.to_offset(offset!(+7)).date();
+        let day = receipt.received_at.to_offset(VIETNAM).date();
         *collection_by_day.entry(day).or_insert(0.0) += receipt.amount;
     }
 
@@ -1091,7 +1071,8 @@ fn build_aging(invoices: &[ReportInvoiceRow], now: OffsetDateTime) -> Vec<Report
 }
 
 fn build_service_mix(invoice_items: &[ReportInvoiceItemRow]) -> Vec<ReportServiceMixItem> {
-    let mut groups: HashMap<String, ReportServiceMixItem> = HashMap::new();
+    // Ordered, so that equal amounts keep the same order from one report to the next.
+    let mut groups: BTreeMap<String, ReportServiceMixItem> = BTreeMap::new();
 
     for item in invoice_items {
         if item.invoice_status == "VOID" {
@@ -1164,7 +1145,7 @@ fn build_patient_source_mix(
     source_accruals: &[ReportSourceAccrualRow],
     period: &ReportPeriod,
 ) -> Vec<ReportPatientSourceMixItem> {
-    let mut sources: HashMap<String, ReportPatientSourceMixItem> = HashMap::new();
+    let mut sources: BTreeMap<String, ReportPatientSourceMixItem> = BTreeMap::new();
 
     for pat in patients {
         let entry = ensure_source_entry(&mut sources, pat.lead_source.as_deref());
@@ -1219,7 +1200,7 @@ fn build_patient_source_mix(
 }
 
 fn ensure_source_entry<'a>(
-    sources: &'a mut HashMap<String, ReportPatientSourceMixItem>,
+    sources: &'a mut BTreeMap<String, ReportPatientSourceMixItem>,
     raw_source: Option<&str>,
 ) -> &'a mut ReportPatientSourceMixItem {
     let source = raw_source
@@ -1253,56 +1234,6 @@ fn compute_ratio_percent(numerator: f64, denominator: f64) -> i64 {
     }
 }
 
-fn format_date_key(date: Date) -> String {
-    format!(
-        "{:04}-{:02}-{:02}",
-        date.year(),
-        u8::from(date.month()),
-        date.day()
-    )
-}
-
-fn format_vietnam_date_short(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{}/{}/{:02}",
-        vn.day(),
-        u8::from(vn.month()),
-        vn.year().rem_euclid(100)
-    )
-}
-
-fn format_vietnam_datetime_short(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{:02}:{:02} {}/{}/{:02}",
-        vn.hour(),
-        vn.minute(),
-        vn.day(),
-        u8::from(vn.month()),
-        vn.year().rem_euclid(100)
-    )
-}
-
-fn format_vnd(amount: f64) -> String {
-    let rounded = amount.round() as i64;
-    let negative = rounded < 0;
-    let digits = rounded.unsigned_abs().to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (idx, ch) in digits.chars().rev().enumerate() {
-        if idx > 0 && idx % 3 == 0 {
-            grouped.push('.');
-        }
-        grouped.push(ch);
-    }
-    let formatted: String = grouped.chars().rev().collect();
-    if negative {
-        format!("-{formatted}\u{00a0}₫")
-    } else {
-        format!("{formatted}\u{00a0}₫")
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -1328,8 +1259,8 @@ mod tests {
     #[test]
     fn formats_vietnam_short_dates_and_vnd_matching_node() {
         let dt = datetime!(2026-04-05 02:07:00 UTC);
-        assert_eq!(format_vietnam_date_short(dt), "5/4/26");
-        assert_eq!(format_vietnam_datetime_short(dt), "09:07 5/4/26");
+        assert_eq!(vietnam_date_short(dt), "5/4/26");
+        assert_eq!(vietnam_datetime_short(dt), "09:07 5/4/26");
         assert_eq!(format_vnd(12_345_678.0), "12.345.678\u{00a0}₫");
     }
 

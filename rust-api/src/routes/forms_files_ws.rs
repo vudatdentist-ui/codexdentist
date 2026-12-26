@@ -1,29 +1,23 @@
 use crate::AppState;
+use crate::dates::{iso_utc, vietnam_date_key, vietnam_date_short, vietnam_datetime_short};
 use crate::db::to_utc_primitive;
 use crate::error::ApiError;
-use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::input::non_empty;
+use crate::permissions::{
+    APPOINTMENT_ACCESS_ROLES, AppRole, MUTABLE_FORMS_ROLES, ViewKey, has_any_role,
+};
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use time::macros::offset;
-use time::{Duration, OffsetDateTime, PrimitiveDateTime, UtcOffset};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 
 const PATIENT_FILES_WORKSPACE_VIEWS: &[ViewKey] = &[
     ViewKey::Journey,
     ViewKey::Clinical,
     ViewKey::Treatment,
     ViewKey::Patients,
-];
-
-const MUTABLE_FORMS_ROLES: &[AppRole] = &[
-    AppRole::Owner,
-    AppRole::AreaManager,
-    AppRole::ClinicManager,
-    AppRole::Dentist,
-    AppRole::Hygienist,
-    AppRole::FrontDesk,
 ];
 
 const MUTABLE_FILE_ROLES: &[AppRole] = &[
@@ -34,8 +28,6 @@ const MUTABLE_FILE_ROLES: &[AppRole] = &[
     AppRole::Hygienist,
     AppRole::FrontDesk,
 ];
-
-const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,10 +136,6 @@ pub struct PatientFilesWorkspace {
     pub files: Vec<PatientFileSummary>,
 }
 
-fn normalize_patient_id(patient_id: Option<&str>) -> Option<&str> {
-    patient_id.map(str::trim).filter(|id| !id.is_empty())
-}
-
 pub async fn forms_workspace(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -157,7 +145,7 @@ pub async fn forms_workspace(
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;
-    let patient_id = normalize_patient_id(query.patient_id.as_deref());
+    let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
 
     let patient_rows = db
@@ -215,8 +203,8 @@ pub async fn forms_workspace(
                 body: row.get(5),
                 requires_signature: row.get(6),
                 active: row.get(7),
-                created_at: format_vietnam_datetime_short(created_at),
-                created_at_iso: format_iso_utc(created_at),
+                created_at: vietnam_datetime_short(created_at),
+                created_at_iso: iso_utc(created_at),
             }
         })
         .collect();
@@ -291,14 +279,14 @@ pub async fn forms_workspace(
                 response_text: extract_response_text(responses.as_ref()),
                 signature_url: row.get(15),
                 attachments: row.get(16),
-                sent_at: sent_at.map(format_vietnam_datetime_short),
-                sent_at_iso: sent_at.map(format_iso_utc),
-                completed_at: completed_at.map(format_vietnam_datetime_short),
-                completed_at_iso: completed_at.map(format_iso_utc),
-                expires_at: expires_at.map(format_vietnam_date_short),
-                expires_at_iso: expires_at.map(format_iso_utc),
-                created_at: format_vietnam_datetime_short(created_at),
-                created_at_iso: format_iso_utc(created_at),
+                sent_at: sent_at.map(vietnam_datetime_short),
+                sent_at_iso: sent_at.map(iso_utc),
+                completed_at: completed_at.map(vietnam_datetime_short),
+                completed_at_iso: completed_at.map(iso_utc),
+                expires_at: expires_at.map(vietnam_date_short),
+                expires_at_iso: expires_at.map(iso_utc),
+                created_at: vietnam_datetime_short(created_at),
+                created_at_iso: iso_utc(created_at),
             }
         })
         .collect();
@@ -330,7 +318,7 @@ pub async fn patient_files_workspace(
     let org_id = &auth.session.organization_id;
     let user_id = &auth.session.user_id;
     let clinic_ids = &auth.accessible_clinic_ids;
-    let patient_id = normalize_patient_id(query.patient_id.as_deref());
+    let patient_id = non_empty(query.patient_id.as_deref());
     let now = OffsetDateTime::now_utc();
     let now_p = to_utc_primitive(now);
     let db = state.pool.get().await?;
@@ -509,13 +497,13 @@ pub async fn patient_files_workspace(
                 preview_url: row.get(11),
                 thumbnail_url: row.get(12),
                 virus_scan_status: row.get(13),
-                retention_until: retention_until.map(format_vietnam_date_short),
-                retention_until_iso: retention_until.map(format_utc_date_iso),
+                retention_until: retention_until.map(vietnam_date_short),
+                retention_until_iso: retention_until.map(vietnam_date_key),
                 source_type: row.get(15),
                 source_id: row.get(16),
                 notes: row.get(17),
-                created_at: format_vietnam_datetime_short(created_at),
-                created_at_iso: format_iso_utc(created_at),
+                created_at: vietnam_datetime_short(created_at),
+                created_at_iso: iso_utc(created_at),
             }
         })
         .collect();
@@ -549,52 +537,6 @@ fn extract_response_text(value: Option<&Value>) -> Option<String> {
         }
         _ => serde_json::to_string(val).ok(),
     }
-}
-
-fn format_vietnam_date_short(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{}/{}/{:02}",
-        vn.day(),
-        u8::from(vn.month()),
-        vn.year().rem_euclid(100)
-    )
-}
-
-fn format_vietnam_datetime_short(dt: OffsetDateTime) -> String {
-    let vn = dt.to_offset(offset!(+7));
-    format!(
-        "{:02}:{:02} {}/{}/{:02}",
-        vn.hour(),
-        vn.minute(),
-        vn.day(),
-        u8::from(vn.month()),
-        vn.year().rem_euclid(100)
-    )
-}
-
-fn format_utc_date_iso(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day()
-    )
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> String {
-    let utc = dt.to_offset(UtcOffset::UTC);
-    format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
-        utc.hour(),
-        utc.minute(),
-        utc.second(),
-        utc.millisecond()
-    )
 }
 
 #[cfg(test)]
@@ -631,19 +573,19 @@ mod tests {
     }
 
     #[test]
-    fn vietnam_short_and_utc_iso_dates_match_node_intl() {
+    fn dates_are_vietnam_dates_and_moments_are_utc() {
         let dt = datetime!(2026-01-05 01:05:00 UTC);
-        assert_eq!(format_vietnam_date_short(dt), "5/1/26");
-        assert_eq!(format_vietnam_datetime_short(dt), "08:05 5/1/26");
-        assert_eq!(format_utc_date_iso(dt), "2026-01-05");
-        assert_eq!(format_iso_utc(dt), "2026-01-05T01:05:00.000Z");
+        assert_eq!(vietnam_date_short(dt), "5/1/26");
+        assert_eq!(vietnam_datetime_short(dt), "08:05 5/1/26");
+        assert_eq!(vietnam_date_key(dt), "2026-01-05");
+        assert_eq!(iso_utc(dt), "2026-01-05T01:05:00.000Z");
 
-        // 17:00 UTC on Dec 31 is 00:00 Jan 1 in UTC+7, but still Dec 31 in UTC ISO slice(0, 10)
+        // Midnight on 1 January in Vietnam: a date input must show that day, not the UTC one.
         let boundary = datetime!(2026-12-31 17:00:00 UTC);
-        assert_eq!(format_vietnam_date_short(boundary), "1/1/27");
-        assert_eq!(format_vietnam_datetime_short(boundary), "00:00 1/1/27");
-        assert_eq!(format_utc_date_iso(boundary), "2026-12-31");
-        assert_eq!(format_iso_utc(boundary), "2026-12-31T17:00:00.000Z");
+        assert_eq!(vietnam_date_short(boundary), "1/1/27");
+        assert_eq!(vietnam_datetime_short(boundary), "00:00 1/1/27");
+        assert_eq!(vietnam_date_key(boundary), "2027-01-01");
+        assert_eq!(iso_utc(boundary), "2026-12-31T17:00:00.000Z");
     }
 
     #[test]

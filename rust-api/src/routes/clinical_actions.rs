@@ -1,9 +1,13 @@
 use crate::AppState;
+use crate::dates::iso_utc;
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{ActionKey, AppRole, ViewKey, has_any_role};
+use crate::input::{decimal_text, non_empty};
+use crate::patient_access::find_accessible_patient;
+use crate::permissions::{ActionKey, AppRole, ViewKey};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use crate::uploads::{
@@ -17,12 +21,10 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
-use time::format_description::well_known::Rfc3339;
-use time::{Duration, OffsetDateTime, PrimitiveDateTime};
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::Transaction;
 use tokio_postgres::error::SqlState;
 
-const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 const MAX_ODONTOGRAM_SNAPSHOT_BYTES: usize = 64 * 1024;
 const MAX_ODONTOGRAM_ENTRIES: usize = 900;
 const MAX_JOURNEY_COMMENT_FILES: usize = 10;
@@ -370,8 +372,8 @@ pub async fn create_clinical_note(
         auth.require_action(ActionKey::ClinicalNoteSign)?;
     }
 
-    let treatment_goal = normalize_optional_str(payload.treatment_goal.as_deref());
-    let treatment_plan = normalize_optional_str(payload.treatment_plan.as_deref());
+    let treatment_goal = non_empty(payload.treatment_goal.as_deref()).map(str::to_owned);
+    let treatment_plan = non_empty(payload.treatment_plan.as_deref()).map(str::to_owned);
     let update_treatment_plan = payload
         .update_treatment_plan
         .unwrap_or(treatment_goal.is_some() || treatment_plan.is_some());
@@ -381,18 +383,30 @@ pub async fn create_clinical_note(
     }
 
     let patient_id = payload.patient_id.trim().to_owned();
-    let subjective = normalize_optional_str(payload.subjective.as_deref());
+    let subjective = non_empty(payload.subjective.as_deref()).map(str::to_owned);
     let objective = compose_objective(
-        normalize_optional_str(payload.objective.as_deref()).as_deref(),
-        normalize_optional_str(payload.medical_history.as_deref()).as_deref(),
-        normalize_optional_str(payload.heart_rate.as_deref()).as_deref(),
-        normalize_optional_str(payload.temperature.as_deref()).as_deref(),
-        normalize_optional_str(payload.blood_pressure.as_deref()).as_deref(),
+        non_empty(payload.objective.as_deref())
+            .map(str::to_owned)
+            .as_deref(),
+        non_empty(payload.medical_history.as_deref())
+            .map(str::to_owned)
+            .as_deref(),
+        non_empty(payload.heart_rate.as_deref())
+            .map(str::to_owned)
+            .as_deref(),
+        non_empty(payload.temperature.as_deref())
+            .map(str::to_owned)
+            .as_deref(),
+        non_empty(payload.blood_pressure.as_deref())
+            .map(str::to_owned)
+            .as_deref(),
     );
-    let assessment = normalize_optional_str(payload.assessment.as_deref());
-    let prognosis = normalize_optional_str(payload.prognosis.as_deref());
+    let assessment = non_empty(payload.assessment.as_deref()).map(str::to_owned);
+    let prognosis = non_empty(payload.prognosis.as_deref()).map(str::to_owned);
     let plan = compose_plan(
-        normalize_optional_str(payload.plan.as_deref()).as_deref(),
+        non_empty(payload.plan.as_deref())
+            .map(str::to_owned)
+            .as_deref(),
         treatment_goal.as_deref(),
         treatment_plan.as_deref(),
     );
@@ -534,11 +548,7 @@ pub async fn create_clinical_note(
             ok: true,
             note_id,
             patient_id: patient.id,
-            locked_at: if finalize {
-                Some(format_iso_utc(now)?)
-            } else {
-                None
-            },
+            locked_at: if finalize { Some(iso_utc(now)) } else { None },
             journey_state_id,
             already_locked: None,
         }),
@@ -575,7 +585,7 @@ pub async fn lock_clinical_note(
             ok: true,
             note_id: note.id,
             patient_id: note.patient_id,
-            locked_at: Some(format_iso_utc(existing_locked_at.assume_utc())?),
+            locked_at: Some(iso_utc(existing_locked_at.assume_utc())),
             journey_state_id: None,
             already_locked: Some(true),
         }));
@@ -621,7 +631,7 @@ pub async fn lock_clinical_note(
         ok: true,
         note_id: note.id,
         patient_id: note.patient_id,
-        locked_at: Some(format_iso_utc(now)?),
+        locked_at: Some(iso_utc(now)),
         journey_state_id: None,
         already_locked: Some(false),
     }))
@@ -643,11 +653,11 @@ pub async fn amend_clinical_note(
 
     let original_note_id = payload.note_id.trim().to_owned();
     let reason = payload.reason.trim().to_owned();
-    let subjective = normalize_optional_str(payload.subjective.as_deref());
-    let objective = normalize_optional_str(payload.objective.as_deref());
-    let assessment = normalize_optional_str(payload.assessment.as_deref());
-    let prognosis = normalize_optional_str(payload.prognosis.as_deref());
-    let plan = normalize_optional_str(payload.plan.as_deref());
+    let subjective = non_empty(payload.subjective.as_deref()).map(str::to_owned);
+    let objective = non_empty(payload.objective.as_deref()).map(str::to_owned);
+    let assessment = non_empty(payload.assessment.as_deref()).map(str::to_owned);
+    let prognosis = non_empty(payload.prognosis.as_deref()).map(str::to_owned);
+    let plan = non_empty(payload.plan.as_deref()).map(str::to_owned);
 
     if original_note_id.is_empty() || reason.is_empty() || reason.len() > 1000 {
         return Err(ApiError::BadRequest(
@@ -771,7 +781,7 @@ pub async fn amend_clinical_note(
             original_note_id: original.id,
             amendment_note_id,
             patient_id: original.patient_id,
-            locked_at: format_iso_utc(now)?,
+            locked_at: iso_utc(now),
         }),
     ))
 }
@@ -1039,7 +1049,7 @@ pub async fn save_patient_odontogram(
         ok: true,
         stage: payload.stage,
         revision,
-        updated_at: format_iso_utc(now)?,
+        updated_at: iso_utc(now),
         initialized_current,
     }))
 }
@@ -1213,7 +1223,7 @@ pub async fn reset_patient_odontogram_stages(
             current: next_current,
             expected: next_expected,
         },
-        updated_at: format_iso_utc(now)?,
+        updated_at: iso_utc(now),
     }))
 }
 
@@ -1292,8 +1302,8 @@ pub async fn create_treatment_plan(
 
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
     let plan_id = generate_id("tplan_")?;
-    let total_str = format_decimal_2(total_amount);
-    let due_str = format_decimal_2(patient_due);
+    let total_str = decimal_text(total_amount);
+    let due_str = decimal_text(patient_due);
 
     tx.execute(
         r#"INSERT INTO "TreatmentPlan"
@@ -1321,7 +1331,7 @@ pub async fn create_treatment_plan(
             .map(|p| p.trim().to_owned())
             .filter(|p| !p.is_empty())
             .collect();
-        let est_str = format_decimal_2(phase.estimated_amount);
+        let est_str = decimal_text(phase.estimated_amount);
 
         tx.execute(
             r#"INSERT INTO "TreatmentPhase"
@@ -1540,7 +1550,7 @@ pub async fn create_journey_treatment_services(
         ));
     }
 
-    let treatment_plan_id = normalize_optional_str(payload.treatment_plan_id.as_deref());
+    let treatment_plan_id = non_empty(payload.treatment_plan_id.as_deref()).map(str::to_owned);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let actor_id = database_actor_id(&auth.session.user_id);
 
@@ -1608,7 +1618,7 @@ pub async fn create_journey_treatment_services(
 
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
     let patient_code = patient_code_from_id(&patient.id);
-    let price_str = format_decimal_2(default_price);
+    let price_str = decimal_text(default_price);
     let mut service_ids = Vec::with_capacity(targets.len());
     let mut service_codes = Vec::with_capacity(targets.len());
 
@@ -1793,7 +1803,7 @@ pub async fn update_journey_treatment_service_discount(
     let list_price = catalog_default_price.unwrap_or(current_final_price);
     let applied_discount = payload.discount.min(list_price).max(0.0);
     let final_price = (list_price - applied_discount).max(0.0);
-    let final_price_str = format_decimal_2(final_price);
+    let final_price_str = decimal_text(final_price);
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
 
     tx.execute(
@@ -1969,12 +1979,15 @@ pub async fn record_journey_service_progress(
     auth.require_action(ActionKey::TreatmentServiceProgress)?;
 
     let service_id = payload.treatment_service_id.trim().to_owned();
-    let performed_by_id = normalize_optional_str(payload.performed_by_id.as_deref())
+    let performed_by_id = non_empty(payload.performed_by_id.as_deref())
+        .map(str::to_owned)
         .unwrap_or_else(|| auth.session.user_id.clone());
-    let clinical_support_id = normalize_optional_str(payload.clinical_support_id.as_deref());
-    let assistant_primary_id = normalize_optional_str(payload.assistant_primary_id.as_deref());
-    let assistant_secondary_id = normalize_optional_str(payload.assistant_secondary_id.as_deref());
-    let note = normalize_optional_str(payload.note.as_deref());
+    let clinical_support_id = non_empty(payload.clinical_support_id.as_deref()).map(str::to_owned);
+    let assistant_primary_id =
+        non_empty(payload.assistant_primary_id.as_deref()).map(str::to_owned);
+    let assistant_secondary_id =
+        non_empty(payload.assistant_secondary_id.as_deref()).map(str::to_owned);
+    let note = non_empty(payload.note.as_deref()).map(str::to_owned);
 
     let to_progress_percent = parse_progress(payload.to_progress_percent).ok_or(
         ApiError::BadRequest("Progress percent must be between 0 and 100."),
@@ -2118,9 +2131,9 @@ pub async fn record_journey_service_progress(
 
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
     let progress_event_id = generate_id("pevt_")?;
-    let from_str = format_decimal_2(from_progress_percent);
-    let to_str = format_decimal_2(to_progress_percent);
-    let delta_str = format_decimal_2(progress_delta_percent);
+    let from_str = decimal_text(from_progress_percent);
+    let to_str = decimal_text(to_progress_percent);
+    let delta_str = decimal_text(progress_delta_percent);
 
     tx.execute(
         r#"INSERT INTO "TreatmentServiceProgressEvent"
@@ -2174,10 +2187,10 @@ pub async fn record_journey_service_progress(
             let accrual_id = generate_id("cacc_")?;
             let rule_snapshot = serde_json::to_value(&rule)
                 .map_err(|err| ApiError::from_internal("comp_rule_snapshot", err))?;
-            let svc_amt_str = format_decimal_2(final_price);
-            let doc_pool_str = format_decimal_2(compensation.doctor_pool_amount);
-            let asst_pool_str = format_decimal_2(compensation.assistant_pool_amount);
-            let total_comp_str = format_decimal_2(compensation.total_compensation_amount);
+            let svc_amt_str = decimal_text(final_price);
+            let doc_pool_str = decimal_text(compensation.doctor_pool_amount);
+            let asst_pool_str = decimal_text(compensation.assistant_pool_amount);
+            let total_comp_str = decimal_text(compensation.total_compensation_amount);
 
             tx.execute(
                 r#"INSERT INTO "CompensationAccrual"
@@ -2216,8 +2229,8 @@ pub async fn record_journey_service_progress(
 
             for line in &compensation.lines {
                 let line_id = generate_id("caccl_")?;
-                let share_str = format_decimal_2(line.share_percent);
-                let amt_str = format_decimal_2(line.amount);
+                let share_str = decimal_text(line.share_percent);
+                let amt_str = decimal_text(line.amount);
                 tx.execute(
                     r#"INSERT INTO "CompensationAccrualLine"
                         ("id", "organizationId", "clinicId", "accrualId", "userId",
@@ -2336,8 +2349,8 @@ pub async fn update_journey_state(
         return Err(ApiError::BadRequest("Patient ID is required."));
     }
 
-    let treatment_goal = normalize_optional_str(payload.treatment_goal.as_deref());
-    let treatment_plan = normalize_optional_str(payload.treatment_plan.as_deref());
+    let treatment_goal = non_empty(payload.treatment_goal.as_deref()).map(str::to_owned);
+    let treatment_plan = non_empty(payload.treatment_plan.as_deref()).map(str::to_owned);
     let odontogram_teeth: Vec<String> = payload
         .odontogram_teeth
         .into_iter()
@@ -2411,7 +2424,7 @@ pub async fn create_journey_comment(
     } = submission;
 
     let patient_id = payload.patient_id.trim().to_owned();
-    let body = normalize_optional_str(payload.body.as_deref());
+    let body = non_empty(payload.body.as_deref()).map(str::to_owned);
     let mut file_ids: Vec<String> = Vec::new();
     for raw_id in payload.patient_file_ids {
         let trimmed = raw_id.trim();
@@ -2687,105 +2700,10 @@ async fn save_journey_comment(
 // Database Scope & Helper Functions
 // ============================================================================
 
-struct ScopedPatient {
-    id: String,
-    clinic_id: String,
-}
-
 struct ScopedClinicalNote {
     id: String,
     patient_id: String,
     locked_at: Option<PrimitiveDateTime>,
-}
-
-async fn find_accessible_patient(
-    tx: &Transaction<'_>,
-    auth: &AuthContext,
-    patient_id: &str,
-) -> ApiResult<Option<ScopedPatient>> {
-    let org_id = &auth.session.organization_id;
-    let user_id = &auth.session.user_id;
-
-    let row = if auth.session.role == AppRole::Patient {
-        tx.query_opt(
-            r#"SELECT "id", "clinicId"
-               FROM "Patient"
-               WHERE "id" = $1
-                 AND "organizationId" = $2
-                 AND "portalUserId" = $3"#,
-            &[&patient_id, org_id, user_id],
-        )
-        .await?
-    } else if has_any_role(auth.session.role_context(), APPOINTMENT_ACCESS_ROLES) {
-        let now = OffsetDateTime::now_utc();
-        let window_from = to_utc_primitive(now - Duration::days(30));
-        let window_to = to_utc_primitive(now + Duration::days(7));
-        tx.query_opt(
-            r#"SELECT p."id", p."clinicId"
-               FROM "Patient" p
-               WHERE p."id" = $1
-                 AND p."organizationId" = $2
-                 AND (
-                     p."clinicId" = ANY($3)
-                     OR EXISTS (
-                         SELECT 1
-                         FROM "Appointment" a
-                         WHERE a."patientId" = p."id"
-                           AND a."providerId" = $4
-                           AND a."startsAt" >= $5
-                           AND a."startsAt" <= $6
-                           AND a."status" NOT IN (
-                               'CANCELLED'::"AppointmentStatus",
-                               'NO_SHOW'::"AppointmentStatus"
-                           )
-                     )
-                     OR EXISTS (
-                         SELECT 1
-                         FROM "TreatmentService" ts
-                         WHERE ts."patientId" = p."id"
-                           AND ts."createdById" = $4
-                     )
-                     OR EXISTS (
-                         SELECT 1
-                         FROM "TreatmentService" ts
-                         JOIN "TreatmentServiceProgressEvent" pe
-                           ON pe."treatmentServiceId" = ts."id"
-                         WHERE ts."patientId" = p."id"
-                           AND (
-                               pe."consultantId" = $4
-                               OR pe."performedById" = $4
-                               OR pe."clinicalSupportId" = $4
-                               OR pe."assistantPrimaryId" = $4
-                               OR pe."assistantSecondaryId" = $4
-                           )
-                     )
-                 )"#,
-            &[
-                &patient_id,
-                org_id,
-                &auth.accessible_clinic_ids,
-                user_id,
-                &window_from,
-                &window_to,
-            ],
-        )
-        .await?
-    } else {
-        tx.query_opt(
-            r#"SELECT "id", "clinicId"
-               FROM "Patient"
-               WHERE "id" = $1
-                 AND "organizationId" = $2
-                 AND "clinicId" = ANY($3)"#,
-            &[&patient_id, org_id, &auth.accessible_clinic_ids],
-        )
-        .await?
-    };
-
-    Ok(row.map(|r| ScopedPatient {
-        id: r.get(0),
-        clinic_id: r.get(1),
-    }))
 }
 
 async fn find_accessible_clinical_note_for_update(
@@ -3275,7 +3193,7 @@ async fn consume_service_materials(
                 continue;
             }
             let mov_id = generate_id("imov_")?;
-            let consumed_str = format_decimal_2(consumed);
+            let consumed_str = decimal_text(consumed);
             tx.execute(
                 r#"INSERT INTO "InventoryMovement"
                     ("id", "organizationId", "clinicId", "itemId", "lotId",
@@ -3315,7 +3233,7 @@ async fn consume_service_materials(
 
         if remaining > 0.0 {
             let mov_id = generate_id("imov_")?;
-            let rem_str = format_decimal_2(remaining);
+            let rem_str = decimal_text(remaining);
             tx.execute(
                 r#"INSERT INTO "InventoryMovement"
                     ("id", "organizationId", "clinicId", "itemId", "lotId",
@@ -3341,7 +3259,7 @@ async fn consume_service_materials(
             .await?;
         }
 
-        let qty_str = format_decimal_2(quantity);
+        let qty_str = decimal_text(quantity);
         tx.execute(
             r#"UPDATE "InventoryItem"
                SET "onHandQuantity" = "onHandQuantity" - $1::text::numeric,
@@ -3996,21 +3914,6 @@ fn marker_status(marker: &str) -> &'static str {
 // Pure Formatting & Parsing Helpers
 // ============================================================================
 
-fn normalize_optional_str(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-}
-
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    if user_id.starts_with("demo-") {
-        None
-    } else {
-        Some(user_id)
-    }
-}
-
 fn compose_objective(
     objective: Option<&str>,
     medical_history: Option<&str>,
@@ -4122,15 +4025,6 @@ fn parse_progress(value: f64) -> Option<f64> {
         return None;
     }
     Some(value.round())
-}
-
-fn format_decimal_2(value: f64) -> String {
-    format!("{value:.2}")
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> ApiResult<String> {
-    dt.format(&Rfc3339)
-        .map_err(|err| ApiError::from_internal("format_iso_utc", err))
 }
 
 fn map_unique_to_conflict(err: tokio_postgres::Error) -> ApiError {

@@ -1,11 +1,13 @@
 use crate::AppState;
+use crate::dates::{iso_utc, optional_timestamp};
 use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
+    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
+    write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::permissions::{
-    ActionKey, AppRole, RoleContext, can_perform_action, can_use_all_clinics,
-};
+use crate::input::non_empty;
+use crate::patient_access::find_accessible_patient_in_clinics;
+use crate::permissions::{ActionKey, RoleContext, can_perform_action, can_use_all_clinics};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use axum::Json;
@@ -19,9 +21,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use subtle::ConstantTimeEq;
-use time::format_description::well_known::Rfc3339;
-use time::macros::{offset, time};
-use time::{Date, Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::Transaction;
 use tokio_postgres::error::SqlState;
 use zeroize::Zeroizing;
@@ -742,7 +742,7 @@ pub async fn generate_bank_transfer_qr(
 
     tx.commit().await?;
 
-    let generated_at = format_iso_utc(OffsetDateTime::now_utc())?;
+    let generated_at = iso_utc(OffsetDateTime::now_utc());
 
     Ok(Json(BankTransferInstructionsResponse {
         bank_bin: account.bank_bin,
@@ -816,7 +816,7 @@ async fn load_bank_transfer_settings(
             clinic_id,
             configured: secret_ref.as_deref() == Some(VAULT_SECRET_REF),
             enabled: status == "ACTIVE",
-            updated_at: format_iso_utc(updated_at.assume_utc())?,
+            updated_at: iso_utc(updated_at.assume_utc()),
         });
     }
 
@@ -874,7 +874,7 @@ pub async fn list_lab_cases(
 ) -> ApiResult<Json<ListLabCasesResponse>> {
     auth.require_action(ActionKey::LabCaseView)?;
 
-    let patient_filter = normalize_optional_str(query.patient_id.as_deref());
+    let patient_filter = non_empty(query.patient_id.as_deref()).map(str::to_owned);
     let db = state.pool.get().await?;
 
     if let Some(ref pid) = patient_filter {
@@ -960,16 +960,11 @@ pub async fn create_lab_case(
         return Err(ApiError::BadRequest("patientId is required."));
     }
 
-    let treatment_service_id = normalize_optional_str(payload.treatment_service_id.as_deref());
+    let treatment_service_id =
+        non_empty(payload.treatment_service_id.as_deref()).map(str::to_owned);
     let laboratory_name = normalize_optional_bounded(payload.laboratory_name.as_deref(), 160);
     let notes = normalize_optional_bounded(payload.notes.as_deref(), 4000);
-    let due_at = match normalize_optional_str(payload.due_at.as_deref()) {
-        None => None,
-        Some(raw) => Some(
-            parse_optional_timestamp_vietnam(&raw)
-                .ok_or(ApiError::BadRequest("Invalid dueAt date format."))?,
-        ),
-    };
+    let due_at = optional_timestamp(payload.due_at.as_deref(), "Invalid dueAt date format.")?;
 
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let actor_id = database_actor_id(&auth.session.user_id);
@@ -1296,18 +1291,15 @@ async fn fetch_lab_case_by_id(
 fn map_lab_case_row(row: &tokio_postgres::Row) -> ApiResult<LabCaseRecord> {
     let due_at = row
         .get::<_, Option<PrimitiveDateTime>>(9)
-        .map(|dt| format_iso_utc(dt.assume_utc()))
-        .transpose()?;
+        .map(|dt| iso_utc(dt.assume_utc()));
     let sent_at = row
         .get::<_, Option<PrimitiveDateTime>>(10)
-        .map(|dt| format_iso_utc(dt.assume_utc()))
-        .transpose()?;
+        .map(|dt| iso_utc(dt.assume_utc()));
     let received_at = row
         .get::<_, Option<PrimitiveDateTime>>(11)
-        .map(|dt| format_iso_utc(dt.assume_utc()))
-        .transpose()?;
-    let created_at = format_iso_utc(row.get::<_, PrimitiveDateTime>(13).assume_utc())?;
-    let updated_at = format_iso_utc(row.get::<_, PrimitiveDateTime>(14).assume_utc())?;
+        .map(|dt| iso_utc(dt.assume_utc()));
+    let created_at = iso_utc(row.get::<_, PrimitiveDateTime>(13).assume_utc());
+    let updated_at = iso_utc(row.get::<_, PrimitiveDateTime>(14).assume_utc());
 
     Ok(LabCaseRecord {
         id: row.get(0),
@@ -1741,8 +1733,8 @@ pub async fn list_sterilization_instruments(
 
     let mut instruments = Vec::with_capacity(rows.len());
     for row in rows {
-        let created_at = format_iso_utc(row.get::<_, PrimitiveDateTime>(6).assume_utc())?;
-        let updated_at = format_iso_utc(row.get::<_, PrimitiveDateTime>(7).assume_utc())?;
+        let created_at = iso_utc(row.get::<_, PrimitiveDateTime>(6).assume_utc());
+        let updated_at = iso_utc(row.get::<_, PrimitiveDateTime>(7).assume_utc());
         let busy: bool = row.get(8);
         instruments.push(SterilizationInstrumentRecord {
             id: row.get(0),
@@ -1833,7 +1825,7 @@ pub async fn create_sterilization_instrument(
 
     tx.commit().await?;
 
-    let timestamp = format_iso_utc(now)?;
+    let timestamp = iso_utc(now);
     Ok((
         StatusCode::CREATED,
         Json(SterilizationInstrumentEnvelope {
@@ -1906,18 +1898,15 @@ fn map_sterilization_cycle_row(
 ) -> ApiResult<SterilizationCycleRecord> {
     let started_at = row
         .get::<_, Option<PrimitiveDateTime>>(6)
-        .map(|dt| format_iso_utc(dt.assume_utc()))
-        .transpose()?;
+        .map(|dt| iso_utc(dt.assume_utc()));
     let completed_at = row
         .get::<_, Option<PrimitiveDateTime>>(7)
-        .map(|dt| format_iso_utc(dt.assume_utc()))
-        .transpose()?;
+        .map(|dt| iso_utc(dt.assume_utc()));
     let released_at = row
         .get::<_, Option<PrimitiveDateTime>>(8)
-        .map(|dt| format_iso_utc(dt.assume_utc()))
-        .transpose()?;
-    let created_at = format_iso_utc(row.get::<_, PrimitiveDateTime>(10).assume_utc())?;
-    let updated_at = format_iso_utc(row.get::<_, PrimitiveDateTime>(11).assume_utc())?;
+        .map(|dt| iso_utc(dt.assume_utc()));
+    let created_at = iso_utc(row.get::<_, PrimitiveDateTime>(10).assume_utc());
+    let updated_at = iso_utc(row.get::<_, PrimitiveDateTime>(11).assume_utc());
 
     Ok(SterilizationCycleRecord {
         id: row.get(0),
@@ -1940,7 +1929,7 @@ fn resolve_sterilization_clinic(
     auth: &AuthContext,
     requested_clinic_id: Option<&str>,
 ) -> ApiResult<String> {
-    let requested = normalize_optional_str(requested_clinic_id);
+    let requested = non_empty(requested_clinic_id).map(str::to_owned);
     let candidate = requested
         .or_else(|| auth.session.active_clinic_id.clone())
         .or_else(|| {
@@ -2546,48 +2535,6 @@ fn aes256_gcm_decrypt(
 // Shared DB & Formatting Helpers
 // ============================================================================
 
-struct ScopedPatient {
-    id: String,
-    clinic_id: String,
-}
-
-async fn find_accessible_patient_in_clinics(
-    tx: &Transaction<'_>,
-    auth: &AuthContext,
-    patient_id: &str,
-) -> ApiResult<Option<ScopedPatient>> {
-    let org_id = &auth.session.organization_id;
-    let user_id = &auth.session.user_id;
-
-    let row = if auth.session.role == AppRole::Patient {
-        tx.query_opt(
-            r#"SELECT "id", "clinicId"
-               FROM "Patient"
-               WHERE "id" = $1
-                 AND "organizationId" = $2
-                 AND "clinicId" = ANY($3)
-                 AND "portalUserId" = $4"#,
-            &[&patient_id, org_id, &auth.accessible_clinic_ids, user_id],
-        )
-        .await?
-    } else {
-        tx.query_opt(
-            r#"SELECT "id", "clinicId"
-               FROM "Patient"
-               WHERE "id" = $1
-                 AND "organizationId" = $2
-                 AND "clinicId" = ANY($3)"#,
-            &[&patient_id, org_id, &auth.accessible_clinic_ids],
-        )
-        .await?
-    };
-
-    Ok(row.map(|r| ScopedPatient {
-        id: r.get(0),
-        clinic_id: r.get(1),
-    }))
-}
-
 fn generate_dated_code(prefix: &str, now: OffsetDateTime) -> ApiResult<String> {
     let mut bytes = [0u8; 4];
     getrandom::fill(&mut bytes).map_err(|err| ApiError::from_internal("dated_code_random", err))?;
@@ -2599,13 +2546,6 @@ fn generate_dated_code(prefix: &str, now: OffsetDateTime) -> ApiResult<String> {
         date.year(),
         date.day()
     ))
-}
-
-fn normalize_optional_str(value: Option<&str>) -> Option<String> {
-    value
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
 }
 
 fn normalize_optional_bounded(value: Option<&str>, max_chars: usize) -> Option<String> {
@@ -2637,40 +2577,6 @@ fn escape_like_pattern(value: &str) -> String {
         }
     }
     out
-}
-
-fn parse_optional_timestamp_vietnam(raw: &str) -> Option<OffsetDateTime> {
-    if let Ok(dt) = OffsetDateTime::parse(raw, &Rfc3339) {
-        return Some(dt);
-    }
-    let parts: Vec<&str> = raw.split('-').collect();
-    if parts.len() != 3 {
-        return None;
-    }
-    let year: i32 = parts[0].parse().ok()?;
-    let month_u8: u8 = parts[1].parse().ok()?;
-    let day: u8 = parts[2].parse().ok()?;
-    let month = Month::try_from(month_u8).ok()?;
-    let date = Date::from_calendar_date(year, month, day).ok()?;
-    Some(
-        date.with_time(time!(00:00:00))
-            .assume_offset(offset!(+07:00)),
-    )
-}
-
-fn database_actor_id(user_id: &str) -> Option<&str> {
-    let trimmed = user_id.trim();
-    if trimmed.is_empty() || trimmed.starts_with("demo-") {
-        None
-    } else {
-        Some(trimmed)
-    }
-}
-
-fn format_iso_utc(dt: OffsetDateTime) -> ApiResult<String> {
-    dt.to_offset(UtcOffset::UTC)
-        .format(&Rfc3339)
-        .map_err(|err| ApiError::from_internal("iso_utc_format", err))
 }
 
 #[cfg(test)]
