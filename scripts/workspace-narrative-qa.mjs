@@ -311,6 +311,13 @@ try {
     await page.goBack();
     assert.deepEqual(await shown(), ['chart-note'], 'Back returns to the previous section');
     assert.equal(await note.inputValue(), 'Synthetic unsaved exam note');
+    await tab('chart-services').click();
+    await page.goto(`${base}/journey?patientId=${id}&notice=journey-comment-created`); await settled();
+    assert.deepEqual(await shown(), ['chart-services'], 'A save returns to the section it was made from');
+    await page.goto(`${base}/journey?patientId=patient-gia-han&notice=journey-comment-created`); await settled();
+    assert.deepEqual(await shown(), ['chart-note'], 'Another patient starts at the first section');
+    await page.goto(`${base}/journey?patientId=${id}#chart-note`); await settled();
+    await note.fill('Synthetic unsaved exam note');
     const billingTab = page.locator('.record-section-nav a[href^="/billing?"]');
     page.once('dialog', dialog => dialog.dismiss());
     await billingTab.click();
