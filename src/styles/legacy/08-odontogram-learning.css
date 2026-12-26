@@ -359,19 +359,6 @@
   font-size: 13px;
 }
 
-.journey-service-invoice-request {
-  align-items: center;
-  color: var(--muted);
-  display: inline-flex;
-  font-size: 12px;
-  font-weight: 800;
-  gap: 8px;
-}
-
-.journey-service-invoice-request input {
-  min-height: auto;
-}
-
 .journey-service-progress {
   display: grid;
   gap: 6px;
@@ -458,16 +445,6 @@
   opacity: 0.45;
 }
 
-.progress-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  display: grid;
-  place-items: center;
-  background: rgba(15, 23, 42, 0.58);
-  padding: 20px;
-}
-
 .progress-modal {
   width: min(560px, 96vw);
   max-height: 92vh;
@@ -479,14 +456,6 @@
   background: var(--surface);
   box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
   padding: 18px;
-}
-
-.journey-progress-modal-backdrop {
-  box-sizing: border-box;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: clamp(10px, 2.5vw, 20px);
 }
 
 .journey-progress-modal {
@@ -816,25 +785,11 @@
   grid-template-columns: repeat(8, minmax(112px, 1fr));
 }
 
-.inventory-alert-grid {
-  align-items: start;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .inventory-main-grid {
   grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
 }
 
-.inventory-inline-forms {
-  display: none !important;
-}
-
 .inventory-compact-list,
-.inventory-category-list,
-.inventory-item-table,
-.inventory-equipment-grid,
 .inventory-settings-list {
   display: grid;
   gap: 10px;
@@ -872,38 +827,6 @@
   font-size: 12px;
 }
 
-.inventory-collapsible-header {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  display: flex;
-  gap: 10px;
-  justify-content: space-between;
-  padding: 0;
-  text-align: left;
-  width: 100%;
-}
-
-.inventory-collapsible-header .panel-header {
-  flex: 1;
-  margin-bottom: 0;
-  min-width: 0;
-}
-
-.inventory-collapsible-header:hover .panel-header strong,
-.inventory-category-toggle:hover strong {
-  color: var(--blue);
-}
-
-.inventory-collapsible-header + .inventory-compact-list,
-.inventory-collapsible-header + .inventory-category-list {
-  margin-top: 12px;
-}
-
-.inventory-category-card,
-.inventory-equipment-card,
 .inventory-settings-card {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -911,110 +834,6 @@
   display: grid;
   gap: 10px;
   padding: 12px;
-}
-
-.inventory-category-head {
-  align-items: center;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.inventory-category-toggle {
-  background: transparent;
-  border: 0;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  text-align: left;
-  width: 100%;
-}
-
-.inventory-category-head div {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.inventory-category-head small {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 750;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.inventory-category-head span {
-  align-items: center;
-  border-radius: 999px;
-  background: var(--blue-soft);
-  color: var(--blue);
-  display: inline-flex;
-  font-size: 12px;
-  gap: 4px;
-  font-weight: 900;
-  justify-content: center;
-  min-width: 28px;
-  padding: 5px 8px;
-  text-align: center;
-}
-
-.inventory-group-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.inventory-group-summary span {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 850;
-  padding: 5px 8px;
-}
-
-.inventory-item-row {
-  align-items: center;
-  border-top: 1px solid var(--line);
-  display: grid;
-  gap: 10px;
-  grid-template-columns: minmax(0, 1fr) 100px 110px 118px;
-  min-height: 42px;
-  padding-top: 8px;
-}
-
-.inventory-item-row.low {
-  color: #b45309;
-}
-
-.inventory-item-row div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.inventory-item-row span,
-.inventory-item-row small,
-.inventory-equipment-card span,
-.inventory-equipment-card small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.inventory-item-row strong,
-.inventory-item-row span {
-  overflow-wrap: anywhere;
-}
-
-.inventory-equipment-card {
-  align-items: start;
-  grid-template-columns: minmax(0, 1fr) auto 118px;
-}
-
-.inventory-equipment-card > small {
-  grid-column: 1 / -1;
 }
 
 .inventory-settings-grid {

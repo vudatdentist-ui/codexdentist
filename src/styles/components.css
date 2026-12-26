@@ -24,7 +24,15 @@
 .data-table thead th { color: var(--muted); font-size: 12px; font-weight: 500; }
 .data-table tbody th { font-weight: 600; }
 .data-table tbody tr:last-child > * { border-bottom: 0; }
+.app-shell .data-table .secondary-button { white-space: nowrap; }
 .data-table .end { text-align: right; font-variant-numeric: tabular-nums; }
+
+.cell-stack { display: grid; gap: 2px; justify-items: start; }
+.cell-stack small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.cell-warning { color: #9a4a06; font-weight: 600; }
+.app-shell .data-table-more { justify-self: center; margin-top: 12px; }
+.app-shell .filter-bar label.filter-check { display: flex; align-items: center; gap: 8px; min-height: 42px; color: var(--ink); font-size: 13px; }
+.app-shell .filter-bar label.filter-check input { width: 18px; min-height: 18px; accent-color: var(--teal); }
 
 .empty-state p { margin: 0; }
 .empty-state p + * { margin-top: 12px; }
@@ -45,5 +53,7 @@
   .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .data-table tbody tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
   .data-table tbody :is(th, td) { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border: 0; text-align: left; }
-  .data-table td::before { content: attr(data-label); color: var(--muted); }
+  .data-table tbody td .cell-stack { justify-items: end; text-align: right; }
+  .data-table tbody td:not([data-label]) { justify-content: flex-end; padding-top: 8px; }
+  .data-table td[data-label]::before { flex: none; max-width: 45%; content: attr(data-label); color: var(--muted); }
 }

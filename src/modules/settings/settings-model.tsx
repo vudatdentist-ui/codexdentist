@@ -83,14 +83,6 @@ export function useSettingsPanelModel({ settingsWorkspace, }: {
             member.clinics.map((clinic) => clinic.name).join(" "),
         ].join(" ")).includes(staffSearchQuery);
     });
-    const systemOwnerAccounts = filteredStaff.filter((member) => member.role === "OWNER");
-    const areaManagerAccounts = filteredStaff.filter((member) => member.role === "AREA_MANAGER");
-    const managerAccounts = filteredStaff.filter((member) => member.role === "CLINIC_MANAGER");
-    const operatorAccounts = filteredStaff.filter((member) => member.role !== "OWNER" &&
-        member.role !== "AREA_MANAGER" &&
-        member.role !== "CLINIC_MANAGER" &&
-        member.role !== "PATIENT");
-    const patientAccounts = filteredStaff.filter((member) => member.role === "PATIENT");
     const archiveSearchQuery = normalizeSearchText(settingsArchiveSearch);
     const filteredArchivedClinics = archivedClinics.filter((clinic) => {
         if (!archiveSearchQuery) {
@@ -109,48 +101,6 @@ export function useSettingsPanelModel({ settingsWorkspace, }: {
         ].join(" ")).includes(archiveSearchQuery);
     });
     const archiveResultCount = filteredArchivedClinics.length;
-    const staffGroups = [
-        {
-            key: "system",
-            title: language === "vi" ? "Chủ hệ thống" : "System owners",
-            description: language === "vi"
-                ? "Quyền cao nhất toàn tổ chức, cấu hình hệ thống, dữ liệu và tài chính."
-                : "Highest organization-level access for system, data, and finance settings.",
-            members: systemOwnerAccounts,
-        },
-        {
-            key: "area",
-            title: language === "vi" ? "Quản lý khu vực" : "Area managers",
-            description: language === "vi"
-                ? "Quản lý nhiều chi nhánh trong phạm vi hệ thống được giao."
-                : "Manages multiple assigned branches inside the system.",
-            members: areaManagerAccounts,
-        },
-        {
-            key: "managers",
-            title: language === "vi" ? "Quản lý phòng khám" : "Clinic managers",
-            description: language === "vi"
-                ? "Quản lý chi nhánh, lịch hẹn, bệnh nhân, thu tiền, báo cáo và nhân sự tại phạm vi được giao."
-                : "Manages assigned branches, schedule, patients, collections, reports, and local staff.",
-            members: managerAccounts,
-        },
-        {
-            key: "staff",
-            title: language === "vi" ? "Nhân sự" : "Staff",
-            description: language === "vi"
-                ? "Bác sĩ, lễ tân, billing và các vai trò vận hành hằng ngày."
-                : "Dentists, front desk, billing, and day-to-day operating roles.",
-            members: operatorAccounts,
-        },
-        {
-            key: "patients",
-            title: language === "vi" ? "Bệnh nhân" : "Patients",
-            description: language === "vi"
-                ? "Tài khoản portal của bệnh nhân. Hồ sơ hành chính vẫn quản lý trong module Bệnh nhân."
-                : "Patient portal accounts. Administrative profile data stays in the Patients module.",
-            members: patientAccounts,
-        },
-    ];
     const settingsSections = language === "vi"
         ? [
             { key: "accounts", label: "Tài khoản" },
@@ -166,13 +116,6 @@ export function useSettingsPanelModel({ settingsWorkspace, }: {
             { key: "providers", label: "Integrations & Notifications" },
             { key: "governance", label: "Access & controls" },
         ] as const;
-    const roleCounts = roleOptions
-        .map(([value, label]) => ({
-        label,
-        value,
-        count: filteredStaff.filter((member) => member.role === value).length,
-    }))
-        .filter((item) => item.count > 0);
     const permissionMatrix = language === "vi"
         ? [
             {
@@ -363,6 +306,6 @@ export function useSettingsPanelModel({ settingsWorkspace, }: {
         selectedStaff?.clinics[0]?.id ??
         activeFormClinics[0]?.id ??
         "";
-    return { settingsWorkspace, language, text, notice, settingsModal, setSettingsModal, setSelectedStaffId, staffConfigTab, setStaffConfigTab, settingsSection, selectSettingsSection, settingsArchiveSearch, setSettingsArchiveSearch, setupEmail, canMutate, canManageSystems, formClinics, activeFormClinics, organizations, notificationSettings, sourceCommission, sourceCommissionTotal, leadSourceOptions, staff, staffSearch, setStaffSearch, staffRoleFilter, setStaffRoleFilter, auditItems, roleOptions, staffAccountRoleOptions, organizationWideRoleValues, formReady, staffCreateReady, activeStaff, pendingPasswordStaff, ownerStaff, filteredStaff, filteredArchivedClinics, archiveResultCount, staffGroups, settingsSections, roleCounts, permissionMatrix, notificationMode, notificationReadiness, confirmText, chairLabels, accountLabels, selectedStaff, selectedStaffIsPatient, selectedStaffClinicOptions, selectedStaffAssignmentRoles, selectedStaffAssignmentClinicId };
+    return { settingsWorkspace, language, text, notice, settingsModal, setSettingsModal, setSelectedStaffId, staffConfigTab, setStaffConfigTab, settingsSection, selectSettingsSection, settingsArchiveSearch, setSettingsArchiveSearch, setupEmail, canMutate, canManageSystems, formClinics, activeFormClinics, organizations, notificationSettings, sourceCommission, sourceCommissionTotal, leadSourceOptions, staff, staffSearch, setStaffSearch, staffRoleFilter, setStaffRoleFilter, auditItems, roleOptions, staffAccountRoleOptions, organizationWideRoleValues, formReady, staffCreateReady, activeStaff, pendingPasswordStaff, ownerStaff, filteredStaff, filteredArchivedClinics, archiveResultCount, settingsSections, permissionMatrix, notificationMode, notificationReadiness, confirmText, chairLabels, accountLabels, selectedStaff, selectedStaffIsPatient, selectedStaffClinicOptions, selectedStaffAssignmentRoles, selectedStaffAssignmentClinicId };
 }
 export type SettingsPanelModel = ReturnType<typeof useSettingsPanelModel>;

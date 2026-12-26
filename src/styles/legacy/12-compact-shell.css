@@ -50,59 +50,6 @@
   padding: 2px 7px;
 }
 
-.nav-list {
-  gap: 12px;
-}
-
-.nav-group-title {
-  color: #6d7c73;
-  font-size: 10px;
-  letter-spacing: 0;
-  padding-inline: 10px;
-}
-
-.nav-item {
-  color: #344d49;
-  min-height: 38px;
-  padding: 0 10px;
-  position: relative;
-}
-
-.nav-item:hover {
-  background: #edf4ed;
-  color: var(--ink);
-}
-
-.nav-item.active {
-  background: #e3f2ee;
-  border-color: rgba(8, 117, 134, 0.2);
-  color: var(--teal-strong);
-  font-weight: 850;
-}
-
-.nav-item.active::before {
-  background: var(--teal);
-  border-radius: 999px;
-  bottom: 8px;
-  content: "";
-  left: 0;
-  position: absolute;
-  top: 8px;
-  width: 3px;
-}
-
-.sidebar-card {
-  background: var(--brand-canvas-strong);
-  border-color: var(--brand-line);
-  color: var(--ink);
-  padding: 12px;
-}
-
-.sidebar-card p {
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .workspace {
   padding: 18px 20px 28px;
 }
@@ -115,10 +62,6 @@
   position: sticky;
   top: 0;
   z-index: 40;
-}
-
-.topbar-main {
-  align-items: flex-start;
 }
 
 .eyebrow {
@@ -138,28 +81,21 @@ h2 {
 }
 
 .topbar-actions,
-.toolbar,
 .topbar-controls {
   gap: 8px;
 }
 
 .search-field,
 .select-field,
-.context-badge,
-.user-chip,
 .segmented,
 .icon-button,
 .secondary-button,
-.primary-button,
-.danger-button,
-.ghost-button {
+.primary-button {
   border-radius: var(--radius);
 }
 
 .search-field,
 .select-field,
-.context-badge,
-.user-chip,
 .segmented,
 .icon-button,
 .secondary-button {
@@ -196,16 +132,9 @@ a:focus-visible {
   border-color: var(--line-strong);
 }
 
-.danger-button,
 .primary-button.danger {
   background: var(--rose);
   color: #ffffff;
-}
-
-.ghost-button {
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--muted);
 }
 
 .segmented {
@@ -237,31 +166,18 @@ a:focus-visible {
 
 .metric-card,
 .panel,
-.surface-card,
 .table-row,
-.clinic-row,
-.timeline-item,
 .invoice-row,
 .permission-row,
-.patient-summary div,
 .record-tile,
-.audit-box,
-.schedule-column-head,
-.schedule-slot,
-.appointment-card,
 .journey-timeline .chart-timeline-event,
 .journey-billing-item,
 .service-catalog-card,
 .payroll-accrual-card,
-.inventory-category-card,
-.inventory-equipment-card,
 .inventory-settings-card,
 .pharmacy-template-card,
 .pharmacy-medication-card,
 .pharmacy-prescription-card,
-.staff-row,
-.dashboard-clinic-card,
-.dashboard-risk-card,
 .dashboard-provider-row,
 .mobile-card,
 .portal-row {
@@ -334,8 +250,6 @@ a:focus-visible {
 }
 
 .table-row,
-.clinic-row,
-.timeline-item,
 .invoice-row,
 .permission-row {
   transition:
@@ -346,8 +260,6 @@ a:focus-visible {
 }
 
 .table-row:hover,
-.clinic-row:hover,
-.timeline-item:hover,
 .invoice-row:hover,
 .permission-row:hover,
 .journey-timeline .chart-timeline-event:hover {
@@ -374,20 +286,14 @@ a:focus-visible {
 .patient-edit-form select,
 .patient-edit-form input,
 .patient-edit-form textarea,
-.treatment-form select,
-.treatment-form input,
-.phase-form input,
 .billing-form select,
 .billing-form input,
-.clinical-form select,
-.clinical-form textarea,
 .community-form select,
 .community-form input,
 .community-form textarea,
 .staff-form select,
 .staff-form input,
 .staff-form textarea,
-.staff-row select,
 .progress-modal-grid select,
 .progress-modal-grid input,
 .progress-modal-grid textarea,
@@ -412,10 +318,7 @@ a:focus-visible {
 .booking-form label,
 .patient-form label,
 .patient-edit-form label,
-.treatment-form label,
-.phase-form label,
 .billing-form label,
-.clinical-form label,
 .community-form label,
 .staff-form label,
 .notification-compose-form label,
@@ -472,22 +375,17 @@ a:focus-visible {
   color: var(--ink);
 }
 
-.notification-panel,
-.module-ai-chat-panel,
 .progress-modal,
 .service-modal,
 .service-config-modal,
 .schedule-create-modal,
 .patient-create-modal,
-.pharmacy-modal,
-.modal-backdrop > * {
+.pharmacy-modal {
   border-color: var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow-raised);
 }
 
-.progress-modal-backdrop,
-.modal-backdrop,
 .image-lightbox {
   background: rgba(13, 24, 31, 0.46);
   backdrop-filter: blur(4px);
@@ -518,22 +416,12 @@ a:focus-visible {
   border-color: var(--line);
 }
 
-.appointment-card,
 .journey-billing-item,
 .pharmacy-rx-row,
 .pharmacy-template-item,
 .staff-today-pill,
-.inventory-alert-row,
-.dashboard-flow-step,
-.task-inbox-row {
+.inventory-alert-row {
   background: #fbfdfd;
-}
-
-.module-ai-bubble {
-  background: var(--teal);
-  box-shadow: 0 14px 30px rgba(8, 118, 111, 0.28);
-  height: 54px;
-  width: 54px;
 }
 
 .empty-state {
@@ -571,51 +459,24 @@ a:focus-visible {
     grid-template-columns: 88px minmax(0, 1fr);
   }
 
-  .brand div:last-child,
-  .nav-group-title,
-  .nav-item span,
-  .sidebar-card {
+  .brand div:last-child {
     display: none;
-  }
-
-  .nav-list {
-    gap: 10px;
-  }
-
-  .nav-group {
-    gap: 6px;
-  }
-
-  .nav-item {
-    justify-content: center;
   }
 
   .content-grid.two,
   .patient-layout,
-  .journey-grid,
   .patient-chart-paired-blocks,
-  .patient-chart-layout,
   .portal-layout,
-  .schedule-ops-layout,
-  .schedule-dispatch-layout,
-  .settings-layout {
+  .schedule-ops-layout {
     grid-template-columns: 1fr;
   }
 
-  .schedule-side-stack,
-  .schedule-queue {
+  .schedule-side-stack {
     position: static;
   }
 
   .patient-chart-paired-blocks > .panel {
     height: auto;
-  }
-
-  .patient-chart-side {
-    position: static;
-    max-height: none;
-    overflow: visible;
-    padding-right: 0;
   }
 
   .patient-card {
@@ -642,9 +503,7 @@ a:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .reports-summary-grid,
-  .dashboard-command-panel,
-  .dashboard-flow {
+  .reports-summary-grid {
     grid-template-columns: repeat(2, minmax(180px, 1fr));
   }
 }
@@ -680,22 +539,6 @@ a:focus-visible {
     display: none;
   }
 
-  .nav-list {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-  }
-
-  .nav-group {
-    display: contents;
-  }
-
-  .nav-item {
-    flex: 0 0 44px;
-    width: 44px;
-    padding: 0;
-  }
-
   .workspace {
     padding: 14px;
   }
@@ -714,13 +557,8 @@ a:focus-visible {
     min-height: auto;
   }
 
-  body:has(.mobile-app-view) .topbar-main,
   body:has(.mobile-app-view) .topbar-controls {
     gap: 8px;
-  }
-
-  body:has(.mobile-app-view) .topbar-main h1 {
-    font-size: 22px;
   }
 
   body:has(.mobile-app-view) .topbar-actions,
@@ -728,19 +566,6 @@ a:focus-visible {
   body:has(.mobile-app-view) .topbar-controls .search-field,
   body:has(.mobile-app-view) .topbar-controls .topbar-clear-search {
     display: none;
-  }
-
-  .mobile-app-toolbar {
-    align-items: stretch;
-    background: #ffffff;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    padding: 14px;
-  }
-
-  .mobile-app-toolbar h2 {
-    font-size: 18px;
-    line-height: 1.25;
   }
 
   .mobile-app-view .metric-grid {
@@ -766,15 +591,6 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .billing-selected-patient-bar {
-    align-items: stretch;
-    flex-direction: column-reverse;
-  }
-
-  .billing-selected-patient-bar > div {
-    text-align: left;
-  }
-
   .billing-balance-form {
     grid-template-columns: 1fr;
   }
@@ -786,9 +602,7 @@ a:focus-visible {
   }
 
   .accounting-layout,
-  .accounting-entry-form,
   .accounting-period-form,
-  .accounting-ledger-filters,
   .accounting-budget-summary-row,
   .accounting-budget-row {
     grid-template-columns: 1fr;
@@ -796,14 +610,9 @@ a:focus-visible {
 
   .accounting-toolbar-actions,
   .accounting-period-form,
-  .accounting-ledger-filters,
   .accounting-budget-summary {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .accounting-ai-open-button {
-    width: 100%;
   }
 
   .mobile-app-view .panel {
@@ -860,13 +669,6 @@ a:focus-visible {
     align-items: flex-start;
   }
 
-  .topbar-main {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
-  }
-
   .topbar-actions,
   .topbar-controls {
     width: 100%;
@@ -879,12 +681,6 @@ a:focus-visible {
     gap: 8px;
   }
 
-  .topbar-actions .context-badge,
-  .topbar-actions .user-chip {
-    flex: 1 1 142px;
-    min-width: 0;
-  }
-
   .topbar-actions .language-switch {
     flex: 0 0 auto;
   }
@@ -895,22 +691,6 @@ a:focus-visible {
     width: 38px;
   }
 
-  .notification-bell-wrap {
-    flex: 0 0 38px;
-  }
-
-  .notification-bell-wrap .icon-button {
-    width: 38px;
-  }
-
-  .notification-panel {
-    max-height: min(680px, calc(100vh - 86px));
-    position: fixed;
-    right: 12px;
-    top: 72px;
-    width: calc(100vw - 24px);
-  }
-
   .notification-tabs {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -918,28 +698,6 @@ a:focus-visible {
   .notification-compose-grid,
   .notification-check-grid {
     grid-template-columns: 1fr;
-  }
-
-  .topbar-actions .module-ai-topbar-button {
-    flex: 1 1 112px;
-    justify-content: center;
-    min-height: 38px;
-  }
-
-  .module-ai-floating {
-    bottom: max(12px, env(safe-area-inset-bottom));
-    right: 12px;
-  }
-
-  .module-ai-bubble {
-    height: 54px;
-    width: 54px;
-  }
-
-  .module-ai-chat-panel {
-    border-radius: 12px;
-    max-height: min(660px, calc(100vh - 24px));
-    width: calc(100vw - 24px);
   }
 
   .topbar-actions form {
@@ -952,19 +710,10 @@ a:focus-visible {
     width: 100%;
   }
 
-  .topbar-signout-button {
-    padding: 0 12px;
-  }
-
-  .topbar-signout-button span {
-    display: inline;
-  }
-
   .patient-chart-header {
     grid-template-columns: 1fr;
   }
 
-  .patient-chart-tools,
   .patient-chart-topline,
   .patient-admin-list {
     grid-template-columns: 1fr;
@@ -974,11 +723,6 @@ a:focus-visible {
     align-items: stretch;
     flex-direction: column;
     text-align: left;
-  }
-
-  .patient-chart-picker {
-    justify-self: stretch;
-    width: 100%;
   }
 
   .patient-chart-stats {
@@ -1102,13 +846,10 @@ a:focus-visible {
   .metric-grid,
   .metric-grid.three,
   .reports-summary-grid,
-  .dashboard-command-panel,
-  .dashboard-flow,
   .learning-metric-grid,
   .inventory-metric-grid,
   .settings-metric-grid,
-  .staff-ops-metric-grid,
-  .schedule-metrics.three {
+  .staff-ops-metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -1117,53 +858,31 @@ a:focus-visible {
     padding: 12px;
   }
 
-  .dashboard-command-copy,
-  .dashboard-command-status {
-    grid-column: 1 / -1;
-  }
-
-  .task-inbox-row,
   .report-trend-row,
   .report-aging-row,
   .report-service-row,
   .patient-file-governance-form,
-  .inventory-alert-grid,
   .inventory-main-grid,
   .settings-overview-grid,
   .settings-lower-grid,
-  .settings-staff-meta,
-  .settings-staff-profile-summary,
-  .settings-staff-profile-editor form,
   .settings-staff-actions,
   .settings-archive-counts,
-  .surface-grid,
   .patient-profile-strip,
   .patient-operation-strip,
-  .patient-summary,
-  .patient-operations .patient-summary,
   .record-grid,
   .booking-form,
   .patient-form,
   .patient-edit-form,
-  .treatment-form,
   .clinical-intake-form,
-  .phase-form,
   .billing-form,
-  .clinical-form,
-  .clinical-note-grid,
   .community-form,
   .comment-form,
-  .staff-calendar-grid,
-  .staff-day-detail-grid,
   .staff-day-modal-grid,
   .staff-form,
   .staff-roster-grid,
-  .staff-row,
-  .schedule-filters,
   .vitals-grid,
   .odontogram-workbench,
   .journey-service-row,
-  .journey-selector,
   .journey-timeline article,
   .portal-row,
   .invoice-meta-grid,
@@ -1172,9 +891,7 @@ a:focus-visible {
   .invoice-signature-grid,
   .invoice-ledger-row,
   .learning-resource-input-row,
-  .learning-resource-row,
-  .inventory-item-row,
-  .inventory-equipment-card {
+  .learning-resource-row {
     grid-template-columns: 1fr;
   }
 
@@ -1366,10 +1083,6 @@ a:focus-visible {
     flex-direction: column;
   }
 
-  .service-catalog-toolbar {
-    grid-template-columns: 1fr;
-  }
-
   .inventory-settings-grid {
     grid-template-columns: 1fr;
   }
@@ -1420,38 +1133,15 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .billing-operational-filters {
-    grid-template-columns: 1fr;
-  }
-
-  .journey-selector {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .staff-row form {
-    flex-wrap: wrap;
-  }
-
-  .settings-staff-card-head,
   .settings-archive-head,
   .settings-staff-actions form {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .settings-staff-card-head {
-    align-items: flex-start;
-  }
-
-  .settings-staff-card-head .status {
-    align-self: flex-start;
-  }
-
   .settings-staff-actions select,
   .settings-staff-actions button,
-  .settings-profile-file-field,
-  .settings-staff-profile-editor button {
+  .settings-profile-file-field {
     width: 100%;
     grid-column: 1;
   }
@@ -1469,35 +1159,20 @@ a:focus-visible {
   .booking-form .booking-reason,
   .patient-form .patient-wide,
   .patient-edit-form .patient-wide,
-  .treatment-form .treatment-wide,
-  .phase-form .phase-wide,
-  .clinical-form .clinical-wide,
   .community-form .community-body,
   .community-form .community-tags {
     grid-column: auto;
   }
 
-  .schedule-grid {
-    grid-template-columns: 72px repeat(4, minmax(220px, 1fr));
-    overflow-x: auto;
-  }
-
   .table-row,
-  .clinic-row,
-  .timeline-item,
   .invoice-row,
-  .bar-row,
-  .report-table-row {
+  .bar-row {
     grid-template-columns: 1fr;
   }
 
   .staff-attendance-row.billing-invoice-row,
   .staff-attendance-adjust-form.service-step-form {
     grid-template-columns: 1fr;
-  }
-
-  .clinic-stats {
-    text-align: left;
   }
 
 }

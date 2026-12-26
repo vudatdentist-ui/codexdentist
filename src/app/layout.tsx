@@ -9,6 +9,7 @@ import "@/styles/components.css";
 import "@/styles/schedule.css";
 import "@/styles/workspace-legacy-bridge.css";
 import "@/styles/care-record.css";
+import "@/styles/management.css";
 
 export const metadata: Metadata = {
   applicationName: "Codexdentist",

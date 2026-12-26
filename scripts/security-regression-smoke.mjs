@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
@@ -22,7 +23,6 @@ async function main() {
   }
 
   const cookie = await login(managerEmail, managerPassword);
-  const settingsHtml = await fetchText("/settings", cookie);
   const owner = await prisma.user.findUniqueOrThrow({
     where: {
       email: ownerEmail,
@@ -49,18 +49,11 @@ async function main() {
     },
   });
 
-  const forms = Array.from(settingsHtml.matchAll(/<form[\s\S]*?<\/form>/g)).map(
-    (match) => match[0],
-  );
-  const toggleAction = actionForOwnerForm(forms, owner.id, {
-    include: ["active"],
-  });
-  const roleAction = actionForOwnerForm(forms, owner.id, {
-    include: ["assignmentRole", "assignmentClinicId"],
-  });
-  const setupAction = actionForOwnerForm(forms, owner.id, {
-    exclude: ["active", "assignmentRole", "fullName"],
-  });
+  const [toggleAction, roleAction, setupAction] = await settingsActions([
+    "toggleStaffStatusAction",
+    "updateStaffRoleAction",
+    "createStaffPasswordSetupLinkAction",
+  ]);
   const tokenCountBefore = await prisma.passwordResetToken.count({
     where: {
       userId: owner.id,
@@ -215,26 +208,27 @@ async function assertPasswordResetSingleUse(owner) {
   console.log("ok atomic password reset token claim");
 }
 
-function actionForOwnerForm(forms, ownerId, options) {
-  const form = forms.find((candidate) => {
-    const names = Array.from(candidate.matchAll(/name="([^"]+)"/g)).map(
-      (match) => match[1],
+// The account dialog opens on demand, so its forms are not in the page. Address the
+// actions by name: a forged request does not need a form either.
+async function settingsActions(names) {
+  const manifest = JSON.parse(
+    await readFile(new URL("../.next/server/server-reference-manifest.json", import.meta.url), "utf8"),
+  );
+
+  return names.map((name) => {
+    const matches = Object.entries(manifest.node).filter(
+      ([, reference]) =>
+        reference.exportedName === name &&
+        reference.filename === "src/app/(app)/settings/actions.ts" &&
+        "app/(app)/settings/page" in reference.workers,
     );
 
-    return (
-      candidate.includes(`value="${ownerId}"`) &&
-      names.includes("userId") &&
-      (options.include ?? []).every((name) => names.includes(name)) &&
-      (options.exclude ?? []).every((name) => !names.includes(name))
-    );
+    if (matches.length !== 1) {
+      throw new Error(`Could not find the expected staff management action ${name}.`);
+    }
+
+    return `$ACTION_ID_${matches[0][0]}`;
   });
-  const action = form?.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-
-  if (!action) {
-    throw new Error("Could not find the expected staff management action.");
-  }
-
-  return action;
 }
 
 async function login(email, password) {

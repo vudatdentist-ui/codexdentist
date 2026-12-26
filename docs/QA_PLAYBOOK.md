@@ -484,7 +484,9 @@ Run `NODE_ENV=test npm run test:maintainability-db` against migrated disposable
 PostgreSQL on loopback. It races native global sequence initialization, verifies private
 profile fields stay out of clinical payloads, proves bootstrap rollback, and checks
 repeat provisioning preserves customized inactive forms. CI also runs full runtime and
-browser suites. Ordered legacy CSS imports retain the original cascade (hash regression);
+browser suites. Ordered legacy CSS imports keep their cascade (hash regression). Retiring a rule updates
+that hash and needs a before/after comparison of computed styles across every screen; a second test rejects
+classes the application no longer produces;
 new styles belong in the owning workspace stylesheet. `test:workspace` also rejects a second
 component set and hand-written primary, secondary, danger or icon buttons outside `src/shared/ui`.
 

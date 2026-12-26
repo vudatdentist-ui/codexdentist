@@ -327,6 +327,53 @@ try {
     await billingTab.click();
     await page.waitForURL(url => url.pathname === '/billing' && url.searchParams.get('patientId') === id);
   });
+  await test('Management lists are searchable tables and no management tab spills off a phone', async () => {
+    const stock = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    const prefix = `QA-LIST-${randomUUID()}`;
+    try {
+    const clinic = await stock.clinic.findFirstOrThrow({ where: { active: true, organization: { users: { some: { email: 'owner@nhavista.vn' } } } } });
+    await stock.inventoryItem.createMany({ data: Array.from({ length: 30 }, (_, index) => ({
+      organizationId: clinic.organizationId, clinicId: clinic.id, code: `${prefix}-${index}`, name: `Synthetic stock ${index}`,
+      category: 'Synthetic', unit: 'unit', minimumStock: index % 3 ? 0 : 5, onHandQuantity: 2,
+    })) });
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(`${base}/inventory`); await settled();
+    const rows = page.locator('.data-table tbody tr');
+    const total = Number(await page.locator('.panel:has(.data-table) .panel-header-action').innerText());
+    assert.ok(total > 25 && await rows.count() === 25, 'Stock opens 25 rows without expanding anything');
+    await page.locator('.data-table-more').click();
+    assert.equal(await rows.count(), Math.min(total, 50));
+    const name = await rows.first().locator('strong').innerText();
+    await page.locator('.filter-bar input[type=search]').fill(name);
+    assert.ok((await rows.locator('strong').allInnerTexts()).includes(name));
+    await rows.first().getByRole('button').click();
+    await page.locator('dialog[open]').waitFor();
+    assert.equal(await page.locator('dialog[open] input[name=name]').inputValue(), name, 'Edit opens the chosen item');
+    await page.goto(`${base}/settings`); await settled();
+    await page.locator('.settings-staff-panel input[type=search]').fill('frontdesk@');
+    assert.equal(await rows.count(), 1);
+    await rows.first().getByRole('button').click();
+    assert.match(await page.locator('dialog[open]').innerText(), /frontdesk@/);
+    await page.setViewportSize({width:390,height:844});
+    for (const route of ['staff','inventory','pharmacy','services','reports','settings','forms','accounting']) {
+      await page.goto(`${base}/${route}`); await settled();
+      const tabs = page.locator('main [role=tab]');
+      for (let index = 0, count = Math.max(1, await tabs.count()); index < count; index += 1) {
+        if (await tabs.count()) await tabs.nth(index).click();
+        const spilled = await page.evaluate(() => [...document.querySelectorAll('main *')].filter(element => {
+          const box = element.getBoundingClientRect();
+          if (!box.width || !box.height || box.right <= innerWidth + 1) return false;
+          for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) if (/auto|scroll/.test(getComputedStyle(parent).overflowX)) return false;
+          return true;
+        }).map(element => element.className).slice(0, 5));
+        assert.deepEqual(spilled, [], `${route} tab ${index + 1} must fit a phone`);
+      }
+    }
+    } finally {
+      await stock.inventoryItem.deleteMany({ where: { code: { startsWith: prefix } } });
+      await stock.$disconnect();
+    }
+  });
   await test('Remaining route surfaces remain usable with the new shell', async () => {
     for (const width of [1440,390]) {
       await page.setViewportSize({width,height:900});

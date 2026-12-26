@@ -1,16 +1,7 @@
-.dashboard-clinic-card span,
-.dashboard-clinic-stats,
-.dashboard-provider-row span,
-.dashboard-risk-card small {
+.dashboard-provider-row span {
   color: var(--muted);
   font-size: 12px;
   font-weight: 800;
-}
-
-.dashboard-clinic-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .dashboard-provider-row {
@@ -293,10 +284,6 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.accounting-entry-form {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .accounting-entry-modal {
   width: min(860px, 96vw);
 }
@@ -305,8 +292,7 @@
   grid-column: 1 / -1;
 }
 
-.accounting-period-form,
-.accounting-ledger-filters {
+.accounting-period-form {
   align-items: end;
   display: flex;
   flex-wrap: wrap;
@@ -322,9 +308,7 @@
   text-transform: uppercase;
 }
 
-.accounting-period-form input,
-.accounting-ledger-filters input,
-.accounting-ledger-filters select {
+.accounting-period-form input {
   background: #fff;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -333,141 +317,12 @@
   padding: 8px 10px;
 }
 
-.accounting-ledger-filters {
-  margin-bottom: 12px;
-}
-
-.accounting-ledger-filters input {
-  flex: 1 1 220px;
-}
-
 .accounting-toolbar-actions {
   align-items: flex-end;
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   justify-content: flex-end;
-}
-
-.accounting-ai-open-button {
-  min-height: 38px;
-}
-
-.accounting-ai-modal {
-  width: min(760px, 96vw);
-}
-
-.accounting-ai-tabs {
-  background: #f8fafc;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  display: grid;
-  gap: 4px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  padding: 4px;
-}
-
-.accounting-ai-tabs button {
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 800;
-  min-height: 34px;
-}
-
-.accounting-ai-tabs button.active {
-  background: #ffffff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
-  color: var(--text);
-}
-
-.accounting-ai-action {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.accounting-ai-action span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.accounting-ai-chat-form {
-  display: grid;
-  gap: 10px;
-}
-
-.accounting-ai-chat-form label {
-  color: var(--muted);
-  display: grid;
-  font-size: 12px;
-  font-weight: 800;
-  gap: 6px;
-}
-
-.accounting-ai-chat-form textarea {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--text);
-  font: inherit;
-  line-height: 1.45;
-  min-height: 112px;
-  padding: 10px;
-  resize: vertical;
-}
-
-.accounting-ai-result {
-  display: grid;
-  gap: 14px;
-}
-
-.accounting-ai-result > p {
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.55;
-  margin: 0;
-}
-
-.accounting-ai-result > div {
-  display: grid;
-  gap: 8px;
-}
-
-.accounting-ai-result ul {
-  color: var(--muted);
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding-left: 18px;
-}
-
-.accounting-ai-item {
-  align-items: flex-start;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  display: grid;
-  gap: 10px;
-  grid-template-columns: auto 1fr;
-  padding: 10px;
-}
-
-.accounting-ai-item div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.accounting-ai-item span,
-.accounting-ai-item small {
-  color: var(--muted);
-  overflow-wrap: anywhere;
 }
 
 .accounting-attachment-link {
@@ -617,10 +472,6 @@
   gap: 14px;
 }
 
-.mobile-app-toolbar h2 {
-  max-width: 760px;
-}
-
 .mobile-app-grid > .panel:first-child {
   background:
     linear-gradient(180deg, rgba(15, 118, 110, 0.08), rgba(255, 255, 255, 0)),
@@ -655,17 +506,6 @@
 .compliance-list input {
   margin-top: 3px;
   accent-color: var(--teal);
-}
-
-.audit-box {
-  margin-top: 14px;
-  display: grid;
-  gap: 8px;
-}
-
-.audit-box span {
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .empty-state {
