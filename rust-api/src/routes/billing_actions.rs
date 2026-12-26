@@ -2445,7 +2445,7 @@ async fn load_scoped_service_snapshot(
         .query_opt(
             r#"SELECT
                 "id", "clinicId", "patientId", "serviceCode", "serviceName",
-                "targetSummary", "teeth", round("finalPrice" * 100)::bigint
+                "targetSummary", COALESCE("teeth", ARRAY[]::text[]), round("finalPrice" * 100)::bigint
                FROM "TreatmentService"
                WHERE "id" = $1
                  AND "organizationId" = $2

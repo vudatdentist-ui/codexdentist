@@ -252,7 +252,7 @@ pub async fn forms_workspace(
                 pf."status"::text,
                 pf."responses",
                 pf."signatureUrl",
-                pf."attachments",
+                COALESCE(pf."attachments", ARRAY[]::text[]),
                 pf."sentAt",
                 pf."completedAt",
                 pf."expiresAt",

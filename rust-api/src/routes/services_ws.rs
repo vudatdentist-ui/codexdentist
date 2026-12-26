@@ -470,7 +470,7 @@ pub async fn services_workspace(
                 sci."code",
                 ts."serviceName",
                 ts."targetSummary",
-                ts."teeth",
+                COALESCE(ts."teeth", ARRAY[]::text[]),
                 ts."status"::text,
                 sci."defaultPrice"::double precision,
                 ts."finalPrice"::double precision,

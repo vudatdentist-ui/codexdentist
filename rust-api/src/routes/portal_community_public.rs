@@ -1466,7 +1466,7 @@ pub async fn community_workspace(
                    p."clinicId",
                    p."title",
                    p."body",
-                   p."tags",
+                   COALESCE(p."tags", ARRAY[]::text[]),
                    p."createdAt"
                FROM "CommunityPost" p
                JOIN "User" u ON u."id" = p."authorId"
@@ -2075,7 +2075,7 @@ pub async fn patient_portal_workspace(
     if !plan_ids.is_empty() {
         let phase_rows = db
             .query(
-                r#"SELECT "treatmentPlanId", "name", "procedures"
+                r#"SELECT "treatmentPlanId", "name", COALESCE("procedures", ARRAY[]::text[])
                    FROM "TreatmentPhase"
                    WHERE "treatmentPlanId" = ANY($1)
                    ORDER BY "sequence" ASC"#,

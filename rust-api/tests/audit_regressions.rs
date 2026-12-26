@@ -652,3 +652,47 @@ async fn uploads_are_staged_and_r2_objects_stay_readable_and_purgeable() {
             .contains(&format!("/private-bucket/{key}"))
     );
 }
+
+/// Rows written before the Rust server may hold NULL in list columns. They read
+/// as an empty list; one such row must not take a whole screen down.
+#[tokio::test]
+async fn unset_list_columns_read_as_empty_lists() {
+    let server = server_or_skip!();
+    let id = unique("unset-list");
+    server
+        .sql(&format!(
+            r#"INSERT INTO "Patient" ("id","organizationId","clinicId","fullName","phone","updatedAt")
+                 SELECT '{id}',"organizationId","id",'Synthetic','{id}',now()
+                   FROM "Clinic" WHERE "id"='hcm-q1';
+               INSERT INTO "PatientJourneyState" ("id","organizationId","clinicId","patientId","updatedAt")
+                 SELECT '{id}',"organizationId","clinicId","id",now() FROM "Patient" WHERE "id"='{id}';
+               INSERT INTO "FormTemplate" ("id","organizationId","type","code","name","version","schema","updatedAt")
+                 SELECT '{id}',"organizationId",'CONSENT','{id}','Synthetic','1','{{}}',now() FROM "Patient" WHERE "id"='{id}';
+               INSERT INTO "PatientForm" ("id","organizationId","clinicId","patientId","templateId","formNo","updatedAt")
+                 SELECT '{id}',"organizationId","clinicId","id",'{id}','{id}',now() FROM "Patient" WHERE "id"='{id}';
+               INSERT INTO "MedicationCatalogItem" ("id","organizationId","code","genericName","updatedAt")
+                 SELECT '{id}',"organizationId",'{id}','Synthetic',now() FROM "Patient" WHERE "id"='{id}';"#
+        ))
+        .await;
+
+    let owner = server.signed_in("owner@nhavista.vn").await;
+    let mut broken = Vec::new();
+    for view in ["patients", "clinical", "journey", "forms", "pharmacy"] {
+        let (status, _) = server
+            .get(&format!("/workspaces/{view}?patientId={id}"), &owner)
+            .await;
+        if status != 200 {
+            broken.push((view, status));
+        }
+    }
+    server
+        .sql(&format!(
+            r#"DELETE FROM "PatientForm" WHERE "id"='{id}';
+               DELETE FROM "FormTemplate" WHERE "id"='{id}';
+               DELETE FROM "MedicationCatalogItem" WHERE "id"='{id}';
+               DELETE FROM "PatientJourneyState" WHERE "id"='{id}';
+               DELETE FROM "Patient" WHERE "id"='{id}';"#
+        ))
+        .await;
+    assert!(broken.is_empty(), "unset lists broke {broken:?}");
+}
