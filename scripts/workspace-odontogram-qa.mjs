@@ -23,7 +23,7 @@ try {
   await page.locator('.patient-layout .table-row').first().click();
   await page.waitForURL(url => Boolean(url.searchParams.get('patientId')));
   const patientId = new URL(page.url()).searchParams.get('patientId');
-  await page.goto(`${baseUrl}/journey?patientId=${encodeURIComponent(patientId)}`, { waitUntil: 'networkidle' });
+  await page.goto(`${baseUrl}/journey?patientId=${encodeURIComponent(patientId)}#chart-odontogram`, { waitUntil: 'networkidle' });
   await editor.waitFor({ state: 'visible' });
   for (const width of [1920, 1440, 1100, 820, 390, 320]) {
     try {

@@ -1,7 +1,7 @@
 /* A record reads in care order: identity, encounter, chart, treatment, follow-up. */
 .app-shell .patient-layout { grid-template-columns: minmax(260px, .8fr) minmax(0, 1.4fr); gap: 24px; }
 .app-shell .patient-layout .patient-card { position: static; max-height: none; overflow: visible; align-self: start; }
-.app-shell .patient-layout .patient-card:not(:has(.patient-dossier-heading)) { min-height: 0; }
+.app-shell .patient-layout:not(.has-record) .patient-card { min-height: 0; }
 .app-shell .patient-layout .patient-card > .empty-state { min-height: 0; padding: 20px 0; }
 .app-shell .patient-search-option[aria-selected="true"] { background: var(--surface-tint); outline: 2px solid var(--teal); outline-offset: -2px; }
 .patient-lookup-dialog.workspace-dialog { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: 12px 12px 12px auto; }
@@ -14,10 +14,6 @@
 .app-shell .patient-layout .table-row small { line-height: 1.7; font-size: 12px; }
 .app-shell .patient-layout .table-row > span:not(:first-child) { font-size: 12px; }
 .app-shell .patient-list-balance { font-variant-numeric: tabular-nums; color: var(--muted); }
-.patient-dossier-heading { border-bottom: 1px solid var(--line); padding-bottom: 22px; }
-.patient-record-number { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.app-shell .patient-dossier-heading h2 { margin: 8px 0; font-family: var(--font-editorial), Georgia, serif; font-weight: 400; font-size: 29px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
-.patient-dossier-heading p { margin: 0; font-size: 13px; color: var(--muted); }
 .app-shell .patient-profile-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); background: transparent; padding: 20px 0; gap: 20px; border: 0; border-radius: 0; }
 .app-shell .patient-profile-strip > div, .app-shell .patient-operation-strip > span { min-width: 0; padding: 0; background: transparent; border: 0; }
 .app-shell .patient-profile-strip strong { font-size: 14px; line-height: 1.7; font-weight: 500; overflow-wrap: anywhere; }
@@ -34,14 +30,7 @@
 .app-shell .patient-chart-stats div { background: transparent; border: 0; border-left: 2px solid var(--line); border-radius: 0; padding: 8px 16px; }
 .app-shell .patient-chart-stats strong { font-size: 17px; line-height: 1.65; font-weight: 500; }
 .app-shell .patient-chart-identity h2 { font-size: 25px; line-height: 1.5; font-weight: 500; }
-.record-section-nav { position: sticky; top: 8px; z-index: 25; display: flex; gap: 4px; max-width: 100%; overflow-x: auto; padding: 5px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; scrollbar-width: thin; }
-.record-section-nav a { display: inline-flex; flex: 1 0 auto; justify-content: center; align-items: center; gap: 9px; min-height: 46px; padding: 9px 13px; font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; }
-.record-section-nav a > span { font-size: 11px; color: #725137; font-variant-numeric: tabular-nums; }
-.record-section-nav a[aria-current] { color: var(--teal-strong); background: var(--surface-tint); border-bottom-color: var(--teal); }
-.record-section-nav a:hover { background: var(--surface-muted); }
-.app-shell .patient-chart-flow > [id], .app-shell .patient-chart-paired-blocks > [id] { scroll-margin-top: 90px; }
-.app-shell .billing-selected-patient-bar { background: var(--surface); border-block: 1px solid var(--line-strong); border-inline: 0; border-radius: 0; padding: 18px 0; }
-.app-shell .billing-selected-patient-bar strong { font-size: 20px; line-height: 1.6; font-weight: 500; }
+.app-shell .patient-chart-flow > [id], .app-shell .patient-chart-paired-blocks > [id] { scroll-margin-top: 150px; }
 .app-shell .billing-balance-form { gap: 16px; padding-block: 20px 0; border-top: 1px solid var(--line); }
 .app-shell .billing-patient-balance-panel .record-tile { border: 0; border-radius: 0; border-left: 2px solid var(--line); background: transparent; padding: 8px 14px; }
 .app-shell .billing-patient-balance-panel .record-tile strong { font-size: 18px; line-height: 1.6; font-weight: 500; }
@@ -49,15 +38,13 @@
   .app-shell .patient-layout { grid-template-columns: minmax(0, 1fr); }
   .app-shell .patient-layout .table-list { max-height: 360px; }
   .app-shell .patient-layout:has(.patient-card > .empty-state) .table-list { max-height: none; overflow: visible; }
-  .app-shell .patient-layout .patient-card:not(:has(.patient-dossier-heading)) { order: -1; border: 0; padding: 0; background: transparent; }
+  .app-shell .patient-layout:not(.has-record) .patient-card { order: -1; border: 0; padding: 0; background: transparent; }
   .app-shell .patient-layout .patient-card > .empty-state { padding: 0; }
   .app-shell .billing-balance-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
   .app-shell .patient-profile-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .app-shell .patient-dossier-heading h2 { font-size: 25px; }
   .app-shell .patient-chart-paired-blocks .patient-chart-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .record-section-nav a { flex-grow: 0; padding-inline: 12px; }
   .app-shell .billing-balance-form { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -93,4 +80,47 @@
   .patient-odontogram-editor [class*="_inspector_"] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .patient-odontogram-editor [class*="_inspector_"] > div { grid-column: 1; grid-row: auto; }
   .patient-odontogram-editor [class*="_clinicalMarkerGrid_"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* One record header across profile, chart and billing. */
+.patient-record-header { position: sticky; top: 0; z-index: 25; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 16px -14px rgb(20 40 30 / 0.5); }
+/* The tab row scrolls inside the header; it must never widen the page. */
+.view-stack:has(.patient-record-header) > *, .patient-chart-flow > *, .patient-record-header { min-width: 0; }
+.patient-dossier-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 12px 18px 10px; }
+.patient-record-identity { min-width: 0; }
+.app-shell .patient-dossier-heading h2 { margin: 0; font-family: var(--font-editorial), Georgia, serif; font-weight: 400; font-size: 23px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.patient-record-identity p { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.patient-record-alerts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.patient-record-alerts li { padding: 3px 9px; border-radius: 4px; background: #fbe9e7; color: #9f1d1d; font-weight: 600; }
+.patient-record-alerts.is-empty { color: var(--muted); }
+.patient-record-due { display: grid; margin: 0 0 0 auto; text-align: right; font-size: 12px; color: var(--muted); }
+.patient-record-due strong { font-size: 18px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.patient-record-due strong.is-owed { color: #9a4a06; }
+.record-section-nav { position: relative; display: flex; gap: 2px; overflow-x: auto; padding: 0 10px; border-top: 1px solid var(--line); scrollbar-width: none; }
+.record-section-nav a { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.record-section-nav a:hover { color: var(--ink); background: var(--surface-muted); }
+.record-section-nav a[aria-current] { color: var(--teal-strong); border-bottom-color: var(--teal); font-weight: 600; }
+.record-section-nav b { padding: 0 6px; border-radius: 9px; background: var(--surface-tint); font-size: 11px; line-height: 18px; }
+/* Every section stays mounted: switching tabs never drops an unsaved draft. */
+.patient-chart-flow:not([data-tab="overview"]) #chart-admin,
+.patient-chart-flow:not([data-tab="exam"]) #chart-note,
+.patient-chart-flow:not([data-tab="teeth"]) #chart-odontogram,
+.patient-chart-flow:not([data-tab="treatment"]) #chart-services,
+.patient-chart-flow:not([data-tab="files"]) #chart-timeline { display: none; }
+.patient-chart-flow:not(:is([data-tab="overview"], [data-tab="exam"])) .patient-chart-paired-blocks { display: none; }
+@media (max-width: 760px) {
+  .patient-dossier-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 12px 8px; }
+  .app-shell .patient-dossier-heading h2 { font-size: 19px; }
+  .patient-record-identity p { gap: 0 10px; font-size: 12px; }
+  .patient-record-identity p > :nth-child(n + 4) { display: none; }
+  .patient-record-due { grid-area: 1 / 2; align-self: start; }
+  .patient-record-due strong { font-size: 15px; }
+  /* Alerts wrap: none may hide behind a scroll edge. */
+  .patient-record-alerts { grid-row: 2; font-size: 12px; }
+  .patient-dossier-heading:not(:has(.patient-record-back)) .patient-record-alerts { grid-column: 1 / -1; }
+  .app-shell .patient-record-back { grid-area: 2 / 2; align-self: start; min-height: 36px; padding: 0 10px; font-size: 12px; }
+  .record-section-nav { padding: 0 4px; }
+  .record-section-nav a { padding: 0 11px; }
+  /* The open record replaces the directory; the header leads back to it. */
+  .app-shell .patient-layout.has-record > .panel:first-child { display: none; }
 }

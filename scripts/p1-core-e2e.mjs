@@ -108,6 +108,8 @@ try {
   assert.equal(state.treatmentGoal,"Goal");
   console.log("PASS clinical intake",state.odontogramTeeth);
   await page.goto(journey);
+  const openTab = anchor => page.locator('.record-section-nav a[href="#'+anchor+'"]').click();
+  await openTab("chart-odontogram");
   const face = page.locator('path[role=button][aria-label^="Răng 16, mặt"]').first();
   await face.waitFor();
   const saved = page.waitForResponse(r=>r.url().endsWith("/savePatientOdontogramAction"));
@@ -131,6 +133,7 @@ try {
   assert.equal(chart.expectedRevision,1);
   assert.deepEqual(chart.initialSnapshot,initial.data);
   await page.goto(journey);
+  await openTab("chart-odontogram");
   await page.locator(".arch-target-row button").filter({hasText:/nhóm răng/i}).click();
   await page.locator(".odontogram-planner select").selectOption(suffix);
   const created = await submit(".odontogram-planner","journey/createJourneyTreatmentServicesAction");

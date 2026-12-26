@@ -40,10 +40,12 @@ async function settle(target = page) {
 }
 async function visit(route, width = 1440) {
   await page.setViewportSize({ width, height: width < 600 ? 844 : 1000 });
+  await page.goto('about:blank'); // A changed fragment alone would not reload the page.
   assert.equal((await page.goto(`${base}/${route}`)).status(), 200);
   await page.locator('.story-topbar').waitFor();
   await settle();
 }
+const openChartTab = anchor => page.locator(`.record-section-nav a[href="#${anchor}"]`).click();
 async function check(name, run) {
   try { await run(); results.push({ name, status: 'passed' }); }
   catch (error) {
@@ -199,16 +201,19 @@ try {
 
   await check('Native history mismatches hide editable Journey content and topbar; Back preserves the draft', async () => {
     await createProgressFixture();
-    await visit('journey?patientId=patient-minh-anh');
+    await visit('journey?patientId=patient-minh-anh#chart-timeline');
     const form = page.locator('.timeline-comment-form:visible');
     await form.waitFor();
     assert.equal(await form.locator('input[name=patientId]').inputValue(), 'patient-minh-anh');
     const body = 'Synthetic unsent draft for A only';
     await form.locator('textarea[name=body]').fill(body);
+    await openChartTab('chart-odontogram');
     const archTarget = page.locator('.arch-target').first();
     if (await archTarget.getAttribute('aria-pressed') !== 'true') await archTarget.click();
     const unsentTargets = await page.locator('.odontogram-planner input[name=targets]').inputValue();
     assert.ok(unsentTargets, 'Fixture must have an unsent treatment target');
+    await openChartTab('chart-timeline');
+    assert.equal(await form.locator('textarea[name=body]').inputValue(), body, 'Switching sections must keep an unsent draft');
     await form.locator('input[type=file]').setInputFiles({ name: 'patient-A-only.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic attachment, never submitted') });
     await page.evaluate(async () => {
       const canvas = document.createElement('canvas');
@@ -240,6 +245,7 @@ try {
     assert.equal(await page.locator('.timeline-comment-form:visible').count(), 0);
     await page.goBack(); await form.waitFor();
     assert.equal(await form.locator('textarea[name=body]').inputValue(), body);
+    await openChartTab('chart-services');
     const progress = page.locator('.service-progress-cell select').first();
     const alternative = await progress.locator('option').evaluateAll(options => options.find(option => option.value !== option.parentElement.value)?.value);
     assert.ok(alternative);
@@ -255,7 +261,7 @@ try {
     await page.locator('.patient-search-combobox input').fill('');
     await page.locator('.patient-search-combobox input').press('Escape');
     assert.equal(await page.evaluate(() => document.body.style.overflow), '');
-    await page.goBack(); await form.waitFor();
+    await page.goBack(); await openChartTab('chart-timeline'); await form.waitFor();
     assert.equal(await form.locator('textarea[name=body]').inputValue(), body);
     await page.evaluate(() => {
       const video = document.getElementById('synthetic-record-media');
@@ -271,10 +277,11 @@ try {
   });
 
   await check('Valid Journey A to B mounts a fresh owner for comments, files and pending progress', async () => {
-    await visit('journey?patientId=patient-minh-anh');
+    await visit('journey?patientId=patient-minh-anh#chart-timeline');
     const form = page.locator('.timeline-comment-form:visible'); await form.waitFor();
     await form.locator('textarea[name=body]').fill('Synthetic unsent draft for A only');
     await form.locator('input[type=file]').setInputFiles({ name: 'patient-A-only.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic, never submitted') });
+    await openChartTab('chart-services');
     const progress = page.locator('.service-progress-cell select').first();
     await progress.waitFor();
     const alternative = await progress.locator('option').evaluateAll(options => options.find(option => option.value !== option.parentElement.value)?.value);
@@ -284,14 +291,14 @@ try {
     assert.equal(await page.locator('.journey-progress-modal input[name=patientId]').inputValue(), 'patient-minh-anh');
     await page.evaluate(() => history.pushState(null, '', '/journey?patientId=patient-gia-han'));
     await page.waitForFunction(() => document.querySelector('.timeline-comment-form input[name=patientId]')?.value === 'patient-gia-han');
-    await form.waitFor();
+    await openChartTab('chart-timeline'); await form.waitFor();
     assert.equal(await form.locator('textarea[name=body]').inputValue(), '');
     assert.equal(await form.locator('input[type=file]').evaluate(input => input.files.length), 0);
     assert.equal(await page.locator('.timeline-attachment-list').count(), 0);
     assert.equal(await page.locator('.journey-progress-modal').count(), 0);
     // Native history above isolates the record owner. Exercise real router/RSC
     // navigation separately so the positive case receives B's clinical data.
-    await visit('journey?patientId=patient-minh-anh');
+    await visit('journey?patientId=patient-minh-anh#chart-timeline');
     await form.waitFor();
     await form.locator('textarea[name=body]').fill('Synthetic draft A before real navigation');
     await form.locator('input[type=file]').setInputFiles({ name: 'A-before-router.txt', mimeType: 'text/plain', buffer: Buffer.from('Synthetic, never submitted') });
@@ -299,11 +306,13 @@ try {
     await search.fill('gia han');
     await page.locator('.patient-search-option').first().click();
     await page.waitForURL(url => url.searchParams.get('patientId') === 'patient-gia-han');
-    await settle(); await form.waitFor();
+    await settle(); await openChartTab('chart-timeline'); await form.waitFor();
     assert.equal(await form.locator('input[name=patientId]').inputValue(), 'patient-gia-han');
     assert.equal(await form.locator('textarea[name=body]').inputValue(), '');
     assert.equal(await form.locator('input[type=file]').evaluate(input => input.files.length), 0);
     await form.locator('textarea[name=body]').fill('Synthetic draft B only');
+    await page.goBack(); // Leaves B's timeline section, still on B.
+    assert.equal(new URL(page.url()).searchParams.get('patientId'), 'patient-gia-han');
     await page.goBack();
     await page.waitForURL(url => url.searchParams.get('patientId') === 'patient-minh-anh');
     await settle(); await form.waitFor();
@@ -311,7 +320,7 @@ try {
     assert.equal(await form.locator('textarea[name=body]').inputValue(), '');
     await page.goForward();
     await page.waitForURL(url => url.searchParams.get('patientId') === 'patient-gia-han');
-    await settle(); await form.waitFor();
+    await settle(); await openChartTab('chart-timeline'); await form.waitFor();
     assert.equal(await form.locator('input[name=patientId]').inputValue(), 'patient-gia-han');
     assert.equal(await form.locator('textarea[name=body]').inputValue(), '');
     await page.screenshot({ path: `${output}/journey-patient-B-clean-1440.png`, fullPage: true });

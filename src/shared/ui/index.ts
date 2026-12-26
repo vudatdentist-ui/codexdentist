@@ -7,7 +7,6 @@ export { Input, Select, Textarea } from "./Field";
 export { FilterBar } from "./FilterBar";
 export { MetricCard, type MetricTone } from "./MetricCard";
 export { PanelHeader } from "./PanelHeader";
-export { RecordSectionNav } from "./RecordSectionNav";
 export { StatusPill } from "./StatusPill";
 export { RecordTile } from "./RecordTile";
 export { OperationalDialog, WorkspaceDialog } from "./WorkspaceDialog";
