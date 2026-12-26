@@ -43,6 +43,7 @@ fn test_config(database_url: String) -> AppConfig {
         super_admin_emails: Vec::new(),
         patient_file_storage_dir: None,
         durable_files_required: false,
+        self_hosted: false,
     }
 }
 

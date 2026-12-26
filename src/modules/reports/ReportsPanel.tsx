@@ -1,4 +1,3 @@
-"use client";
 import { Button, type DataColumn, DataTable, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile } from "@/shared/ui";
 
 import {
@@ -11,8 +10,8 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import Link from "@/shared/navigation/Link";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useState } from "react";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { formatVnd, type Clinic } from "@/lib/data";

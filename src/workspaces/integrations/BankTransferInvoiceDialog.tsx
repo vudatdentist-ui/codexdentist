@@ -1,4 +1,3 @@
-"use client";
 import { useState } from "react";
 import { WorkspaceDialog } from "@/shared/ui";
 import { BankTransferInvoicePayment } from "./BankTransferInvoicePayment";

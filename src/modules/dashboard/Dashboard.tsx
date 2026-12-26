@@ -1,9 +1,7 @@
-"use client";
-
 import { ArrowRight, Building2, CalendarDays, CheckCircle2, ShieldCheck, UsersRound } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { completeWorkItemAction, createWorkItemAction, retryFailedNotificationAction } from "@/app/(app)/dashboard/actions";
+import Link from "@/shared/navigation/Link";
+import { useSearchParams } from "@/shared/navigation/router";
+import { completeWorkItemAction, createWorkItemAction, retryFailedNotificationAction } from "@/spa/actions/dashboard";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { NotificationComposer } from "@/components/WorkspaceNotifications";
 import { visibleActionNoticeParam } from "@/lib/action-notices";

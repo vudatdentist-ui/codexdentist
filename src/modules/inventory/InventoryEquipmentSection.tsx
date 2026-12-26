@@ -1,5 +1,3 @@
-"use client";
-
 import { Settings } from "lucide-react";
 import { Button, DataTable, EmptyState, PanelHeader } from "@/shared/ui";
 import { StatusPill } from "./inventory-shared";

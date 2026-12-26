@@ -1,7 +1,5 @@
-"use client";
-
 import { Printer, X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { Button, IconButton, OperationalDialog } from "@/shared/ui";
 import type { PharmacyModel } from "./pharmacy-model";
 

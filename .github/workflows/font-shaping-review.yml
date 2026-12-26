@@ -5,8 +5,7 @@ on:
       - .github/workflows/font-shaping-review.yml
       - package.json
       - scripts/fetch-font-assets.mjs
-      - src/app/globals.css
-      - src/app/layout.tsx
+      - src/styles/legacy/01-foundation-shell.css
 permissions:
   contents: read
 jobs:

@@ -1,5 +1,3 @@
-"use client";
-
 import {
   Odontogram,
   type OdontogramData,
@@ -16,7 +14,7 @@ import {
 import {
   resetPatientOdontogramStagesAction,
   savePatientOdontogramAction,
-} from "@/app/(app)/journey/odontogram-actions";
+} from "@/spa/actions/journey-odontogram";
 import type { Language } from "@/components/AppLanguage";
 import {
   odontogramStages,

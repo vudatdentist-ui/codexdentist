@@ -1,5 +1,3 @@
-"use client";
-
 import { parseMoneyText } from "@/shared/money";
 import { useEffect, useMemo, useRef, useState } from "react";
 

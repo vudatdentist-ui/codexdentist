@@ -1,5 +1,3 @@
-"use client";
-
 import { Activity, ClipboardList, FileText } from "lucide-react";
 import { displayMedicationName as pharmacyMedicationDisplayName } from "@/lib/medication-presentation";
 import { Button, MetricCard, WorkspaceTabs } from "@/shared/ui";

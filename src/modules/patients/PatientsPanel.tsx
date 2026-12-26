@@ -1,19 +1,18 @@
-"use client";
 import { patientCodeFor, patientGenderLabel, patientLeadSourceOptions } from "@/lib/patient-presentation";
 
 
 import { Button, EmptyState, IconButton, OperationalDialog, PanelHeader } from "@/shared/ui";
 
 import { ArrowRight, CalendarDays, CreditCard, SquarePen, UserRoundPlus, UsersRound, X } from "lucide-react";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "@/shared/navigation/Link";
+import { useRouter, useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createPatientAction,
   updatePatientAction,
   updatePatientConsentAction,
   updatePatientLeadSourceAction,
-} from "@/app/(app)/patients/actions";
+} from "@/spa/actions/patients";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd, type Clinic, type Patient } from "@/lib/data";

@@ -141,6 +141,40 @@ pub fn verify_same_origin(
     Err(ApiError::CsrfRejected)
 }
 
+/// A clinic's own server is opened from other machines by its address on the local
+/// network, which `APP_BASE_URL` does not name: the page must come from that same address.
+/// Public names are left out, so a foreign site cannot point its own name at the server.
+fn is_same_local_network_origin(headers: &HeaderMap) -> bool {
+    let (Some(origin), Some(host)) = (
+        headers.get(ORIGIN).and_then(|v| v.to_str().ok()),
+        headers.get(HOST).and_then(|v| v.to_str().ok()),
+    ) else {
+        return false;
+    };
+    let Some((scheme, authority)) = origin.trim().split_once("://") else {
+        return false;
+    };
+    let name = normalize_hostname(host);
+    let literal = name.trim_start_matches('[').trim_end_matches(']');
+    matches!(scheme, "http" | "https")
+        && authority.eq_ignore_ascii_case(host.trim())
+        && (literal.parse::<std::net::IpAddr>().is_ok()
+            || (!name.is_empty() && !name.contains('.'))
+            || [".local", ".lan", ".internal", ".home.arpa"]
+                .iter()
+                .any(|suffix| name.ends_with(suffix)))
+}
+
+pub fn verify_request_origin(headers: &HeaderMap, config: &AppConfig) -> ApiResult<()> {
+    if config.self_hosted
+        && headers.get_all(ORIGIN).iter().count() == 1
+        && is_same_local_network_origin(headers)
+    {
+        return Ok(());
+    }
+    verify_same_origin(headers, config.expected_origin(), &config.app_root_domain)
+}
+
 pub fn is_mutating_method(method: &Method) -> bool {
     matches!(
         *method,
@@ -528,6 +562,48 @@ mod tests {
         mismatched.insert(HOST, HeaderValue::from_static("other.codexdentist.com"));
         let res = verify_same_origin(&mismatched, expected, root);
         assert_eq!(res, Err(ApiError::CsrfRejected));
+    }
+
+    #[test]
+    fn only_a_self_hosted_server_accepts_its_own_local_network_address() {
+        let config = |mode: &str| {
+            AppConfig::from_lookup(|key| match key {
+                "DEPLOYMENT_MODE" => Some(mode.to_owned()),
+                "APP_BASE_URL" => Some("http://127.0.0.1:3000".to_owned()),
+                _ => None,
+            })
+            .unwrap()
+        };
+        let check = |mode: &str, origin: &str, host: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(ORIGIN, HeaderValue::from_str(origin).unwrap());
+            headers.insert(HOST, HeaderValue::from_str(host).unwrap());
+            verify_request_origin(&headers, &config(mode)).is_ok()
+        };
+        for host in [
+            "192.168.1.10:3000",
+            "[fd00::5]:3000",
+            "nas:3000",
+            "nas.local",
+        ] {
+            let origin = format!("http://{host}");
+            assert!(check("self-hosted", &origin, host), "{host}");
+            assert!(!check("hosted", &origin, host), "{host}");
+        }
+        assert!(check(
+            "self-hosted",
+            "http://127.0.0.1:3000",
+            "127.0.0.1:3000"
+        ));
+        for (origin, host) in [
+            ("http://evil.example", "192.168.1.10:3000"),
+            ("http://192.168.1.11:3000", "192.168.1.10:3000"),
+            ("http://192.168.1.10:9000", "192.168.1.10:3000"),
+            ("http://evil.example:3000", "evil.example:3000"),
+            ("null", "192.168.1.10:3000"),
+        ] {
+            assert!(!check("self-hosted", origin, host), "{origin} -> {host}");
+        }
     }
 
     #[test]

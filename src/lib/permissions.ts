@@ -131,12 +131,6 @@ export function effectiveRoles(source: RoleSource): AppRole[] {
   return rolePriority.filter((role) => roles.has(role));
 }
 
-export function primaryRoleForRoles(roles: AppRole[]) {
-  const roleSet = new Set(roles);
-
-  return rolePriority.find((role) => roleSet.has(role)) ?? "PATIENT";
-}
-
 export function hasAnyRole(source: RoleSource, roles: AppRole[]) {
   const allowed = new Set(roles);
 

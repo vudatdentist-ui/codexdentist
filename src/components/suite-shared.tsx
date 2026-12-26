@@ -1,6 +1,5 @@
-"use client";
 import { uiText } from "./suite-copy";
-import dynamic from "next/dynamic";
+import dynamic from "./lazy-component";
 import { type Language } from "@/components/AppLanguage";
 import { type ViewKey } from "@/lib/permissions";
 import { readBrowserStorage, writeBrowserStorage, removeBrowserStorage } from "@/shared/browser/storage";

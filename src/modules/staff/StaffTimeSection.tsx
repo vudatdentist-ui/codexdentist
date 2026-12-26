@@ -1,7 +1,5 @@
-"use client";
-
 import { Activity, CalendarDays, FileText } from "lucide-react";
-import { adjustAttendanceLogAction, clockInStaffAction, clockOutStaffAction, createLeaveRequestAction, createStaffShiftAction, updateLeaveRequestStatusAction } from "@/app/(app)/staff/actions";
+import { adjustAttendanceLogAction, clockInStaffAction, clockOutStaffAction, createLeaveRequestAction, createStaffShiftAction, updateLeaveRequestStatusAction } from "@/spa/actions/staff";
 import { Button, EmptyState, PanelHeader, RecordTile } from "@/shared/ui";
 import { StatusPill, uiText, vietnamInputDateTime } from "./staff-payroll-shared";
 import type { StaffPayrollModel } from "./staff-payroll-model";

@@ -1,9 +1,7 @@
-"use client";
-
 import { X } from "lucide-react";
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { useEffect, useRef, useState } from "react";
-import { cancelAppointmentAction, rescheduleAppointmentAction, updateAppointmentStatusAction } from "@/app/(app)/schedule/actions";
+import { cancelAppointmentAction, rescheduleAppointmentAction, updateAppointmentStatusAction } from "@/spa/actions/schedule";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import type { Appointment } from "@/lib/data";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";

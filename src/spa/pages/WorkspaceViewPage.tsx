@@ -32,7 +32,7 @@ import {
   usePathname,
   useRefreshVersion,
   useSearchParams,
-} from "../shims/next-navigation";
+} from "@/shared/navigation/router";
 import { Button } from "@/shared/ui";
 
 type LoadedWorkspaceState = {

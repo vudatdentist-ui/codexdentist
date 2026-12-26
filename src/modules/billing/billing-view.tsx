@@ -1,11 +1,10 @@
-"use client";
 import { BillingCollectionSection } from "./BillingCollectionSection";
 import { BillingAdjustmentsSection } from "./BillingAdjustmentsSection";
 import { BillingInvoicesSection } from "./BillingInvoicesSection";
 import { BillingBalancesSection } from "./BillingBalancesSection";
 import { Button, EmptyState, FilterBar, MetricCard, PanelHeader, RecordTile, WorkspaceTabs } from "@/shared/ui";
 import { FileText, UsersRound, WalletCards } from "lucide-react";
-import { createInvoiceAction, recordPatientReceiptAction, } from "@/app/(app)/billing/actions";
+import { createInvoiceAction, recordPatientReceiptAction, } from "@/spa/actions/billing";
 import { MoneyInput } from "@/components/MoneyInput";
 import { formatVnd } from "@/lib/data";
 import { BillingPeriodFilter, BillingInvoiceFilter, workspaceMessageText, isJourneyCollectionMethod, collectionMethodLabel, patientCodeFor, } from "./billing-shared";

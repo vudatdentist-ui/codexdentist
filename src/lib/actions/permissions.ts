@@ -1,5 +1,3 @@
-import "server-only";
-
 import { hasAnyRole, type AppRole } from "@/lib/permissions";
 import type { AppSession } from "@/lib/session";
 
@@ -76,24 +74,4 @@ const actionRoles: Record<ActionKey, AppRole[]> = {
 
 export function canPerformAction(session: AppSession, action: ActionKey) {
   return hasAnyRole(session, actionRoles[action] ?? []);
-}
-
-export function allowedRolesForAction(action: ActionKey) {
-  return [...(actionRoles[action] ?? [])];
-}
-
-export function requireAction(session: AppSession, action: ActionKey) {
-  if (!canPerformAction(session, action)) {
-    throw new ActionPermissionError(action, session.role);
-  }
-}
-
-export class ActionPermissionError extends Error {
-  constructor(
-    public readonly action: ActionKey,
-    public readonly role: AppRole,
-  ) {
-    super(`Role ${role} cannot perform ${action}.`);
-    this.name = "ActionPermissionError";
-  }
 }

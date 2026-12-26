@@ -1,9 +1,7 @@
-"use client";
-
 import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { Bell, Inbox, MessageSquareText, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useState } from "react";
 import {
   addCrmActivityAction,
@@ -11,7 +9,7 @@ import {
   createCrmLeadAction,
   generateCrmRecallTasksAction,
   updateCrmLeadStatusAction,
-} from "@/app/(app)/crm/actions";
+} from "@/spa/actions/crm";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { CrmWorkspace } from "@/lib/crm-types";

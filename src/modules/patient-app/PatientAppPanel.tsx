@@ -1,12 +1,10 @@
-"use client";
-
 import { CheckCircle2, FileText, Smartphone } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import {
   acceptPortalTreatmentAction,
   confirmPortalAppointmentAction,
   renewPortalConsentAction,
-} from "@/app/(app)/patient-app/actions";
+} from "@/spa/actions/patient-app";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { EmptyState, PanelHeader, RecordTile, StatusPill } from "@/shared/ui";

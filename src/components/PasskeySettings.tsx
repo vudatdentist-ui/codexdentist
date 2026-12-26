@@ -1,21 +1,16 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { Button, WorkspaceDialog } from "@/shared/ui";
-import { fetchRustJson } from "@/spa/api";
-import { changePasskey, supported } from "@/spa/passkeys";
-
-type Key = { id: string; created: string };
+import { changePasskey, listPasskeys, supported, type Passkey } from "@/spa/actions/passkeys";
 
 export function PasskeySettings({ vi }: { vi: boolean }) {
   const [open, setOpen] = useState(false);
-  const [keys, setKeys] = useState<Key[] | null>(null);
+  const [keys, setKeys] = useState<Passkey[] | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const title = vi ? "Xác thực hai bước" : "Two-step verification";
   const failure = vi ? "Chưa cập nhật được. Kiểm tra mật khẩu và passkey rồi thử lại." : "Check your password and passkey and try again.";
-  const load = () => fetchRustJson<{ keys: Key[] }>("/auth/passkeys").then(data => setKeys(data.keys));
+  const load = () => listPasskeys().then(setKeys);
   useEffect(() => {
     if (!open) return;
     setKeys(null);

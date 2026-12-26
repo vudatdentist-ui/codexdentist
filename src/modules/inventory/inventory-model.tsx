@@ -1,7 +1,5 @@
-"use client";
-
 import { Activity, Building2, CheckCircle2, ClipboardList, Tag, WalletCards } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useState } from "react";
 import type { InventoryStockGroup } from "./InventoryStockSection";
 import { useAppLanguage } from "@/components/AppLanguage";

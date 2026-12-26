@@ -1,5 +1,3 @@
-"use client";
-
 import { useId, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "lucide-react";
 

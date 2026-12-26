@@ -1,10 +1,10 @@
 import { ArrowLeft, ArrowRight, Building2, Check, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import loginStyles from "@/app/(auth)/login/LoginPage.module.css";
-import marketingStyles from "@/app/marketing.module.css";
-import signupStyles from "@/app/signup/signup.module.css";
-import { DemoLanding } from "@/components/DemoLanding";
+import Link from "@/shared/navigation/Link";
+import { useSearchParams } from "@/shared/navigation/router";
+import loginStyles from "@/spa/pages/login.module.css";
+import marketingStyles from "@/spa/public/marketing.module.css";
+import signupStyles from "@/spa/pages/signup.module.css";
+import { DemoLanding } from "@/spa/public/DemoLanding";
 import { forgotPasswordAction, loginAction } from "../actions/login";
 import { resetPasswordAction } from "../actions/reset-password";
 import { completeFirstRunSetupAction } from "../actions/setup";

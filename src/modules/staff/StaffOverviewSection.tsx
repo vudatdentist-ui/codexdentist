@@ -1,5 +1,3 @@
-"use client";
-
 import { Activity, CalendarDays, X } from "lucide-react";
 import { DayPicker } from "react-day-picker";
 import { enUS, vi } from "react-day-picker/locale";

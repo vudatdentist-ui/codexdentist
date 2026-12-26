@@ -1,6 +1,6 @@
 import type { Language } from "@/components/AppLanguage";
 
-export const UNKNOWN_JOURNEY_TIMELINE_TIMESTAMP = Number.MAX_SAFE_INTEGER;
+const UNKNOWN_JOURNEY_TIMELINE_TIMESTAMP = Number.MAX_SAFE_INTEGER;
 
 export function journeyTimelineTimestamp(
   value: string | number | null | undefined,

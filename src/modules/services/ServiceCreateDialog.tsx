@@ -1,7 +1,5 @@
-"use client";
-
 import { X } from "lucide-react";
-import { createServiceCatalogItemAction } from "@/app/(app)/services/actions";
+import { createServiceCatalogItemAction } from "@/spa/actions/services";
 import { MoneyInput } from "@/components/MoneyInput";
 import { Button, IconButton, OperationalDialog } from "@/shared/ui";
 import type { ServicesModel } from "./services-model";

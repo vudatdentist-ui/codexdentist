@@ -26,6 +26,7 @@ pub enum TrustedProxyProvider {
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub is_production: bool,
+    pub self_hosted: bool,
     pub database_url: Zeroizing<String>,
     pub auth_secret: Zeroizing<String>,
     pub bind_addr: SocketAddr,
@@ -155,6 +156,7 @@ impl AppConfig {
 
         Ok(Self {
             is_production,
+            self_hosted,
             database_url,
             auth_secret,
             bind_addr,

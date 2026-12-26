@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { ClipboardList, Inbox, type LucideIcon } from "lucide-react";
 import type { Language } from "@/components/AppLanguage";

@@ -1,7 +1,5 @@
-"use client";
-
 import { X } from "lucide-react";
-import { createCompensationPolicyAction } from "@/app/(app)/services/actions";
+import { createCompensationPolicyAction } from "@/spa/actions/services";
 import { Button, IconButton, OperationalDialog } from "@/shared/ui";
 import { defaultServicePolicyDraftShares } from "./services-shared";
 import type { ServicesModel } from "./services-model";

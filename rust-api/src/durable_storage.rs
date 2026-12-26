@@ -40,15 +40,18 @@ pub fn storage_problem(config: &AppConfig) -> Option<&'static str> {
 #[cfg(unix)]
 fn is_private_to_this_process(root: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    let (Ok(folder), Ok(process)) = (fs::symlink_metadata(root), fs::metadata("/proc/self")) else {
+    fs::metadata("/proc/self").is_ok_and(|process| is_private_to(root, process.uid()))
+}
+
+/// A real folder only `uid` can open; the superuser never counts as its owner.
+#[cfg(unix)]
+fn is_private_to(root: &Path, uid: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(folder) = fs::symlink_metadata(root) else {
         return false;
     };
     let resolved = fs::canonicalize(root).is_ok_and(|path| path == root);
-    resolved
-        && folder.is_dir()
-        && folder.mode() & 0o777 == 0o700
-        && process.uid() != 0
-        && folder.uid() == process.uid()
+    resolved && folder.is_dir() && folder.mode() & 0o777 == 0o700 && uid != 0 && folder.uid() == uid
 }
 
 #[cfg(not(unix))]
@@ -106,6 +109,31 @@ mod tests {
             line("/data/patient-files", "rw", "tmpfs")
         );
         assert!(!has_durable_mount(root, &covered));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_must_be_real_and_open_to_its_owner_alone() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+        let base = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(crate::db::generate_id("test_private_").unwrap());
+        let root = base.join("files");
+        fs::create_dir_all(&root).unwrap();
+        let mode = |mode| fs::set_permissions(&root, fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o700);
+        let owner = fs::metadata(&root).unwrap().uid();
+        assert_eq!(is_private_to(&root, owner), owner != 0);
+        assert!(!is_private_to(&root, owner + 1));
+        let link = base.join("link");
+        symlink(&root, &link).unwrap();
+        assert!(!is_private_to(&link, owner));
+        for open in [0o755, 0o770, 0o600] {
+            mode(open);
+            assert!(!is_private_to(&root, owner), "{open:o}");
+        }
+        mode(0o700);
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

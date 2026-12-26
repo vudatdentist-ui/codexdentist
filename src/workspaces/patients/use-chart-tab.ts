@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { chartTabFromHash, chartTabs, defaultChartTab, type PatientRecordTab } from "./patient-record-tabs";
 

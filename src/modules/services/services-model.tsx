@@ -1,7 +1,5 @@
-"use client";
-
 import { Settings } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useState, type ChangeEvent } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";

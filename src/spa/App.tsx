@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import Link from "next/link";
-import { LandingPage } from "@/app/_landing/LandingPage";
-import DocsPage from "@/app/docs/page";
-import FeaturesPage from "@/app/features/page";
+import Link from "@/shared/navigation/Link";
+import { LandingPage } from "@/spa/public/landing/LandingPage";
+import DocsPage from "@/spa/public/DocsPage";
+import FeaturesPage from "@/spa/public/FeaturesPage";
 import { PublicOdontogram } from "@/components/PublicOdontogram";
 import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 import type { ViewKey } from "@/lib/permissions";
@@ -13,6 +13,7 @@ import {
   SpaSetupPage,
   SpaSignupPage,
 } from "./pages/AuthPages";
+import { ErrorScreen } from "./ErrorScreen";
 import { SpaLabPage, SpaSterilizationPage } from "./pages/OperationsPages";
 import {
   SpaBillingPrintPage,
@@ -22,7 +23,7 @@ import {
 } from "./pages/PrintPages";
 import { SpaUnauthorizedPage } from "./pages/UnauthorizedPage";
 import { WorkspaceViewPage } from "./pages/WorkspaceViewPage";
-import { NavigationProvider, navigateTo, usePathname } from "./shims/next-navigation";
+import { NavigationProvider, navigateTo, usePathname } from "@/shared/navigation/router";
 
 const WORKSPACE_VIEW_ROUTES: Record<string, ViewKey> = {
   "/dashboard": "dashboard",
@@ -55,7 +56,7 @@ function normalizePath(raw: string): string {
 function getSubdomainKind(): "docs" | "odontogram" | "demo" | "app" | "tenant" | null {
   if (typeof window === "undefined") return null;
   const host = window.location.hostname.toLowerCase();
-  const rootDomain = (process.env.NEXT_PUBLIC_APP_ROOT_DOMAIN || "codexdentist.com").toLowerCase();
+  const rootDomain = (import.meta.env.VITE_APP_ROOT_DOMAIN || "codexdentist.com").toLowerCase();
   if (!host.endsWith(`.${rootDomain}`)) return null;
   const sub = host.slice(0, -(rootDomain.length + 1));
   if (!sub || sub === "www") return null;
@@ -73,9 +74,16 @@ function RedirectEffect({ to }: { to: string }) {
   return null;
 }
 
-function SpaRouter() {
+function Screen() {
   const pathname = normalizePath(usePathname());
+  return (
+    <ErrorScreen pathname={pathname}>
+      <SpaRouter pathname={pathname} />
+    </ErrorScreen>
+  );
+}
 
+function SpaRouter({ pathname }: { pathname: string }) {
   const sub = getSubdomainKind();
   if (sub === "demo") return <main>Trang này đã ngừng hoạt động.</main>;
   if (pathname === "/") {
@@ -145,7 +153,7 @@ function SpaRouter() {
 export function App() {
   return (
     <NavigationProvider>
-      <SpaRouter />
+      <Screen />
       <PwaInstallPrompt />
     </NavigationProvider>
   );

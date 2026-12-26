@@ -1,8 +1,6 @@
-"use client";
-
 import { FileText, Printer } from "lucide-react";
-import Link from "next/link";
-import { markPrescriptionPrintedAction, signPrescriptionAction } from "@/app/(app)/pharmacy/actions";
+import Link from "@/shared/navigation/Link";
+import { markPrescriptionPrintedAction, signPrescriptionAction } from "@/spa/actions/pharmacy";
 import { EmptyState, PanelHeader } from "@/shared/ui";
 import { StatusPill } from "./pharmacy-shared";
 import type { PharmacyModel } from "./pharmacy-model";

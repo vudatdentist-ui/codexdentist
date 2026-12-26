@@ -102,7 +102,7 @@ export const emptyOdontogramData: OdontogramData = {
   },
 };
 
-export class OdontogramValidationError extends Error {
+class OdontogramValidationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "OdontogramValidationError";

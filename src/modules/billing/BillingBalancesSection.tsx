@@ -1,4 +1,3 @@
-"use client";
 import { Bell, CreditCard, FileText, WalletCards } from "lucide-react";
 import { EmptyState, PanelHeader, RecordTile } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";

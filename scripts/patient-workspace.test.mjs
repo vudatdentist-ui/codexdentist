@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { patientCodeFor, patientSearchMatches, normalizeSearchText, matchesChartSearch } from '../src/workspaces/patients/patient-search.ts';
 import { readBrowserStorage, writeBrowserStorage, removeBrowserStorage } from '../src/shared/browser/storage.ts';
 const require = createRequire(import.meta.url);
-const { load } = require('./audit-source-loader.cjs');
+const { load } = require('./source-loader.cjs');
 const { resolvePatientSelection } = load('src/workspaces/patients/patient-selection-state.ts');
 
 const a = { id: 'a', patientCode: 'PT001', name: 'Nguy\u1ec5n An', phone: '0901000000', flags: [], age: 30 };
@@ -101,7 +101,7 @@ function journeyModelHarness() {
   const props = { activeView: 'journey', patientWorkspace: { source: 'database', patients, clinics: [clinic] },
     session: { role: 'OWNER', fullName: 'Synthetic', clinicIds: ['C'], clinics: [clinic] } };
   const { useDentalSuiteModel } = load('src/components/suite-model.tsx', {
-    react, 'next/navigation': { useRouter: () => ({ push() {}, replace() {} }), usePathname: () => '/journey', useSearchParams: () => query },
+    react, '@/shared/navigation/router': { useRouter: () => ({ push() {}, replace() {} }), usePathname: () => '/journey', useSearchParams: () => query },
     '@/lib/permissions': { accessibleViews: () => ['journey'] },
     './suite-shared': { initialLanguage: 'en', uiText: { en: {}, vi: {} }, saveActionScrollState() {}, restoreActionScrollState() {},
       shouldKeepActionNotice: () => true, normalizeSearchText: value => value.toLowerCase(), patientSearchMatches: list => list,
@@ -147,7 +147,7 @@ test('actual Journey boundary hides mismatched editable content and keys all rec
   const { Activity } = require('react');
   const { PatientJourneyPanel } = load('src/modules/journey/PatientJourneyPanel.tsx', {
     react: require('react'), 'react/jsx-runtime': require('react/jsx-runtime'), 'lucide-react': require('lucide-react'),
-    'next/navigation': { useRouter: () => ({ refresh() {} }), useSearchParams: () => query },
+    '@/shared/navigation/router': { useRouter: () => ({ refresh() {} }), useSearchParams: () => query },
     '@/components/AppLanguage': { useAppLanguage: () => ({ language: 'vi' }) },
     './journey-model': { usePatientJourneyPanelModel() {} }, './journey-view': { PatientJourneyPanelView() {} },
   });
@@ -167,13 +167,9 @@ test('actual Journey boundary hides mismatched editable content and keys all rec
 });
 
 test('patient amount due matches billing for credit, deposits and cancelled services', () => {
-  const { patientBillingTotals, serviceAllocationTotals, serviceAppliedAmount } = load('src/lib/billing-calculations.ts');
-  const { collectedAmount, creditAllocatedAmount } = serviceAllocationTotals([
-    { receipt: { method: 'cash' }, amount: '200000' },
-    { receipt: { method: 'credit_balance' }, amount: '100000' },
-  ]);
+  const { patientBillingTotals, serviceAppliedAmount } = load('src/lib/billing-calculations.ts');
   const services = [
-    { progress: 'In progress', finalPrice: 1000000, paid: serviceAppliedAmount(collectedAmount, creditAllocatedAmount) },
+    { progress: 'In progress', finalPrice: 1000000, paid: serviceAppliedAmount(200000, 100000) },
     { progress: 'Planned (0%)', finalPrice: 500000, paid: 150000 },
     { progress: 'Cancelled', finalPrice: 300000, paid: 0 },
   ];
@@ -181,34 +177,6 @@ test('patient amount due matches billing for credit, deposits and cancelled serv
   assert.equal(due(services), 550000);
   assert.equal(due([]), 0);
   assert.equal(due([{ ...services[0], paid: 1200000 }]), 0);
-});
-
-test('patient list scopes service totals and loads them only for billing access', async () => {
-  let reads = 0;
-  const prisma = {
-    clinic: { findMany: async () => [] },
-    patient: { findMany: async () => [] },
-    treatmentService: { findMany: async ({ where, select }) => {
-      reads++;
-      assert.equal(where.organizationId, 'org');
-      assert.equal(where.patient.organizationId, 'org');
-      assert.equal(where.clinicId.in.join(), 'clinic');
-      assert.equal(select.receiptAllocations.where.organizationId, 'org');
-      const service = { status: 'COMPLETED', currentProgressPercent: 100, finalPrice: 500000, receiptAllocations: [] };
-      return [{ ...service, patientId: 'a' }, { ...service, patientId: 'b', status: 'CANCELLED' }];
-    } },
-  };
-  const { getPatientWorkspace } = load('src/lib/patients.ts', {
-    '@/lib/prisma': { prisma },
-    '@/lib/runtime-guards': { assertDemoFallbackAllowed(error) { throw error; } },
-  });
-  const session = { organizationId: 'org', clinicIds: ['clinic'], role: 'OWNER' };
-  const options = { includeAmountDue: true };
-  assert.equal((await getPatientWorkspace(session)).amountDueByPatient, undefined);
-  assert.equal((await getPatientWorkspace({ ...session, role: 'DENTIST' }, options)).amountDueByPatient, undefined);
-  const result = await getPatientWorkspace(session, options);
-  assert.equal(reads, 1);
-  assert.deepEqual({ ...result.amountDueByPatient }, { a: 500000, b: 0 });
 });
 
 test('record tabs list only permitted sections and keep the original chart anchors', () => {

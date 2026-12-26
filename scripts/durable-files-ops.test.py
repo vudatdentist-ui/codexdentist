@@ -12,7 +12,7 @@ def module(name):
     result=importlib.util.module_from_spec(spec);spec.loader.exec_module(result);return result
 
 
-backup=module('patient-file-backup');check=module('production-go-live');deploy=module('deploy-hostinger')
+backup=module('patient-file-backup');deploy=module('deploy-hostinger')
 
 
 class DurableFileOperations(unittest.TestCase):
@@ -57,20 +57,6 @@ class DurableFileOperations(unittest.TestCase):
         self.assertIn('--cap-drop',command);self.assertIn('volume-nocopy',' '.join(command))
         self.assertIn('-i',command)  # Docker must actually forward the verified archive pipe.
         self.assertNotIn('--privileged',command);self.assertNotIn('--volumes-from',command)
-
-    def test_go_live_uses_resolved_env_exact_image_uid_and_only_file_volume(self):
-        sha='a'*40
-        current={'Image':'sha256:'+'b'*64,'Config':{'User':'node','Labels':{'org.opencontainers.image.revision':sha},
-            'Env':['AUTH_SECRET="literal$quoted"','EMPTY=','PATIENT_FILE_LOCAL_DURABLE=true','PATIENT_FILE_STORAGE_ROOT=/data/patient-files']},
-            'Mounts':[{'Destination':'/data/patient-files','Type':'volume','RW':True,'Name':'owned-files'},
-                      {'Destination':'/other-secret','Type':'bind','RW':False,'Source':'/private'}]}
-        args,env=check.command(current,Path('/canonical'),sha)
-        self.assertIn(current['Image'],args);self.assertIn('node',args);self.assertIn('/dev/stdin',args)
-        self.assertIn(b'AUTH_SECRET="literal$quoted"\nEMPTY=\n',env)
-        self.assertNotIn('literal',' '.join(args));self.assertNotIn('/other-secret',' '.join(args));self.assertNotIn('--volumes-from',args)
-        for user in ['','root','0:0']:
-            with self.assertRaises(ValueError):check.command({**current,'Config':{**current['Config'],'User':user}},Path('/canonical'),sha)
-        with self.assertRaises(ValueError):check.command(current,Path('/canonical'),'c'*40)
 
 
 if __name__=='__main__':unittest.main()

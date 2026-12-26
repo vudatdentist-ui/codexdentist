@@ -18,7 +18,7 @@ use crate::config::AppConfig;
 use crate::error::ApiError;
 use crate::security::{
     LoginRateLimiter, is_mutating_method, security_headers_middleware,
-    shared_host_redirect_middleware, verify_same_origin,
+    shared_host_redirect_middleware, verify_request_origin,
 };
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -829,7 +829,7 @@ pub fn build_router(state: AppState) -> Router {
     let api_v1 = api_v1_jobs.merge(api_v1_browser);
 
     // Direct /api/* aliases so the Rust binary can serve the static SPA directly
-    // without Next.js or Nginx path rewrites while keeping /api/v1/* intact.
+    // without proxy path rewrites while keeping /api/v1/* intact.
     let api_direct_browser = Router::new()
         .route("/health", get(routes::health::health))
         .route("/readiness", get(routes::health::readiness))
@@ -966,11 +966,7 @@ async fn csrf_origin_middleware(
     next: Next,
 ) -> Response {
     if is_mutating_method(req.method())
-        && let Err(err) = verify_same_origin(
-            req.headers(),
-            state.config.expected_origin(),
-            &state.config.app_root_domain,
-        )
+        && let Err(err) = verify_request_origin(req.headers(), &state.config)
     {
         return err.into_response();
     }

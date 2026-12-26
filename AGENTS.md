@@ -1,6 +1,6 @@
 # Codexdentist Agent Guide
 
-Last updated: 2026-08-27
+Last updated: 2026-12-26
 
 This repository intentionally keeps active documentation small. Before substantial work, read:
 
@@ -31,14 +31,13 @@ Repository code plus the active docs above beats chat history.
 Dependency direction for new architecture code:
 
 ```text
-app -> workspaces -> features -> domains -> shared
- |                     ^
- +-> infrastructure ---+
- |
- +-> integrations ----->+
+src/            spa -> workspaces, modules, components, lib -> domains -> shared
+                every layer reaches the server only through src/spa/actions
+rust-api/src/   routes -> commands and queries -> shared modules     (all business rules)
 ```
 
-`infrastructure` and `integrations` implement or invoke application/domain contracts; `features` must not import their concrete implementations. `app` is the composition/transport layer allowed to wire implementations to use-cases.
+`src/spa` is the app layer: routing, composition and transport. Permissions, scope, money and clinical rules
+belong in Rust; TypeScript only formats, validates early and presents.
 
 Read the precise dependency rules in `docs/PROJECT_CONTEXT.md`. Existing `src/components`, `src/modules`, and broad `src/lib` code are migration territory, not proof that new code may ignore the target boundaries.
 
@@ -46,7 +45,8 @@ Read the precise dependency rules in `docs/PROJECT_CONTEXT.md`. Existing `src/co
 
 ```bash
 docker compose up -d
-npm run dev:spa
+cargo run --manifest-path rust-api/Cargo.toml   # API; settings in docs/OPERATIONS.md
+npm run dev                                    # screens on 5173
 npm run build:spa
 cargo test --manifest-path rust-api/Cargo.toml
 cargo clippy --manifest-path rust-api/Cargo.toml --all-targets -- -D warnings
@@ -62,7 +62,7 @@ Production standalone container (G7): `deploy/Dockerfile.rust-standalone` serves
 
 Use the focused test matrix in `docs/QA_PLAYBOOK.md` for billing, Journey/files, permissions, compensation, integrations, schema changes, and release work.
 
-Local app: `http://127.0.0.1:3000`
+Local app: `http://127.0.0.1:5173` (screens in development), or the Rust service's own address.
 
 Smoke credentials are test-only and must never be treated as production onboarding credentials.
 

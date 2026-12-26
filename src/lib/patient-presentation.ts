@@ -86,21 +86,6 @@ export function patientLeadSourceOptions(language: Language) {
   ];
 }
 
-export function ageFromDate(dateOfBirth: Date) {
-  const today = new Date();
-  let age = today.getFullYear() - dateOfBirth.getFullYear();
-  const monthDelta = today.getMonth() - dateOfBirth.getMonth();
-
-  if (
-    monthDelta < 0 ||
-    (monthDelta === 0 && today.getDate() < dateOfBirth.getDate())
-  ) {
-    age -= 1;
-  }
-
-  return Math.max(age, 0);
-}
-
 export function prescriptionGenderLabel(value: string | null) {
   if (!value) {
     return null;

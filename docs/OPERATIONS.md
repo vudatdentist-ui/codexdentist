@@ -1,29 +1,26 @@
 # Operations
 
-Last updated: 2026-11-10
+Last updated: 2026-12-26
 
-## Local PC
+## Local Development
 
-```powershell
-docker compose up -d
-npm run test:seed-users
-npm run dev
+```sh
+docker compose up -d                      # PostgreSQL
+npm ci
+export DATABASE_URL='postgresql://<user>:<password>@127.0.0.1:5432/<database>?schema=public'
+export AUTH_SECRET=<32+ characters> JOB_SECRET=<32+ characters>
+export DEPLOYMENT_MODE=self-hosted SESSION_COOKIE_SECURE=false TRUSTED_PROXY_PROVIDER=none
+export PATIENT_FILE_STORAGE_DIR="$PWD/storage/patient-files" APP_BASE_URL=http://127.0.0.1:5173
+cargo run --manifest-path rust-api/Cargo.toml -- --migrate --migrations-dir prisma/migrations
+MIGRATIONS_DIR=prisma/migrations STATIC_UI_DIR=dist cargo run --manifest-path rust-api/Cargo.toml   # API on 8080
+npm run dev                               # screens on 5173, API calls go to RUST_API_URL (default 8080)
 ```
 
-Production-mode local run:
-
-```powershell
-npm run build
-npm run start
-```
-
-Health:
-
-```powershell
-Invoke-WebRequest -UseBasicParsing http://127.0.0.1:3000/api/health
-```
-
-If port `3000` is busy, stop only this repo's Next process. Do not kill unrelated Node processes blindly.
+`APP_BASE_URL` must be the address in the browser: a save sent from any other
+address is refused. To run what production runs, build the screens with
+`npm run build:spa`, set `APP_BASE_URL` and `BIND_ADDR` to the same address and open
+the Rust service directly. `npm run test:seed-users` adds the smoke accounts to a
+disposable database. Health: `/api/v1/readiness`.
 
 ## Community Self-Host
 
@@ -40,6 +37,15 @@ Linux/NAS uses `./install.sh`. The installer creates `.env.selfhost` with random
 
 To install on a non-default port, set `CODEXDENTIST_PORT` before running the installer. The value must be between 1 and 65535.
 
+`compose.selfhost.yml` runs the same image as production. A one-shot `prepare`
+service gives the file volume to the app user (1000, mode 0700) and applies the
+migrations before the app starts; an installation made with the former Node image
+keeps its volumes and its `.env.selfhost`. Other computers on the clinic's network
+may save: on a self-hosted server the browser's address must equal the address it
+asked for and be a private-network IP or local name. `scripts/self-host-e2e.mjs`
+(CI) installs, sets up the first clinic over the network, backs up, loses data,
+restores and updates.
+
 Self-host storage:
 
 - PostgreSQL: named volume `codexdentist-postgres`.
@@ -48,37 +54,25 @@ Self-host storage:
 - Copy backups off the server and run a restore drill before storing real patient data.
 
 Hosted private local storage is opt-in: set `PATIENT_FILE_LOCAL_DURABLE=true`,
-`PATIENT_FILE_STORAGE_ROOT=/data/patient-files` and, only after acceptance,
-`PATIENT_FILE_STORAGE_DRIVER=local`. Mount one named volume with label
-`com.codexdentist.storage=patient-files`, owned by UID/GID 1000 and mode 0700,
+`PATIENT_FILE_STORAGE_ROOT=/data/patient-files` (read by the backup operator) and
+`PATIENT_FILE_STORAGE_DIR=/data/patient-files` (read by the application). Mount one named volume with label
+`com.codexdentist.storage=patient-files`, owned by the app user (10001 in the production image) and mode 0700,
 using Compose long-form `volume: { nocopy: true }`. Docker can otherwise copy
 image-directory permissions over an empty volume on its next attachment. The
 application rejects root-owned, public, read-only, symlinked, temporary or
 unmounted durable roots. Never put the file root in a release or public directory.
 
-Install reviewed copies of `scripts/patient-file-backup.py`,
-`scripts/deploy-hostinger.py` and `scripts/production-go-live.py` outside release
-checkouts before enabling the flag. The deployer briefly pauses only the clinic
+Install reviewed copies of `scripts/patient-file-backup.py` and
+`scripts/deploy-hostinger.py` outside release checkouts before enabling the flag. The deployer briefly pauses only the clinic
 app for its coordinated database/file snapshot and always unpauses it after a
 dump/archive failure. Restore verification runs afterward without workers or
 network access. The file helper checks volume ownership, private modes, archive
 paths and every restored checksum; it removes only its labelled disposable
-restore volume. Retain the original release backup and private snapshots. The
-independent go-live process uses the exact image, resolved environment and app
-UID, mounting only the patient's named file volume for its write probe. Never
-use root or an ephemeral image path to make this check pass.
+restore volume. Retain the original release backup and private snapshots.
 
-For the reviewed R2 original, run `scripts/migrate-owned-patient-file.mjs` through
-the TypeScript alias loader as the app UID, with explicit `--organization <id>`
-and `--file <id>`. Without `--apply` it only reports eligibility. The apply path
-preserves the R2 source, fsyncs a private `.migrations` journal and checked local
-copy, then transactionally changes storage metadata, the single cleanup stage
-and the audit record. A failed or uncertain commit retains its candidate for a
-reviewed retry; do not delete it or mark it for GC. The current command rejects
-unchecksummed files and originals with variants. Preserve historical R2 keys for
-mixed reads until all asset classes and rollback are accepted. Rollback must keep
-the durable root/volume mounted whenever any record references local bytes;
-changing the default write driver back to R2 does not relocate those records.
+New uploads always go to private local storage. Records that still name the `r2`
+provider keep reading from the bucket, so preserve its keys and credentials until
+none remain. Rollback must keep the durable volume mounted.
 Use the reviewed deployer's `--backup-only` under the same deployment lock for
 nightly snapshots. It backs up the actual running revision even if GitHub is
 unavailable or a newer main exists, verifies isolated database and file restores,
@@ -90,7 +84,7 @@ Production acceptance (2026-11-09, `88a6244`, PR #97): the active writer is loca
 with `codexdentist-private-patient-files` mounted at `/data/patient-files`.
 The existing 41,744-byte original and its cleanup stage moved together; protected
 downloads, unchanged clinical metadata and the retained R2 checksum were verified
-before and after changing the default writer. Go-live/public HTTP/readiness and
+before and after changing the default writer. Public HTTP/readiness and
 the financial/login-mapping audit passed. Release rollback snapshot:
 `/opt/codexdentist-deploy/backups/20261109T141550Z-88a6244b84d8`.
 The pre-migration coordinated snapshot is `20261109T141951Z-periodic-88a6244b84d8`;
@@ -119,6 +113,15 @@ Review sessions created for acceptance were revoked individually, and their
 temporary cookie exports removed; existing user sessions/passwords were preserved.
 
 ## Hosted Deployment
+
+The mail gateway is the one Node service. Its image is built on
+`codexdentist:<full SHA>`, which since the removal of the Next.js application comes
+from its own Dockerfile (a gateway already installed keeps the image it has):
+
+```sh
+docker build --label org.opencontainers.image.revision="$SHA" \
+  -f scripts/owned-mail/Dockerfile.base -t "codexdentist:$SHA" .
+```
 
 Owned email (production active after accepted cutover): `scripts/owned-mail-services.py`
 prepares an explicit exact-release gateway image plus pinned Maddy 0.9.6 under
@@ -167,8 +170,8 @@ Neither this standby acceptance nor the timer enables external email delivery.
 The app transport requires `NOTIFICATION_DELIVERY_MODE=owned-mail`,
 `OWNED_MAIL_BASE_URL=https://codexdentist-mail-gateway:3443`, the exact gateway
 signing secret and a plain sender in `OWNED_MAIL_FROM`. Mount only the public
-gateway certificate into the core and set `NODE_EXTRA_CA_CERTS` before Node
-starts; never disable certificate validation. Preserve Resend and the existing
+gateway certificate into the core and name it in `OWNED_MAIL_CA_FILE` (the former
+`NODE_EXTRA_CA_CERTS` is still read); never disable certificate validation. Preserve Resend and the existing
 mail/DNS configuration until sender SPF/DKIM, queue restore, credential recovery
 and delivery are accepted. The existing `mail.codexdentist.com`/MX records serve
 the older inbound mailbox and must not be overwritten to add outgoing mail.
@@ -224,13 +227,11 @@ do not rerun blindly or delete unrelated deployment evidence.
 
 The public CA mount is exactly
 `/opt/codexdentist-owned-mail/core-trust/gateway.cert.pem` →
-`/run/codexdentist-mail-ca.pem`, read-only, set through `NODE_EXTRA_CA_CERTS`
-before Node starts. Restore that public copy from the mail snapshot's gateway
+`/run/codexdentist-mail-ca.pem`, read-only. Restore that public copy from the mail snapshot's gateway
 certificate, preserving its identity; no private TLS/DKIM/encryption key enters
-core. Independent verifier projections must use `runtime-public-ca.py` to forward
-only this exact read-only public mount. A foreign path, key, writable bind or
-volume is rejected. Keep ordinary TLS validation enabled. The independent
-root-owned go-live helper has this reviewed extension installed.
+core. `runtime-public-ca.py` forwards only this exact read-only public mount and
+rejects a foreign path, key, writable bind or volume. Keep ordinary TLS validation
+enabled.
 
 ### Current Hostinger deployment (Rust, manual)
 
@@ -238,8 +239,7 @@ Verified on the VPS on 2026-12-25. Cloudflare sends `codexdentist.com` to the
 Hostinger VPS, where `coolify-proxy` (Traefik) forwards to one standalone Rust
 container, `codexdentist-standalone-live`. It is not a Compose service or a
 Coolify project. **Merging to `main` does not deploy**: the pull timer described
-under the retired deployer is no longer installed. The historical Namecheap workflow
-also stays off; leave `ENABLE_NAMECHEAP_DEPLOY` unset.
+under the retired deployer is no longer installed.
 
 | Item | Value |
 | --- | --- |
@@ -359,105 +359,22 @@ Run `python3 scripts/deploy-hostinger.test.py` after changing that script. Befor
 real clinic records, copy backups to a separately protected destination and test
 R2 object recovery as well as PostgreSQL restoration.
 
-The signup route must render dynamically: availability depends on runtime
-`DEPLOYMENT_MODE` / `TRIAL_SIGNUP_ENABLED`. An image built with signup disabled
-must not cache a permanent 404 when started in hosted mode. Verify `/signup`
-after building with the self-host defaults and starting with signup enabled.
-Keep the disabled runtime setting returning 404 as an emergency kill switch.
+Trial sign-up follows the runtime `DEPLOYMENT_MODE` / `TRIAL_SIGNUP_ENABLED`, never
+the build. Setting it off is the emergency switch and refuses new registrations.
 
-### Historical Namecheap Deployment (inactive)
+### DNS and Cloudflare
 
-The procedures below describe the previous shared-host target. They are not the
-current production release path. Leave `ENABLE_NAMECHEAP_DEPLOY` unset; use the
-Hostinger procedure above for `codexdentist.com`.
+Cloudflare (`kanye`/`tara.ns.cloudflare.com`) proxies root, `www` and `*`. SSL mode is
+`Full (strict)`; keep a certificate valid for the origin before changing TLS or
+moving it, and preserve the mail records when changing DNS. One rate-limit rule,
+`Protect authentication endpoints`, blocks an address for 10 seconds after 30 `POST`
+requests in 10 seconds to `/login`, `/reset-password` or `/demo`; the application's
+own persistent limits remain authoritative. The cache rule
+`Cache public odontogram shell` applies only to `odontogram.codexdentist.com/` with a
+one-hour edge TTL while browsers get `no-store`; purge that URL after a release and
+never broaden the rule to signed-in routes or patient data.
 
-When explicitly enabled for that historical target, `.github/workflows/deploy-namecheap.yml` downloads the successful main run's verified hosted release archive and uploads it over SSH. It stages the archive separately, installs dependencies, generates Prisma, runs backward-compatible migrations while the old application remains live, and prunes development dependencies. It stops only the existing CloudLinux Node.js app for the final file cutover; it does not build Next.js on the hosting server.
-
-The deploy script never replaces the production `.env`, protected patient files, or backups. It copies `.env` into the isolated staging directory for preparation; before Prisma migration it parses and exports only `DATABASE_URL` from that protected file with the pinned Node.js 22 runtime. A missing `DATABASE_URL` aborts before migration or application stop. This explicit load is required because Prisma ORM v7 evaluates `prisma.config.ts` from process environment rather than implicitly loading the project's `.env`. A fresh physical `node_modules` tree is prepared in staging and promoted with the application. PostgreSQL migrations are explicit database changes, not a reset or data replacement.
-
-CI must package and boot the extracted archive on pull requests as well as `main`. It checks `server.cjs` with production-only dependencies, health/database/schema, and login. Only a successful push to `main` uploads the production artifact. From a clean, built CI checkout with synthetic test data:
-
-```sh
-node --test scripts/package-release.test.mjs scripts/deploy-namecheap.test.mjs
-node scripts/package-release.mjs "$GITHUB_SHA" "$RUNNER_TEMP/codexdentist-artifact/release.tar.gz"
-```
-
-The packager uses explicit runtime inputs, excludes environment files, patient storage/backups, QA output and build caches, and verifies SHA/build identity from the archive before publishing. Never package a live application directory: generated pages can contain application data. The deployment regression tests simulate host commands and filesystem failures; they do not replace a real hosting or database restore drill.
-
-If rollback cannot stop the app, restore a file, or restart the restored app, the script retains rollback/staging state and exits unsuccessfully. Any remaining `.codexdentist-rollback-*` directory blocks another deployment, including retries with a different SHA. Do not delete it to bypass the guard. Stop only the affected app, preserve a separate copy of the remaining recovery files and `.promoted-items`, reconcile restored and pending entries, then verify health and routes. Remove the resolved rollback marker only after recovery is verified; otherwise retain it and investigate the filesystem or hosting failure.
-
-Configure these GitHub repository secrets once:
-
-| Secret | Value |
-| --- | --- |
-| `NAMECHEAP_HOST` | `premium277.web-hosting.com` |
-| `NAMECHEAP_PORT` | `21098` |
-| `NAMECHEAP_USER` | cPanel account username |
-| `NAMECHEAP_APP_ROOT` | `/home/CPANEL_USER/codexdentist-app` |
-| `NAMECHEAP_DOMAIN` | `codexdentist.com` |
-| `NAMECHEAP_SSH_KEY` | Private Ed25519 key used only by GitHub Actions |
-| `NAMECHEAP_KNOWN_HOSTS` | Pinned `ssh-keyscan` output for the host and port |
-
-In cPanel, import the matching public key under **SSH Access → Manage SSH Keys**, authorize it, and confirm that the key can run a non-interactive command. Do not put `.env`, database credentials, R2 credentials, or a cPanel password in GitHub. A failed deploy must not start or mutate any unrelated application.
-
-The deploy workflow performs a public `/api/health` check after restart. The hourly production-health workflow remains separate and continues to monitor the public site and database.
-
-Historical cPanel deployment:
-
-- Domain: `https://codexdentist.com`
-- Node.js app root: `/home/CPANEL_USER/codexdentist-app`
-- Runtime: Node.js 22, production mode
-- Startup file: `server.cjs`
-- Database: account-local PostgreSQL; keep credentials only in `.env` and `.env.production`
-
-The previous DNS setup used Cloudflare with `kanye.ns.cloudflare.com` and `tara.ns.cloudflare.com`, proxying root, `www`, and `*` to shared hosting. That origin description is historical; verify current DNS and the Hostinger origin before changing routing. Preserve existing mail records when changing DNS.
-
-Cloudflare SSL mode is `Full (strict)`. cPanel has a Cloudflare Origin CA certificate covering `codexdentist.com` and `*.codexdentist.com`; keep the wildcard certificate installed before changing TLS settings or moving the origin. Cloudflare also has one active rate-limiting rule named `Protect authentication endpoints`: requests from the same IP exceeding 30 `POST` requests in 10 seconds to `/login`, `/reset-password`, or `/demo` are blocked for 10 seconds. Application-level persistent rate limits remain authoritative for credential abuse.
-
-The cache rule `Cache public odontogram shell` applies only to `odontogram.codexdentist.com/` with a one-hour edge TTL and `Browser TTL: Bypass cache`. The app also declares `Cache-Control: no-store, max-age=0, must-revalidate` for that host/root; Cloudflare's browser-TTL override is authoritative because LiteSpeed may replace the origin `max-age`. The resulting public response must remain `no-store` while Cloudflare may retain its forced edge copy. After each shared-host deployment, purge that exact URL in Cloudflare, request it once to warm the new HTML, then verify a non-empty `MISS` followed by non-empty `HIT` responses. Do not broaden this rule to authenticated app routes or patient data.
-
-For an emergency manual rebuild only, Stellar Plus limits memory and process creation during builds. Normal CI-artifact deployment does not run this build sequence. Stop only this Node.js app before installing dependencies, use one Next.js worker, and prune development dependencies before starting it again:
-
-```sh
-cloudlinux-selector stop --json --interpreter nodejs --domain codexdentist.com --app-root codexdentist-app
-cd /home/CPANEL_USER/codexdentist-app
-NODE_BIN=/opt/alt/alt-nodejs22/root/usr/bin
-export PATH="$NODE_BIN:$PATH"
-"$NODE_BIN/npm" ci --include=dev --ignore-scripts --no-audit --no-fund
-"$NODE_BIN/npm" run prisma:generate
-CODEXMED_SHARED_HOST_BUILD=true "$NODE_BIN/npm" run build
-PUBLIC_ROOT=/home/CPANEL_USER/codexdentist.com
-mkdir -p "$PUBLIC_ROOT/odontogram-assets" "$PUBLIC_ROOT/api/odontogram-assets"
-cp -a public/odontogram-assets/. "$PUBLIC_ROOT/odontogram-assets"/
-cp -a public/odontogram-assets/*.svg "$PUBLIC_ROOT/api/odontogram-assets"/
-set -a && source .env && set +a
-"$NODE_BIN/npx" prisma migrate deploy
-"$NODE_BIN/npm" prune --omit=dev --ignore-scripts --no-audit --no-fund
-cloudlinux-selector start --json --interpreter nodejs --domain codexdentist.com --app-root codexdentist-app
-```
-
-The current app root uses a physical `node_modules` directory. Do not activate the Node Selector virtual environment before npm commands: its npm wrapper rejects a physical application-level `node_modules`. Recheck `ls -ld node_modules` after any hosting migration before changing this rule.
-
-Shared hosting has an inode quota. After a successful deployment and health check:
-
-- delete the uploaded release archive and its extracted staging directory;
-- run `npm cache clean --force`;
-- remove only the rebuildable `.next/cache` directory, never `.next/server` or `.next/static`;
-- keep database dumps, environment backups, and compressed source bundles, but never back up `node_modules` or a full `.next` directory;
-- review `du --inodes -x -d1 /home/CPANEL_USER | sort -nr | head` and keep total inode usage below the hosting warning threshold.
-
-If the CLI start fails, start the app from cPanel `Setup Node.js App`. Then verify `https://codexdentist.com/api/health`. Do not enable notification cron jobs until the delivery provider and recipient data have been verified. Shared hosting remains a pilot/community-test target; monitor cPanel resource usage before placing real clinic workloads on it.
-
-LiteSpeed/Passenger can retain a stale public-file index and old `lsnode` workers after deployment. Generated odontogram variants use the allowlisted `/api/odontogram-assets/[fileName]` route, and the release procedure also copies public SVGs into the domain document root so LiteSpeed can serve either path. Verify one base and one variant URL after each release. If a build stalls at `Collecting page data` with `fork: Resource temporarily unavailable`, close the build terminal to release its process tree before retrying; do not start another concurrent build.
-
-After dependency changes, verify the installed runtime rather than only `package.json`:
-
-```sh
-npm ls next sharp --depth=0
-npm audit --omit=dev
-```
-
-### Shared Hosted Runtime Checks
+### Hosted Runtime Checks
 
 The standalone Rust service exposes public `/api/v1/readiness` for the database ping and migration status. Never send job secrets to public monitors.
 
@@ -487,8 +404,8 @@ Required:
 - `JOB_SECRET`: unique random value, at least 32 characters.
 - `TRUSTED_PROXY_PROVIDER`: `cloudflare` only when the origin accepts traffic through Cloudflare; use `reverse-proxy` for a controlled local proxy and `none` for direct access.
 - `DEMO_AUTH_ENABLED=false`.
-- `PATIENT_FILE_STORAGE_DRIVER=r2`.
-- `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, plus `R2_ACCOUNT_ID` or `R2_ENDPOINT`.
+- `PATIENT_FILE_STORAGE_DIR` on a mounted private volume; readiness refuses anything else.
+- All of `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_ACCOUNT_ID` or `R2_ENDPOINT` while records still name the `r2` provider, otherwise none.
 - Notification provider webhooks and signing secrets before real reminders are enabled.
 
 New staff accounts use one-time setup links from `/settings`; links expire after 24 hours. Shared passwords such as `demo1234` must not be active for real staff.
@@ -556,7 +473,7 @@ Demo and trial sessions never receive platform access, even for an allowlisted
 email. Check identity ownership before converting an existing allowlisted trial
 account to a non-trial workspace.
 
-Demo cleanup requires `DEMO_WORKSPACE_ENABLED=true`, a strong `JOB_SECRET`, and a scheduled `POST` request. Send an empty JSON body with `Content-Type: application/json` on Namecheap/LiteSpeed so the request is not rejected before it reaches Next.js. Demo organizations are marked by `Organization.isDemo`; never purge organizations by slug/name pattern.
+Demo cleanup requires `DEMO_WORKSPACE_ENABLED=true`, a strong `JOB_SECRET`, and a scheduled `POST` request. Demo organizations are marked by `Organization.isDemo`; never purge organizations by slug/name pattern.
 
 Hosted trial organizations are normal tenant workspaces with `Organization.trialEndsAt` set 30 days after registration; they are not marked `isDemo` and must never be removed by the demo cleanup job. Authentication rejects an expired trial until an operator or future billing flow converts it by clearing/updating `trialEndsAt`.
 
@@ -579,7 +496,7 @@ Pilot policy:
 - Daily backups.
 - Keep at least 14 daily backups.
 - Keep one weekly backup for 8 weeks.
-- Copy production backups outside the Namecheap hosting account.
+- Copy production backups off the VPS.
 - Run one restore drill before real patient onboarding and after migration batches.
 
 Restore drill:
@@ -587,7 +504,7 @@ Restore drill:
 1. Create a fresh backup first.
 2. Restore into a disposable database.
 3. Point staging `.env` to the restored database.
-4. Run `npm run typecheck`, `npm run test:smoke`, `npm run test:billing`, and `npm run agent:health`.
+4. Run `npm run test:smoke`, `npm run test:billing`, `npm run test:data-integrity` and `npm run agent:health` against a server on that copy.
 5. Only restore over active data after the disposable restore is verified.
 
 ## Go-Live Gate
@@ -617,24 +534,11 @@ Production notification readiness accepts the signed live owned-mail gateway,
 configured Resend email or validated HTTPS webhook delivery. Current email uses
 owned-mail. Unsupported channels must never be reported as sent.
 
-Run before connecting real patient data:
+Before connecting real patient data, the release commit must have green CI (which
+runs every suite in `docs/QA_PLAYBOOK.md`), and with the production settings loaded:
 
-```powershell
-npm run encoding:check
-npm run typecheck
-npm run agent:audit
-npm run build
-npm run test:smoke
-npm run test:roles
-npm run test:actions
-npm run test:tenant
-npm run test:hardening
-npm run test:security
-npm run test:billing
-npm run test:billing-concurrency
-npm run test:patient-files
-npm run test:data-integrity
-npm run browser:qa
+```sh
+npm run readiness:check
 npm run go-live:check
 ```
 

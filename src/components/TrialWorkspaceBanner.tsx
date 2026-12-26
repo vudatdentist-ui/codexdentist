@@ -1,5 +1,3 @@
-"use client";
-
 import { CalendarClock } from "lucide-react";
 import { useEffect, useState } from "react";
 

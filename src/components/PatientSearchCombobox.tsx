@@ -1,4 +1,3 @@
-"use client";
 import { useRef, useState } from "react";
 import { Search } from "lucide-react";
 import type { Patient } from "@/lib/data";

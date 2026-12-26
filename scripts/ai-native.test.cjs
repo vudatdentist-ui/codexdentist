@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load } = require('./audit-source-loader.cjs');
+const { load } = require('./source-loader.cjs');
 
 const { buildAiNativeBriefing, inferTopic } = load('src/lib/ai-native.ts');
 

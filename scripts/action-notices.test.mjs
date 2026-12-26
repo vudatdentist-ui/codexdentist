@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import test from "node:test";
+
+const { load } = createRequire(import.meta.url)("./source-loader.cjs");
 
 // Which screen shows the result of each group of actions.
 const screens = {
@@ -15,7 +18,6 @@ const screens = {
   "inventory": "src/modules/inventory/inventory-shared.tsx",
   "journey": "src/modules/journey/journey-shared.tsx",
   "journey-odontogram": "src/modules/journey/journey-shared.tsx",
-  "journey-treatment": "src/modules/journey/journey-shared.tsx",
   "learning": "src/modules/learning/LearningPanel.tsx",
   "notifications": "src/modules/dashboard/Dashboard.tsx",
   "patient-app": "src/modules/patient-app/PatientAppPanel.tsx",
@@ -28,7 +30,7 @@ const screens = {
   "staff": "src/modules/staff/staff-payroll-shared.tsx",
 };
 // Sign-in, sign-up, setup and demo pages show their own messages.
-const outside = new Set(["app", "demo", "login", "reset-password", "setup", "signup"]);
+const outside = new Set(["app", "demo", "login", "passkeys", "reset-password", "setup", "signup"]);
 
 test("every result an action reports has words on the screen that shows it", () => {
   const silent = [];
@@ -44,4 +46,29 @@ test("every result an action reports has words on the screen that shows it", () 
     }
   }
   assert.deepEqual([...new Set(silent)], []);
+});
+
+test('all financial safety denials have actionable Vietnamese and English notices', () => {
+  const { visibleActionNoticeParam, shouldKeepActionNotice } = load('src/lib/action-notices.ts');
+  assert.equal(shouldKeepActionNotice('billing-refund-recorded'), false);
+  let shown;
+  const screen = load('src/modules/billing/billing-shared.tsx', {
+    'react/jsx-runtime': {}, '@/components/AppLanguage': { useAppLanguage: () => ({ language: shown }) }, '@/shared/ui': {},
+    '@/lib/data': {}, '@/lib/billing-presentation': {}, '@/lib/patient-presentation': {},
+  });
+  for (const code of ['billing-money-invalid', 'billing-invoice-adjustment-locked',
+    'billing-invoice-refund-void-unsupported', 'billing-invoice-ledger-unreconciled',
+    'billing-refund-ledger-unreconciled', 'billing-refund-history-unreconciled',
+    'billing-refund-commission-unreconciled', 'billing-refund-paid-commission-unsupported',
+    'billing-refund-service-linked-unsupported', 'billing-refund-method-unsupported',
+    'billing-refund-reference-conflict', 'billing-refund-intent-missing']) {
+    assert.equal(visibleActionNoticeParam(code), code);
+    assert.equal(shouldKeepActionNotice(code), true);
+    for (const language of ['vi', 'en']) {
+      shown = language;
+      const notice = screen.useNoticeText(code);
+      assert.ok(typeof notice === 'string' && notice.length > 20, `${code}/${language}`);
+      assert.doesNotMatch(notice, /PostgreSQL|database|billing-/i);
+    }
+  }
 });

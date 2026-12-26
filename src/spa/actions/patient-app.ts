@@ -9,15 +9,6 @@ export async function confirmPortalAppointmentAction(formData: FormData) {
   });
 }
 
-export async function payPortalInvoiceAction(formData: FormData) {
-  await runFormAction("/actions/patient-app/payPortalInvoiceAction", formData, {
-    basePath: "/patient-app",
-    successNotice: "portal-invoice-staff-confirmation-required",
-    errorNotice: "portal-database",
-    statusNotices: { 403: "portal-invoice-staff-confirmation-required" },
-  });
-}
-
 export async function acceptPortalTreatmentAction(formData: FormData) {
   await runFormAction("/actions/patient-app/acceptPortalTreatmentAction", formData, {
     basePath: "/patient-app",

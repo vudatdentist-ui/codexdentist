@@ -1,0 +1,14 @@
+/* Ordered legacy cascade. Add new workspace rules to their owning stylesheet. */
+@import "./01-foundation-shell.css";
+@import "./02-navigation-notifications.css";
+@import "./03-appointments-patient-lists.css";
+@import "./04-forms-pharmacy.css";
+@import "./05-staff-settings.css";
+@import "./06-patient-records.css";
+@import "./07-care-timeline.css";
+@import "./08-odontogram-learning.css";
+@import "./09-catalog-payroll.css";
+@import "./10-attachments-reports.css";
+@import "./11-portals-responsive.css";
+@import "./12-compact-shell.css";
+@import "./13-compact-workspaces.css";

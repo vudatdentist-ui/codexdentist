@@ -1,7 +1,5 @@
-"use client";
-
 import { Building2, ClipboardList, Tag } from "lucide-react";
-import { deactivateInventoryItemGroupAction, deactivateInventorySupplierAction, deactivateInventoryTagAction } from "@/app/(app)/inventory/actions";
+import { deactivateInventoryItemGroupAction, deactivateInventorySupplierAction, deactivateInventoryTagAction } from "@/spa/actions/inventory";
 import { EmptyState, PanelHeader } from "@/shared/ui";
 import { supplierOptionLabel } from "./inventory-shared";
 import type { InventoryModel } from "./inventory-model";

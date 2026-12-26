@@ -1,6 +1,4 @@
-"use client";
-
-import { updateChairOperationalStatusAction, updateProviderOperationalStatusAction } from "@/app/(app)/schedule/actions";
+import { updateChairOperationalStatusAction, updateProviderOperationalStatusAction } from "@/spa/actions/schedule";
 import type { Appointment } from "@/lib/data";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import { ScheduleFilterHiddenFields, type ScheduleFilterContext } from "./AppointmentControls";

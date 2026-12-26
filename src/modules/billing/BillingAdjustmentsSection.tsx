@@ -1,6 +1,5 @@
-"use client";
 import { Bell, CreditCard, WalletCards } from "lucide-react";
-import { adjustInvoiceAmountAction, createPaymentPlanAction, recordInvoiceRefundAction, } from "@/app/(app)/billing/actions";
+import { adjustInvoiceAmountAction, createPaymentPlanAction, recordInvoiceRefundAction, } from "@/spa/actions/billing";
 import { MoneyInput } from "@/components/MoneyInput";
 import { Button, PanelHeader } from "@/shared/ui";
 import { receiptMethodLabel, } from "./billing-shared";

@@ -6,9 +6,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { createRequire } from 'node:module';
 import nodemailer from 'nodemailer';
+import * as client from './owned-mail-client.mjs';
 import { ownedMailFixture } from './owned-mail-fixture.mjs';
 assert.equal(process.env.OWNED_MAIL_NATIVE_TEST,'true');
-const {load}=createRequire(import.meta.url)('./audit-source-loader.cjs');
 const fixture=await ownedMailFixture({from:'no-reply@codexdentist.com',storeRoot:'/accept',smtpMaxBytes:80*1024*1024});
 let relay;
 try {
@@ -29,8 +29,7 @@ try {
     connectionTimeout:1000,greetingTimeout:1000,socketTimeout:5000,logger:false,debug:false});
   let ready=false;for(let i=0;i<90;i++){try{await relay.verify();ready=true;break;}catch{}await new Promise(resolve=>setTimeout(resolve,500));}assert.ok(ready,'Pinned SMTP must start');
   fixture.transport.sendMail=mail=>relay.sendMail(mail);fixture.transport.verify=()=>relay.verify();
-  const client=load('src/integrations/owned-mail/client.ts',{}, {fetch:fixture.trustedFetch});
-  const settings={baseUrl:fixture.baseUrl,secret:fixture.secret,from:fixture.from};
+  const settings={fetch:fixture.trustedFetch,baseUrl:fixture.baseUrl,secret:fixture.secret,from:fixture.from};
   const input={id:'maddy-native-synthetic',organizationId:'synthetic',recipient:'synthetic-recipient@example.test',subject:'Synthetic DKIM acceptance',
     body:'Synthetic mail only. No patient or credential.\nSecond line with whitespace.\n',templateKey:null,expiresAt:Date.now()+60_000};
   assert.equal((await client.deliverOwnedMail(settings,input)).state,'SENT');

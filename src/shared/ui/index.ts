@@ -1,5 +1,5 @@
 // The only component set of the workspace. Screens compose these; they do not restyle them.
-export { Button, IconButton, buttonClass, type ButtonVariant } from "./Button";
+export { Button, IconButton, type ButtonVariant } from "./Button";
 export { DataTable, type DataColumn } from "./DataTable";
 export { useDismissableDetails } from "./dismissable-details";
 export { EmptyState } from "./EmptyState";

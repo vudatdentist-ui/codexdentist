@@ -1,6 +1,4 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useMemo, useState, type MouseEvent } from "react";
 import type { DayButtonProps } from "react-day-picker";
 import { useAppLanguage } from "@/components/AppLanguage";

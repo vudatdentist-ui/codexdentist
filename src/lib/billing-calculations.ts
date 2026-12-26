@@ -1,17 +1,5 @@
 import { serviceProgressIsCancelled, serviceProgressPercent } from "@/lib/service-presentation";
 
-export function serviceAllocationTotals(
-  allocations: Array<{ amount: unknown; receipt: { method: string } }>,
-) {
-  let collectedAmount = 0;
-  let creditAllocatedAmount = 0;
-  for (const allocation of allocations) {
-    if (allocation.receipt.method === "credit_balance") creditAllocatedAmount += Number(allocation.amount);
-    else collectedAmount += Number(allocation.amount);
-  }
-  return { collectedAmount, creditAllocatedAmount };
-}
-
 export function patientBillingTotals<T extends { finalPrice: number; progress: string }>(
   services: T[],
   appliedAmount: (service: T) => number,
@@ -43,7 +31,7 @@ export function serviceAppliedAmount(collectedAmount: number, creditAllocatedAmo
   return Math.max(collectedAmount, 0) + Math.max(creditAllocatedAmount, 0);
 }
 
-export function serviceBillableCollectedAmount(finalPrice: number, appliedAmount: number) {
+function serviceBillableCollectedAmount(finalPrice: number, appliedAmount: number) {
   return Math.min(Math.max(appliedAmount, 0), Math.max(finalPrice, 0));
 }
 

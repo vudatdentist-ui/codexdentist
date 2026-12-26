@@ -1,5 +1,3 @@
-"use client";
-
 import { CalendarCheck, Search, Stethoscope, UsersRound, Wallet, X } from "lucide-react";
 import { useState } from "react";
 import type { Appointment } from "@/lib/data";

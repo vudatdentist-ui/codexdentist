@@ -1,8 +1,4 @@
 import type { AppRole } from "@/lib/permissions";
-import type {
-  SourceCommissionAccrualSummary,
-  SourceCommissionPolicySummary,
-} from "@/lib/source-commission";
 
 export type SettingsClinicOption = {
   id: string;
@@ -136,4 +132,31 @@ export type SettingsWorkspace = {
     policies: SourceCommissionPolicySummary[];
     accruals: SourceCommissionAccrualSummary[];
   };
+};
+
+export type SourceCommissionPolicySummary = {
+  id: string;
+  source: string;
+  name: string;
+  ownerLabel: string | null;
+  ratePercent: number;
+  fixedAmount: number;
+  monthlyBudget: number | null;
+  trigger: string;
+  active: boolean;
+  notes: string | null;
+};
+
+export type SourceCommissionAccrualSummary = {
+  id: string;
+  clinicId: string;
+  clinicName: string;
+  patientId: string;
+  patientName: string;
+  receiptNo: string;
+  source: string;
+  baseAmount: number;
+  commissionAmount: number;
+  status: string;
+  earnedAt: string;
 };

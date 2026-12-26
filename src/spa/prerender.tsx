@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
-import { LandingPage } from "@/app/_landing/LandingPage";
-import DocsPage, { metadata as docs } from "@/app/docs/page";
-import FeaturesPage, { metadata as features } from "@/app/features/page";
+import { LandingPage } from "@/spa/public/landing/LandingPage";
+import DocsPage, { metadata as docs } from "@/spa/public/DocsPage";
+import FeaturesPage, { metadata as features } from "@/spa/public/FeaturesPage";
 import { PublicOdontogram } from "@/components/PublicOdontogram";
 
 /** Public pages written out as HTML at build time, so they can be read and indexed without running scripts. */

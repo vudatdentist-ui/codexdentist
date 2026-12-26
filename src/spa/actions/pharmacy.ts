@@ -129,19 +129,3 @@ export async function markPrescriptionPrintedAction(formData: FormData) {
     statusNotices: { ...refused, 409: "pharmacy-prescription-unsigned" },
   });
 }
-
-export async function dispensePrescriptionAction(formData: FormData) {
-  await runFormAction("/actions/pharmacy/dispensePrescriptionAction", formData, {
-    successNotice: "pharmacy-prescription-dispensed",
-    errorNotice: "pharmacy-database",
-    statusNotices: refused,
-  });
-}
-
-export async function cancelPrescriptionAction(formData: FormData) {
-  await runFormAction("/actions/pharmacy/cancelPrescriptionAction", formData, {
-    successNotice: "pharmacy-prescription-cancelled",
-    errorNotice: "pharmacy-database",
-    statusNotices: refused,
-  });
-}

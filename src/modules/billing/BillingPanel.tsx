@@ -1,5 +1,3 @@
-"use client";
-
 import { useBillingPanelModel } from "./billing-model";
 import { BillingPanelView } from "./billing-view";
 

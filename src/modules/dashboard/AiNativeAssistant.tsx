@@ -1,10 +1,8 @@
-"use client";
-
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { ArrowRight, Sparkles } from "lucide-react";
-import Link from "next/link";
-import { createWorkItemAction } from "@/app/(app)/dashboard/actions";
+import Link from "@/shared/navigation/Link";
+import { createWorkItemAction } from "@/spa/actions/dashboard";
 import { Button, useDismissableDetails } from "@/shared/ui";
 import { buildAiNativeBriefing, inferTopic, type AssistantInput } from "@/lib/ai-native";
 

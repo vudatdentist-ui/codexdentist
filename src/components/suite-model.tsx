@@ -1,5 +1,4 @@
-"use client";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { readBrowserStorage, writeBrowserStorage } from "@/shared/browser/storage";
 import { resolvePatientSelection } from "@/workspaces/patients/patient-selection-state";

@@ -1,4 +1,4 @@
-import { navigateTo, refreshActiveView } from "./shims/next-navigation";
+import { navigateTo, refreshActiveView } from "@/shared/navigation/router";
 
 export type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
@@ -14,7 +14,7 @@ export class SpaApiError extends Error {
   }
 }
 
-export function buildApiUrl(path: string, query?: QueryParams): string {
+function buildApiUrl(path: string, query?: QueryParams): string {
   const clean = path.startsWith("/") ? path : `/${path}`;
   const versioned = clean.startsWith("/api/v1/") ? clean : `/api/v1${clean}`;
   if (!query) return versioned;
@@ -120,7 +120,7 @@ export async function postRustAction<T = Record<string, unknown>>(
   }
 }
 
-export async function postRustMultipart<T = Record<string, unknown>>(
+async function postRustMultipart<T = Record<string, unknown>>(
   path: string,
   formData: FormData,
 ): Promise<ActionCallResult<T>> {

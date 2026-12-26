@@ -1,4 +1,3 @@
-"use client";
 import { journeyServiceCatalogCode } from "@/lib/billing-presentation";
 
 

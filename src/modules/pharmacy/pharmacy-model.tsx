@@ -1,6 +1,4 @@
-"use client";
-
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useMemo, useState } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";

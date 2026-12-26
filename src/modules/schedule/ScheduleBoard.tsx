@@ -1,9 +1,7 @@
-"use client";
-
 import { CalendarDays, ChevronLeft, ChevronRight, Inbox, Search, Stethoscope, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useState } from "react";
-import { createAppointmentAction } from "@/app/(app)/schedule/actions";
+import { createAppointmentAction } from "@/spa/actions/schedule";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Appointment, Clinic, Patient } from "@/lib/data";

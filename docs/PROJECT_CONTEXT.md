@@ -139,40 +139,37 @@ Codexdentist stays a modular monolith for its canonical dental core. Do not spli
 
 Production is one Rust binary (`rust-api`, Axum) that owns every business rule, permission check and
 database write, runs the SQL migrations and serves the React SPA built from `src/spa` into `dist/`.
-The Next.js application (`src/app`, server code in `src/lib`, `src/infrastructure`, `src/integrations`) is
-the former server. It is being removed: do not add behavior to it, and change it only when the shared UI
-or a test that has not moved yet requires it. A business rule lives in Rust; TypeScript may only format,
-validate input early and present it. `contracts/` describes the HTTP surface between the two.
+A business rule lives in Rust; TypeScript may only format, validate input early and present it.
+`contracts/` describes the HTTP surface between the two. The former Next.js server is gone; Git history
+keeps it. Node.js builds the screens and runs the tests, and serves only the opt-in mail gateway
+(`scripts/owned-mail`).
 
-The layers below describe the TypeScript source.
-
-Target source layers:
+Source layers of the screens (`npm run lint` enforces them):
 
 ```text
 src/
-├── app/              # Next.js routes, Server Actions, route handlers, composition
+├── spa/              # app layer: routing, page composition, HTTP client
+│   └── actions/      # the only way any other layer reaches the server
 ├── shared/           # business-agnostic UI/types/utilities
-├── domains/          # business rules, domain types, domain events
-├── features/         # application use-cases: commands, queries, policies, ports
-├── infrastructure/   # Prisma/storage/crypto/jobs/audit implementations
-├── integrations/     # external provider adapters and webhook adapters
+├── domains/          # presentation rules and types of one business area
 ├── workspaces/       # staff/patient UI composition
-├── components/       # legacy migration territory
-├── modules/          # legacy migration territory
-└── lib/              # legacy/general technical code; migrate deliberately
+├── components/       # migration territory
+├── modules/          # migration territory
+└── lib/              # general formatting and view models; migrate deliberately
 ```
 
-This is a target, not a claim that the baseline already has every directory.
+In Rust, `rust-api/src/routes` holds the HTTP handlers with their commands and queries, and the
+modules beside it hold what they share (permissions, sessions, storage, mail, purge, money).
 
 ### Dependency direction
 
 - `shared` is business-agnostic and cannot depend on higher business/UI layers.
-- `domains` contains business meaning and must not depend on Next.js, Prisma, concrete storage, external providers, app routes, or workspace UI.
-- `features` orchestrates domain use-cases and authorization/policy contracts. It must not depend on app routes, workspaces, or concrete external providers.
-- `infrastructure` implements technical ports for persistence/storage/crypto/jobs/audit. It must not own business policy or UI composition.
-- `integrations` adapts third-party systems to application contracts. It must not bypass application commands to mutate canonical domain tables directly.
-- `workspaces` compose UI from features/domain read contracts; they must not call Prisma, object storage, or provider SDKs directly.
-- `app` is transport/composition. Server Actions and route handlers should parse/authenticate/dispatch/map responses rather than contain duplicated domain business logic.
+- `domains` cannot depend on screens, the HTTP client or a server library.
+- `workspaces`, `modules` and `components` compose UI. They call the server only through `src/spa/actions`.
+- `spa` is transport/composition: it loads a workspace, passes it to the screen and maps answers to notices.
+- No browser code imports a database, storage, mail or other server-only package.
+- In Rust, a handler authenticates, checks the permission and scope, then runs one command. Provider
+  adapters (mail, object storage, bank QR) never write canonical clinical or money records themselves.
 
 `src/shared/ui` is the only component set. Screens import buttons, fields, filter bars,
 tables, empty states, tabs and dialogs from its entry point, and their look lives in
@@ -203,13 +200,13 @@ Journey may present events from multiple contexts but does not need to own every
 
 ## 6. Application Boundary
 
-Business mutations must become reusable application commands/use-cases instead of living only inside Server Actions.
+Business mutations are reusable application commands/use-cases, not code that lives only inside one HTTP handler.
 
 Target flow:
 
 ```text
-Server Action ─┐
-REST/API       ├──> Application Command ──> Domain/Policy ──> Repository Port
+HTTP handler ─┐
+REST/API      ├──> Application Command ──> Domain/Policy ──> Repository Port
 Webhook       │
 Job/CLI ──────┘
 ```
@@ -233,18 +230,18 @@ External services are replaceable adapters or sidecars. They do not become the C
 Core integration primitives:
 
 - `IntegrationConnection`: tenant/clinic provider configuration and capabilities (currently used by offline bank-transfer QR).
-- `IntegrationCredential`: tenant-bound AES-256-GCM encrypted credential envelopes (`credential-vault.ts`).
+- `IntegrationCredential`: tenant-bound AES-256-GCM encrypted credential envelopes.
 
 Rules:
 
 - Provider failure must not roll back a successfully committed unrelated core transaction.
-- Provider adapters invoke application commands; they do not import Prisma to write core domain records.
+- Provider adapters invoke application commands; they do not write core domain records.
 
 ### Active integrations
 
 - **Offline bank transfer (VietQR)**: NAPAS VietQR payload/QR instructions in Settings and Billing; never proves payment and relies on manual Revenue reconciliation.
-- **Owned mail**: opt-in self-hosted TLS SMTP transport (`src/integrations/owned-mail`) behind the notification delivery abstraction, alongside Resend and webhook delivery.
-- **Patient file storage**: durable private filesystem storage (`local`) or optional S3-compatible R2 storage (`@aws-sdk/client-s3`) with `PatientFileObjectStage` and `PatientFilePurgeManifest`.
+- **Owned mail**: opt-in self-hosted TLS SMTP transport (`scripts/owned-mail`) behind the notification delivery abstraction, alongside Resend and webhook delivery.
+- **Patient file storage**: durable private filesystem storage, plus reads of older records in S3-compatible R2 storage, with `PatientFileObjectStage` and `PatientFilePurgeManifest`.
 
 ## 8. Patient File Lifecycle Target
 
@@ -361,7 +358,7 @@ Prove that the system remains safe to deploy, upgrade, back up and restore.
 
 These are review-blocking rules:
 
-- No external provider directly mutates canonical Patient, Journey, Billing, Scheduling, or protected-file business state through Prisma.
+- No external provider directly mutates canonical Patient, Journey, Billing, Scheduling, or protected-file business state.
 - No other dental PMS is merged wholesale into Codexdentist core.
 - No external provider becomes source of truth for Patient, Journey, Billing, or core authorization.
 - No mandatory deployment bundle of every optional platform/sidecar.
@@ -394,7 +391,7 @@ bootstrap in the same transaction as the owner/clinic; repeat provisioning prese
 customized entries. FRM/RX printable numbers use one atomic global counter per type/year
 to match their existing global unique indexes, initialized above existing document numbers.
 Settings, workforce and inventory mutations use typed application commands with their
-own permission/scope validation; Next.js transports parse forms and map notices only.
+own permission/scope validation; screens parse forms and map notices only.
 Large UI composers delegate to model, view, named sections and pure projections.
 Patient lookup components and pure matching live in `src/workspaces/patients`;
 legacy composition imports forward to that owner. Keep canonical patient-code and

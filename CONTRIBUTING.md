@@ -6,7 +6,7 @@ Codexdentist accepts focused fixes and improvements that preserve tenant isolati
 
 1. Create an issue for large product or schema changes.
 2. Keep clinic data scoped by `organizationId` and accessible clinic ids.
-3. Enforce permissions in server loaders and actions, not only in UI.
+3. Enforce permissions in the server (`rust-api`), not only in UI.
 4. Never commit patient data, credentials, `.env` files, database dumps, or private storage objects.
 5. Add a migration for every schema change. Never rewrite an already released migration.
 
@@ -18,7 +18,7 @@ npm run encoding:check
 npm run typecheck
 npm run build
 npm run test:tenant
-npm run test:hardening
+cargo test --manifest-path rust-api/Cargo.toml
 ```
 
 High-risk billing, patient-file, auth, payroll, and tenant changes also require their targeted smoke suites from `docs/QA_PLAYBOOK.md`.

@@ -1,7 +1,6 @@
-"use client";
 import { buildJourneyTimeline } from "./journey-timeline";
 import { FileText, } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";

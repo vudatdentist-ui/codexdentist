@@ -1,8 +1,7 @@
-"use client";
 import { Download, Printer, WalletCards } from "lucide-react";
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { BankTransferInvoiceDialog } from "@/workspaces/integrations/BankTransferInvoiceDialog";
-import { recordPaymentAction, voidInvoiceAction } from "@/app/(app)/billing/actions";
+import { recordPaymentAction, voidInvoiceAction } from "@/spa/actions/billing";
 import { MoneyInput } from "@/components/MoneyInput";
 import { EmptyState } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";

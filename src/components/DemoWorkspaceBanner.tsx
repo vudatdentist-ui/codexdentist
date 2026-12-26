@@ -1,5 +1,3 @@
-"use client";
-
 import { Clock3, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 

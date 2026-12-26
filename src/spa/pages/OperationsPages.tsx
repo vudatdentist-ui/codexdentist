@@ -1,24 +1,24 @@
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { WorkspaceStatusBanner } from "@/components/WorkspaceStatusBanner";
-import { OperationsWorkspaceShell } from "@/app/(app)/OperationsWorkspaceShell";
-import { CreateLabCaseForm, LabCaseStatusForm } from "@/app/(app)/lab/lab-forms";
-import { labStatusLabels } from "@/app/(app)/lab/labels";
-import labStyles from "@/app/(app)/lab/lab.module.css";
+import { OperationsWorkspaceShell } from "@/workspaces/operations/OperationsWorkspaceShell";
+import { CreateLabCaseForm, LabCaseStatusForm } from "@/workspaces/operations/lab-forms";
+import { labStatusLabels } from "@/workspaces/operations/lab-labels";
+import labStyles from "@/workspaces/operations/lab.module.css";
 import {
   SterilizationCreateForms,
   SterilizationStatusForm,
-} from "@/app/(app)/sterilization/sterilization-forms";
-import { sterilizationStatusLabels } from "@/app/(app)/sterilization/labels";
-import sterilizationStyles from "@/app/(app)/sterilization/sterilization.module.css";
+} from "@/workspaces/operations/sterilization-forms";
+import { sterilizationStatusLabels } from "@/workspaces/operations/sterilization-labels";
+import sterilizationStyles from "@/workspaces/operations/sterilization.module.css";
 import { canPerformAction } from "@/lib/actions/permissions";
-import { allowedClinicIds } from "@/lib/patient-access";
+import { accessibleClinicIds } from "@/lib/tenant-scope";
 import { accessibleViews, effectiveRoles, roleLabels } from "@/lib/permissions";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
 import type { AppSession } from "@/lib/session";
 import { fetchRustJson, SpaApiError } from "../api";
 import { clearCachedSession, getCachedSession, setCachedSession } from "../session-cache";
-import { navigateTo, useRefreshVersion } from "../shims/next-navigation";
+import { navigateTo, useRefreshVersion } from "@/shared/navigation/router";
 
 function loadInbox() {
   return fetchRustJson<TaskInboxWorkspace>("/workspaces/task-inbox").catch(() => null);
@@ -258,7 +258,7 @@ export function SpaSterilizationPage() {
     );
   }
 
-  const clinicIds = allowedClinicIds(session);
+  const clinicIds = accessibleClinicIds(session);
   const clinics = session.clinics
     .filter((clinic) => clinicIds.includes(clinic.id))
     .map(({ id, name }) => ({ id, name }));

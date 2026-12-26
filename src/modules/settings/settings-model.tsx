@@ -1,6 +1,5 @@
-"use client";
 import { getAccountLabels } from "./settings-copy";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "@/shared/navigation/router";
 import { useState } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";

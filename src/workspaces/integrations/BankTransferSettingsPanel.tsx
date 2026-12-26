@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useId, useRef, useState } from "react";
 import type { BankTransferSettings } from "@/features/integrations/bank-transfer";
 import styles from "./BankTransferWorkspace.module.css";

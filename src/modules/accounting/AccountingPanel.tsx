@@ -1,16 +1,15 @@
-"use client";
 import { normalizeSearchText } from "@/shared/search";
 
 
 import { Button, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { BarChart3, ClipboardList, FileText, Settings, WalletCards, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useMemo, useState } from "react";
 import {
   createAccountingEntryAction,
   updateAccountingBudgetTargetAction,
-} from "@/app/(app)/accounting/actions";
+} from "@/spa/actions/accounting";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { MoneyInput } from "@/components/MoneyInput";
 import { visibleActionNoticeParam } from "@/lib/action-notices";

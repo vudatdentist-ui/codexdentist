@@ -1,6 +1,5 @@
-"use client";
 import { Trash2, WalletCards } from "lucide-react";
-import { deleteJourneyTreatmentServiceAction, updateJourneyTreatmentServiceDiscountAction } from "@/app/(app)/journey/actions";
+import { deleteJourneyTreatmentServiceAction, updateJourneyTreatmentServiceDiscountAction } from "@/spa/actions/journey";
 import { MoneyInput } from "@/components/MoneyInput";
 import { DataTable, IconButton, PanelHeader, type DataColumn } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";

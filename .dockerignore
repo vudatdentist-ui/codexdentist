@@ -6,7 +6,8 @@
 !.env.selfhost.example
 .git
 .github
-.next
+dist
+rust-api/target
 .codex-run
 .playwright-cli
 .tmp

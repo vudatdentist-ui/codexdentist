@@ -1,6 +1,5 @@
-"use client";
 import { WalletCards } from "lucide-react";
-import { issueServiceInvoiceAction, recordServiceReceiptAction, recordServiceReceiptAndInvoiceAction } from "@/app/(app)/billing/actions";
+import { issueServiceInvoiceAction, recordServiceReceiptAction, recordServiceReceiptAndInvoiceAction } from "@/spa/actions/billing";
 import { MoneyInput } from "@/components/MoneyInput";
 import { Button, EmptyState, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
