@@ -2,6 +2,7 @@
 //! columns are `DECIMAL(12,2)`.
 
 use crate::error::{ApiError, ApiResult};
+use crate::input::{MAX_DECIMAL, decimal_text};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -230,5 +231,147 @@ pub fn format_vnd(amount: f64) -> String {
         format!("-{formatted}\u{00a0}₫")
     } else {
         format!("{formatted}\u{00a0}₫")
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum FlexibleDecimal {
+    Int(i64),
+    Float(f64),
+    String(String),
+}
+
+pub fn parse_optional_decimal(value: Option<&FlexibleDecimal>) -> ApiResult<Option<String>> {
+    match value {
+        None => Ok(None),
+        Some(FlexibleDecimal::Int(n)) => {
+            if *n < 0 || (*n as f64) > MAX_DECIMAL {
+                return Err(ApiError::BadRequest("Invalid decimal value."));
+            }
+            Ok(Some(n.to_string()))
+        }
+        Some(FlexibleDecimal::Float(n)) => {
+            if !n.is_finite() || *n < 0.0 || *n > MAX_DECIMAL {
+                return Err(ApiError::BadRequest("Invalid decimal value."));
+            }
+            Ok(Some(decimal_text(*n)))
+        }
+        Some(FlexibleDecimal::String(raw)) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            let normalized = normalize_decimal_str(trimmed)
+                .ok_or(ApiError::BadRequest("Invalid decimal value."))?;
+            let parsed = normalized
+                .parse::<f64>()
+                .map_err(|_| ApiError::BadRequest("Invalid decimal value."))?;
+            if !parsed.is_finite() || parsed < 0.0 || parsed > MAX_DECIMAL {
+                return Err(ApiError::BadRequest("Decimal value out of range."));
+            }
+            Ok(Some(normalized))
+        }
+    }
+}
+
+fn normalize_decimal_str(text: &str) -> Option<String> {
+    if text.is_empty() {
+        return None;
+    }
+    let sep_count = text.chars().filter(|c| *c == '.' || *c == ',').count();
+    if text
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == '.' || c == ',')
+    {
+        if sep_count == 0 {
+            return Some(text.to_owned());
+        }
+        if sep_count == 1
+            && let Some((int_part, frac_part)) = text.split_once(['.', ','])
+            && !int_part.is_empty()
+            && !frac_part.is_empty()
+        {
+            if frac_part.len() <= 2 {
+                return Some(format!("{int_part}.{frac_part}"));
+            }
+            if frac_part.len() == 3 && int_part.len() <= 3 {
+                return Some(format!("{int_part}{frac_part}"));
+            }
+        }
+        // Grouped thousands e.g. 1.000.000 or 1,000,000
+        let groups: Vec<&str> = text.split(['.', ',']).collect();
+        if groups.len() >= 2
+            && !groups[0].is_empty()
+            && groups[0].len() <= 3
+            && groups[1..].iter().all(|g| g.len() == 3)
+        {
+            return Some(groups.concat());
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    use crate::money::MoneyInput;
+
+    #[test]
+    fn money_cent_parsing_is_exact_and_rejects_sub_cent_or_negative() {
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Int(1_500_000)).unwrap(),
+            150_000_000
+        );
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Float(123.45)).unwrap(),
+            12_345
+        );
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Text("2.000.000".to_owned())).unwrap(),
+            200_000_000
+        );
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Text("1.5tr".to_owned())).unwrap(),
+            150_000_000
+        );
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Text("500k".to_owned())).unwrap(),
+            50_000_000
+        );
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Text("99.50".to_owned())).unwrap(),
+            9_950
+        );
+
+        assert!(parse_money_cents(&MoneyInput::Int(-100)).is_err());
+        assert!(parse_money_cents(&MoneyInput::Float(1.005)).is_err());
+        assert_eq!(
+            parse_money_cents(&MoneyInput::Text("1.005".to_owned())).unwrap(),
+            100_500
+        );
+        assert!(parse_money_cents(&MoneyInput::Text("1.0005".to_owned())).is_err());
+        assert!(parse_money_cents(&MoneyInput::Text("-50".to_owned())).is_err());
+    }
+
+    #[test]
+    fn receipt_commission_cents_matches_ts_rounding() {
+        assert_eq!(receipt_commission_cents(0, 1000, 5_000_000), 0);
+        assert_eq!(
+            receipt_commission_cents(100_000_000, 550, 5_000_000),
+            10_500_000
+        );
+        assert_eq!(receipt_commission_cents(33_300, 1000, 0), 3_300);
+        assert_eq!(receipt_commission_cents(33_500, 1000, 0), 3_400);
+    }
+
+    #[test]
+    fn formats_cents_csv_without_trailing_zeroes() {
+        assert_eq!(cents_text(150_000_000), "1500000");
+        assert_eq!(cents_text(1_500_050), "15000.5");
+        assert_eq!(cents_text(1_500_005), "15000.05");
+        assert_eq!(cents_text(-25_000), "-250");
+        assert_eq!(cents_text(-1), "-0.01");
     }
 }

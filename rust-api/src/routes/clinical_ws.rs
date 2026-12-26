@@ -1,4 +1,5 @@
 use crate::AppState;
+use crate::access::PatientScopeQuery;
 use crate::dates::{
     age_in_years, iso_utc, vietnam_date_key, vietnam_datetime_english, vietnam_datetime_short,
 };
@@ -10,7 +11,7 @@ use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_rol
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use time::{Duration, OffsetDateTime, PrimitiveDateTime};
@@ -84,12 +85,6 @@ const MARKER_IDS: &[&str] = &[
     "extraction",
     "fracture",
 ];
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PatientScopeQuery {
-    pub patient_id: Option<String>,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -353,7 +348,7 @@ enum PatientAccessMode {
     ClinicScoped,
 }
 
-fn resolve_patient_access_mode(auth: &AuthContext) -> PatientAccessMode {
+fn resolve_access_mode(auth: &AuthContext) -> PatientAccessMode {
     if auth.session.role == AppRole::Patient {
         PatientAccessMode::PatientPortal
     } else if has_any_role(auth.session.role_context(), APPOINTMENT_ACCESS_ROLES) {
@@ -363,7 +358,7 @@ fn resolve_patient_access_mode(auth: &AuthContext) -> PatientAccessMode {
     }
 }
 
-async fn query_with_patient_access(
+async fn query_with_access(
     db: &deadpool_postgres::Object,
     auth: &AuthContext,
     now: OffsetDateTime,
@@ -377,7 +372,7 @@ async fn query_with_patient_access(
     let clinic_ids = &auth.accessible_clinic_ids;
     let extra_clause = extra_where.map_or_else(String::new, |clause| format!("{clause} AND "));
 
-    let rows = match resolve_patient_access_mode(auth) {
+    let rows = match resolve_access_mode(auth) {
         PatientAccessMode::PatientPortal => {
             let sql = format!(
                 r#"{select_and_from}
@@ -476,7 +471,7 @@ pub async fn clinical_workspace(
     let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
 
-    let patient_rows = query_with_patient_access(
+    let patient_rows = query_with_access(
         &db,
         &auth,
         now,
@@ -648,7 +643,7 @@ pub async fn treatment_workspace(
     let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
 
-    let patient_rows = query_with_patient_access(
+    let patient_rows = query_with_access(
         &db,
         &auth,
         now,
@@ -800,7 +795,7 @@ pub async fn journey_records_workspace(
     let patient_id = non_empty(query.patient_id.as_deref());
     let db = state.pool.get().await?;
 
-    let state_rows = query_with_patient_access(
+    let state_rows = query_with_access(
         &db,
         &auth,
         now,
@@ -839,7 +834,7 @@ pub async fn journey_records_workspace(
         })
         .collect();
 
-    let odontogram_rows = query_with_patient_access(
+    let odontogram_rows = query_with_access(
         &db,
         &auth,
         now,
@@ -920,7 +915,7 @@ pub async fn journey_records_workspace(
         })
         .collect();
 
-    let comment_rows = query_with_patient_access(
+    let comment_rows = query_with_access(
         &db,
         &auth,
         now,

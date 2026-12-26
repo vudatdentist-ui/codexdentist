@@ -893,3 +893,120 @@ pub(crate) fn extension_for(file_name: &str, mime_type: &str) -> String {
     }
     extension_from_name(file_name)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use super::*;
+    #[test]
+    fn magic_byte_and_active_content_validation_blocks_spoofed_uploads() {
+        let valid_png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00];
+        assert!(
+            validate_upload_content(&valid_png, PatientFileKind::Image, "xray.png", "image/png")
+                .is_ok()
+        );
+        assert!(
+            validate_upload_content(&valid_png, PatientFileKind::Image, "xray.jpg", "image/jpeg")
+                .is_err()
+        );
+
+        let svg_payload =
+            b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>";
+        assert!(
+            validate_upload_content(svg_payload, PatientFileKind::Image, "x.png", "image/png")
+                .is_err()
+        );
+
+        let html_payload = b"  <!DOCTYPE html><html><script>evil()</script></html>";
+        assert!(
+            validate_upload_content(
+                html_payload,
+                PatientFileKind::Pdf,
+                "consent.pdf",
+                "application/pdf"
+            )
+            .is_err()
+        );
+
+        let valid_pdf = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n";
+        assert!(
+            validate_upload_content(
+                valid_pdf,
+                PatientFileKind::Pdf,
+                "consent.pdf",
+                "application/pdf"
+            )
+            .is_ok()
+        );
+
+        let fake_pdf = b"NOT-A-PDF-HEADER";
+        assert!(
+            validate_upload_content(
+                fake_pdf,
+                PatientFileKind::Pdf,
+                "consent.pdf",
+                "application/pdf"
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn path_traversal_segments_are_rejected_and_local_roundtrip_verifies_sha256() {
+        assert!(parse_safe_storage_segments("../etc/passwd").is_err());
+        assert!(parse_safe_storage_segments("patient-files/../../secret").is_err());
+        assert!(parse_safe_storage_segments("/absolute/path.png").is_err());
+        assert!(parse_safe_storage_segments("org_1/pat_1/file\0.png").is_err());
+        assert!(parse_safe_storage_segments("C:/Windows/win.ini").is_err());
+
+        let unique = generate_id("test_pf_").unwrap();
+        let root = std::env::temp_dir().join(unique);
+        fs::create_dir_all(&root).unwrap();
+
+        let key = "patient-files/org_1/pat_1/pfile_1-abc.pdf";
+        let payload = b"%PDF-1.7\npatient-record-bytes";
+        let written = write_private_local_file(&root, key, payload).unwrap();
+        assert!(written.starts_with(fs::canonicalize(&root).unwrap()));
+
+        let read_back = read_private_local_file(&root, key).unwrap();
+        assert_eq!(read_back, payload);
+
+        let digest = compute_sha256_hex(payload);
+        assert!(verify_sha256_constant_time(&read_back, &digest));
+        assert!(!verify_sha256_constant_time(b"tampered", &digest));
+
+        delete_private_local_file(&root, key).unwrap();
+        assert!(read_private_local_file(&root, key).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_inside_the_private_folder_cannot_redirect_a_read_or_a_write() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(generate_id("test_link_").unwrap());
+        let (root, outside) = (base.join("private"), base.join("outside"));
+        fs::create_dir_all(root.join("org_1")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("untouched.txt"), "synthetic").unwrap();
+        symlink(&outside, root.join("org_1/linked")).unwrap();
+        symlink(outside.join("untouched.txt"), root.join("org_1/file.txt")).unwrap();
+
+        for key in [
+            "org_1/linked/injected.pdf",
+            "org_1/linked",
+            "org_1/file.txt",
+        ] {
+            assert!(write_private_local_file(&root, key, b"%PDF-1.7").is_err());
+        }
+        for key in ["org_1/linked/untouched.txt", "org_1/file.txt"] {
+            assert!(read_private_local_file(&root, key).is_err());
+        }
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
+        assert_eq!(
+            fs::read(outside.join("untouched.txt")).unwrap(),
+            b"synthetic"
+        );
+        fs::remove_dir_all(&base).unwrap();
+    }
+}

@@ -178,6 +178,20 @@ pub fn advisory_lock_key(namespace: &str, resource_id: &str) -> i64 {
     i64::from_be_bytes(bytes)
 }
 
+/// `LAB-20260105-1A2B3C4D`
+pub fn generate_dated_code(prefix: &str, now: OffsetDateTime) -> ApiResult<String> {
+    let mut bytes = [0u8; 4];
+    getrandom::fill(&mut bytes).map_err(|err| ApiError::from_internal("dated_code_random", err))?;
+    let suffix = hex::encode_upper(bytes);
+    let date = now.date();
+    let month: u8 = date.month().into();
+    Ok(format!(
+        "{prefix}-{:04}{month:02}{:02}-{suffix}",
+        date.year(),
+        date.day()
+    ))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -223,5 +237,11 @@ mod tests {
         let other = advisory_lock_key("invoice", "inv_2");
         assert_eq!(first, second);
         assert_ne!(first, other);
+    }
+
+    #[test]
+    fn database_actor_id_strips_demo_prefix() {
+        assert_eq!(database_actor_id("demo-owner"), None);
+        assert_eq!(database_actor_id("user-123"), Some("user-123"));
     }
 }

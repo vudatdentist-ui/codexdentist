@@ -1,4 +1,5 @@
 use crate::AppState;
+use crate::access::find_accessible_patient;
 use crate::dates::iso_utc;
 use crate::db::{
     AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
@@ -6,7 +7,6 @@ use crate::db::{
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{decimal_text, non_empty};
-use crate::patient_access::find_accessible_patient;
 use crate::permissions::{ActionKey, AppRole, ViewKey};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
