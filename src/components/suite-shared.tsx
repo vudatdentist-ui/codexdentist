@@ -1,9 +1,8 @@
 "use client";
-import { uiText, displayStatus, } from "./suite-copy";
+import { uiText } from "./suite-copy";
 import dynamic from "next/dynamic";
-import { useAppLanguage, type Language } from "@/components/AppLanguage";
+import { type Language } from "@/components/AppLanguage";
 import { type ViewKey } from "@/lib/permissions";
-import { StatusPill as BaseStatusPill } from "@/shared/ui";
 import { readBrowserStorage, writeBrowserStorage, removeBrowserStorage } from "@/shared/browser/storage";
 export const Dashboard = dynamic(() => import("@/modules/dashboard/Dashboard").then((module) => module.Dashboard));
 export const ScheduleBoard = dynamic(() => import("@/modules/schedule/ScheduleBoard").then((module) => module.ScheduleBoard));
@@ -25,7 +24,7 @@ export const StaffPayrollPanel = dynamic(() => import("@/modules/staff/StaffPayr
 export const SettingsPanel = dynamic(() => import("@/modules/settings/SettingsPanel").then((module) => module.SettingsPanel));
 export { languageStorageKey } from "@/shared/browser/preferences";
 export const chainScopeStorageKey = "codexmed.chainScope";
-export const actionScrollStorageKey = "codexmed.actionScroll";
+const actionScrollStorageKey = "codexmed.actionScroll";
 export type JourneyReceiptMethod = "cash" | "card" | "bank_transfer";
 export type JourneyReceipt = {
     id: string;
@@ -82,16 +81,9 @@ export { shouldKeepActionNotice } from "@/lib/action-notices";
 export function titleFor(view: ViewKey, language: Language) {
     return uiText[language].titles[view];
 }
-
-export function StatusPill({ status }: {
-    status: string;
-}) {
-    const { language } = useAppLanguage();
-    return (<BaseStatusPill label={displayStatus(status, language)} status={status}/>);
-}
-export { padCodeNumber, stableNumberFromText, patientCodeFor, patientClassCodeFor, patientGenderLabel, patientLeadSourceOptions } from "@/lib/patient-presentation";
+export { patientCodeFor } from "@/lib/patient-presentation";
 export { normalizeSearchText } from "@/shared/search";
-export { type UiText, uiText, workspaceText, statusText, displayStatus, journeyTopbarText, billingTopbarText } from "./suite-copy";
-export { type PatientSearchRecord, PatientSearchCombobox, JourneyPatientMenu, patientSearchDisplayLabel, patientLeadSourceLabel, isJourneyTodayAppointment, patientVisitSortValue, patientMatchesExactSelectorSearch, patientSearchMatches, patientSearchRank } from "./SuitePatientControls";
+export { uiText, workspaceText, journeyTopbarText, billingTopbarText } from "./suite-copy";
+export { type PatientSearchRecord, PatientSearchCombobox, JourneyPatientMenu, patientSearchMatches } from "./SuitePatientControls";
 
 export { matchesChartSearch } from "@/shared/search";

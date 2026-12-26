@@ -159,7 +159,7 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
             toothSelectionSource.current.stateId === stateId) return;
         toothSelectionSource.current = { patientId: selectedPatientKey, stateId };
         setSelectedTeeth(selectedJourneyState?.odontogramTeeth ?? []);
-    }, [selectedJourneyState?.id, selectedPatientKey]);
+    }, [selectedJourneyState?.id, selectedJourneyState?.odontogramTeeth, selectedPatientKey]);
     const selectedCrmActivities = crmWorkspace?.activities.filter((activity) => activity.patientId === selectedPatientKey) ??
         [];
     const selectedAppointments = visibleAppointments.filter((appointment) => appointment.patientId === selectedPatientKey);

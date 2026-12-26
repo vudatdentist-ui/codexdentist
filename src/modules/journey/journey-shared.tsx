@@ -9,12 +9,11 @@ import { receiptMethodLabel } from "@/lib/billing-presentation";
 import { padCodeNumber, patientCodeFor } from "@/lib/patient-presentation";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { StatusPill as BaseStatusPill } from "@/shared/ui";
-import { invoiceBalanceAmount, isCollectableInvoiceStatus } from "@/lib/billing-calculations";
-import { type Invoice, type Patient } from "@/lib/data";
+import { type Patient } from "@/lib/data";
 import { formatJourneyTimelineDay, journeyTimelineDayKey } from "@/lib/journey-timeline";
 import type { ServiceStepSummary } from "@/lib/services-types";
 import { type DentalServiceCatalogItem } from "@/lib/service-catalog";
-export const statusText: Record<Language, Record<string, string>> = {
+const statusText: Record<Language, Record<string, string>> = {
     vi: {
         "Active": "Đang hoạt động",
         "Inactive": "Ngừng hoạt động",
@@ -196,7 +195,7 @@ export function timelineFileKindLabel(kind: string | null | undefined, language:
     };
     return kind ? labels[kind]?.[language] ?? kind : "";
 }
-export function noticeText(notice: string | null, language: Language) {
+function noticeText(notice: string | null, language: Language) {
     const notices: Record<string, Record<Language, string>> = {
         "clinical-created": {
             vi: "Đã thêm thông tin khám và kế hoạch vào timeline.",
@@ -229,12 +228,6 @@ export function noticeText(notice: string | null, language: Language) {
 export function useNoticeText(notice: string | null) {
     const { language } = useAppLanguage();
     return noticeText(notice, language);
-}
-export function invoiceBalance(invoice: Invoice) {
-    return invoiceBalanceAmount(invoice.amount, invoice.paidAmount);
-}
-export function isCollectableInvoice(invoice: Invoice) {
-    return isCollectableInvoiceStatus(invoice.status);
 }
 export type JourneyReceiptMethod = "cash" | "card" | "bank_transfer";
 export type JourneyReceipt = {
@@ -273,7 +266,7 @@ export const archTargets = [
     { id: "ARCH_BOTH", label: "HAI HÀM", labelEn: "BOTH ARCHES" },
     { id: "TOOTH_GROUP", label: "NHÓM RĂNG", labelEn: "TOOTH GROUP" },
 ] as const;
-export const archTargetIds: ReadonlySet<string> = new Set(archTargets.map((target) => target.id));
+const archTargetIds: ReadonlySet<string> = new Set(archTargets.map((target) => target.id));
 export function isArchTarget(target: string) {
     return archTargetIds.has(target);
 }
@@ -395,7 +388,7 @@ export function serviceCatalogOptionName(service: Pick<JourneyServiceCatalogOpti
     return language === "en" ? service.nameEn || service.name : service.name;
 }
 
-export function serviceSequenceFromInstanceCode(serviceCode: string | undefined, catalogCode: string) {
+function serviceSequenceFromInstanceCode(serviceCode: string | undefined, catalogCode: string) {
     if (!serviceCode) {
         return null;
     }
@@ -417,7 +410,7 @@ export function nextServiceSequence(services: JourneyServiceRow[], patientId: st
 export function createServiceInstanceCode(patient: Pick<Patient, "id" | "patientCode"> | null | undefined, catalogCode: string, sequence: number) {
     return `${patientCodeFor(patient)}-${catalogCode}${padCodeNumber(sequence, 2)}`;
 }
-export function formatServiceInstanceCode(serviceCode: string) {
+function formatServiceInstanceCode(serviceCode: string) {
     const [patientCode, servicePart] = serviceCode.split("-");
     return patientCode && servicePart ? `${patientCode} • ${servicePart}` : serviceCode;
 }
@@ -470,7 +463,7 @@ export type JourneyTimelineEvent = {
     imageName?: string;
     imageUrl?: string;
 };
-export type JourneyTimelineDayGroup = {
+type JourneyTimelineDayGroup = {
     id: string;
     label: string;
     events: JourneyTimelineEvent[];
@@ -544,7 +537,7 @@ export function journeyDate(value: string) {
         dateStyle: "short",
     }).format(date);
 }
-export { padCodeNumber, stableNumberFromText, patientCodeFor, patientClassCodeFor } from "@/lib/patient-presentation";
+export { patientCodeFor, patientClassCodeFor } from "@/lib/patient-presentation";
 export { serviceProgressIsCancelled, serviceProgressPercent, serviceProgressLabelFromPercent } from "@/lib/service-presentation";
 export { normalizeSearchText } from "@/shared/search";
 export { journeyText } from "./journey-copy";
@@ -552,11 +545,3 @@ export { journeyText } from "./journey-copy";
 export { matchesChartSearch } from "@/shared/search";
 
 export { receiptMethodLabel } from "@/lib/billing-presentation";
-
-export { normalizeCodeText } from "@/lib/billing-presentation";
-
-export { legacyServiceCatalogCodes } from "@/lib/billing-presentation";
-
-export { serviceCatalogCodeFromName } from "@/lib/billing-presentation";
-
-export { journeyServiceCatalogCode } from "@/lib/billing-presentation";

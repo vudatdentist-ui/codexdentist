@@ -706,7 +706,7 @@ async function createImageVariants(input: {
     return {};
   }
 
-  let sharp: any;
+  let sharp: typeof import("sharp").default;
 
   try {
     const sharpPackageName = "sharp";

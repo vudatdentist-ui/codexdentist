@@ -46,7 +46,7 @@ export function workspaceMessageText(message: string | null | undefined, languag
   return viMessages[message] ?? message;
 }
 
-export function noticeText(notice: string | null, language: Language) {
+function noticeText(notice: string | null, language: Language) {
   const notices: Record<string, Record<Language, string>> = {
     "staff-payroll-created": { vi: "Đã tạo bảng lương từ accrual đã phát sinh.", en: "Payroll run created from earned accruals." },
     "staff-payroll-approved": { vi: "Đã duyệt bảng lương.", en: "Payroll run approved." },
@@ -86,7 +86,7 @@ export function useNoticeText(notice: string | null) {
   return noticeText(notice, language);
 }
 
-export const statusText: Record<Language, Record<string, string>> = {
+const statusText: Record<Language, Record<string, string>> = {
   vi: {
     DRAFT: "Nháp", APPROVED: "Đã duyệt", PAID: "Đã chi trả", VOIDED: "Đã hủy",
     EARNED: "Đã phát sinh", OPEN: "Đang mở", CLOSED: "Đã đóng", NORMAL: "Bình thường",

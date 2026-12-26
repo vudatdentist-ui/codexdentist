@@ -1,7 +1,7 @@
 import type { ViewKey } from "@/lib/permissions";
 
 export type StoryLanguage = "vi" | "en";
-export type WorkspaceChapter = "day" | "care" | "practice" | "team";
+type WorkspaceChapter = "day" | "care" | "practice" | "team";
 type Copy = Record<StoryLanguage, string>;
 type Story = { chapter: WorkspaceChapter; label: Copy; title: Copy };
 const c = (vi: string, en: string): Copy => ({ vi, en });

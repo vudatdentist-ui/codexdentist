@@ -1,4 +1,4 @@
-export type PatientSelectionState = "ready" | "unselected" | "empty" | "unavailable" | "invalid" | "loading";
+type PatientSelectionState = "ready" | "unselected" | "empty" | "unavailable" | "invalid" | "loading";
 
 export function resolvePatientSelection({ available, patientIds, selectedPatientId, requestedPatientId }: {
   available: boolean;

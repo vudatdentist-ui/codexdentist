@@ -45,7 +45,6 @@ function InvoicePayment({ patientId, invoiceNo, balance, language }: Props) {
     {data && <div className={styles.order}>
       <p role="status" className={styles.note}>{vi ? "Hướng dẫn đã tạo; chưa xác nhận thanh toán." : "Instructions generated; payment is unconfirmed."}</p>
       {/* Local data URL only: no bank information is sent to an image service. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={image} width={320} height={320} style={{ width: "100%", maxWidth: 320, height: "auto", display: "block", margin: "16px auto" }} alt={vi ? "Mã QR hướng dẫn chuyển khoản" : "Bank transfer instructions QR"} />
       <dl className={styles.description} style={{ overflowWrap: "anywhere" }}>
         <dt>{vi ? "Ngân hàng (BIN)" : "Bank BIN"}</dt><dd>{data.bankBin}</dd>

@@ -175,6 +175,7 @@ Run before and after every non-trivial phase/change:
 ```bash
 npm run encoding:check
 npm run typecheck
+npm run lint
 npm run agent:audit
 npm run test:security
 npm run test:tenant
@@ -285,6 +286,7 @@ Commands:
 ```bash
 npm run encoding:check
 npm run typecheck
+npm run lint
 npm run agent:audit
 ```
 
@@ -359,6 +361,7 @@ Before real patient data or a production release after migration batches, run th
 ```bash
 npm run encoding:check
 npm run typecheck
+npm run lint
 npm run agent:audit
 npm run build
 npm run test:smoke

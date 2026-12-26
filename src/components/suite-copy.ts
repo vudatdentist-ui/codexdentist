@@ -686,7 +686,7 @@ export const workspaceText = {
         },
     },
 } as const;
-export const statusText: Record<Language, Record<string, string>> = {
+const statusText: Record<Language, Record<string, string>> = {
     vi: {
         "Active": "Đang hoạt động",
         "Inactive": "Ngừng hoạt động",

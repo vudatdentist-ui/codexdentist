@@ -207,7 +207,7 @@ export function AccountingPanel({
           budgetTab: "Budgets",
         };
   const workspace = accountingWorkspace;
-  const categories = workspace?.categories ?? [];
+  const categories = useMemo(() => workspace?.categories ?? [], [workspace?.categories]);
   const expenseCategories = categories.filter((category) => category.kind === "EXPENSE");
   const [entryKind, setEntryKind] = useState<"INCOME" | "EXPENSE" | "TRANSFER">("EXPENSE");
   const [ledgerQuery, setLedgerQuery] = useState("");

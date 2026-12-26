@@ -133,7 +133,7 @@ export function ScheduleBoard({
   const formClinics = scheduleWorkspace?.clinics.filter(
     (clinic) => visibleClinicIds.has(clinic.id) && clinicIsActive(clinic),
   );
-  const formPatients = scheduleWorkspace?.patients ?? [];
+  const formPatients = useMemo(() => scheduleWorkspace?.patients ?? [], [scheduleWorkspace?.patients]);
   const formProviders = scheduleWorkspace?.providers.filter((provider) =>
     provider.clinicIds.some((clinicId) => visibleClinicIds.has(clinicId)),
   );

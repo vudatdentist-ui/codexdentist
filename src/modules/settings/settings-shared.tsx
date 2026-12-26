@@ -115,7 +115,7 @@ export const auditTrail = [
     "Billing exported overdue invoice list",
     "Area manager changed chair hours for Da Nang",
 ];
-export const statusText: Record<Language, Record<string, string>> = {
+const statusText: Record<Language, Record<string, string>> = {
     vi: {
         Active: "Đang hoạt động",
         Inactive: "Ngừng hoạt động",
@@ -142,7 +142,7 @@ export function StatusPill({ status }: {
 export function workspaceMessageText(message: string | null | undefined, _language: Language) {
     return message;
 }
-export const settingsNotices: Record<Language, Record<string, string>> = {
+const settingsNotices: Record<Language, Record<string, string>> = {
     vi: {
         "settings-chair-created": "Đã thêm ghế điều trị.",
         "settings-chair-updated": "Đã cập nhật ghế điều trị.",
@@ -254,7 +254,6 @@ export function useNoticeText(notice: string | null) {
     const { language } = useAppLanguage();
     return notice ? settingsNotices[language][notice] ?? notice : null;
 }
-export { patientLeadSourceOptions } from "@/lib/patient-presentation";
 export { normalizeSearchText } from "@/shared/search";
 export function sourceCommissionSourceOptions(language: Language) {
     return language === "vi"

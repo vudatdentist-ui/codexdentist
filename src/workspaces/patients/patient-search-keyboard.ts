@@ -8,7 +8,7 @@ type LookupKey = {
   shiftKey?: boolean;
 };
 
-export type PatientLookupCommand = "next" | "previous" | "select" | "dismiss" | "leave";
+type PatientLookupCommand = "next" | "previous" | "select" | "dismiss" | "leave";
 
 export function patientLookupCommand(event: LookupKey): PatientLookupCommand | null {
   if (event.isComposing || event.keyCode === 229) return null;

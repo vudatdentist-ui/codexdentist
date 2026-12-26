@@ -17,6 +17,7 @@ export function BankTransferSettingsPanel({ language = "vi" }: { language?: "vi"
       .then(async response => { if (!response.ok) throw new Error(); return response.json() as Promise<BankTransferSettings>; })
       .then(value => { if (mounted.current && generation.current === version) { setData(value); setClinic(value.canManageOrganization ? "organization" : value.clinics[0]?.id ?? ""); } })
       .catch(() => { if (mounted.current && generation.current === version) setError(true); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a counter, not a DOM ref: the latest value is the one to retire
     return () => { mounted.current = false; generation.current++; };
   }, []);
   const clinicId = clinic === "organization" ? null : clinic;

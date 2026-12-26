@@ -8,7 +8,7 @@ export type PatientSearchRecord = Pick<Patient, "id" | "name" | "phone"> & Parti
 export function patientSearchDisplayLabel(patient: PatientSearchRecord) {
     return `${patientCodeFor(patient)} - ${patient.name} - ${patient.phone}`;
 }
-export function patientLeadSourceLabel(source: string | null | undefined, language: Language) {
+function patientLeadSourceLabel(source: string | null | undefined, language: Language) {
     const normalizedSource = String(source ?? "WALK_IN").toUpperCase();
     return (patientLeadSourceOptions(language).find((option) => option.value === normalizedSource)
         ?.label ?? normalizedSource);
@@ -33,7 +33,7 @@ export function patientVisitSortValue(patient: PatientSearchRecord) {
     }
     return stableNumberFromText(patient.id, 100000);
 }
-export function patientMatchesExactSelectorSearch(patient: PatientSearchRecord, query: string) {
+function patientMatchesExactSelectorSearch(patient: PatientSearchRecord, query: string) {
     return matchesChartSearch(query, [
         patient.name,
         patient.phone,
@@ -67,7 +67,7 @@ export function patientSearchMatches(patients: PatientSearchRecord[], query: str
         .sort((left, right) => left.rank - right.rank || left.index - right.index)
         .map((item) => item.patient);
 }
-export function patientSearchRank(patient: PatientSearchRecord, query: string) {
+function patientSearchRank(patient: PatientSearchRecord, query: string) {
     const name = normalizeSearchText(patient.name);
     const phone = normalizeSearchText(patient.phone);
     const code = normalizeSearchText(patientCodeFor(patient));

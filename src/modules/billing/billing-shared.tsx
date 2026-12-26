@@ -30,7 +30,7 @@ export const billingJourneyServiceFilters: BillingJourneyServiceFilter[] = [
     "complete",
     "cancelled",
 ];
-export const statusText: Record<Language, Record<string, string>> = {
+const statusText: Record<Language, Record<string, string>> = {
     vi: {
         Draft: "Nháp",
         Open: "Đang mở",
@@ -144,7 +144,7 @@ export function vietnamDateKey(value: Date | string | number) {
         year: "numeric",
     }).format(date);
 }
-export function vietnamDateParts(value: Date) {
+function vietnamDateParts(value: Date) {
     const parts = new Intl.DateTimeFormat("en-CA", {
         day: "2-digit",
         month: "2-digit",
@@ -205,7 +205,7 @@ export function isCollectableInvoice(invoice: Invoice) {
 }
 export type JourneyReceiptMethod = "cash" | "card" | "bank_transfer";
 export type JourneyCollectionMethod = JourneyReceiptMethod | "credit_balance";
-export function isJourneyReceiptMethod(value: unknown): value is JourneyReceiptMethod {
+function isJourneyReceiptMethod(value: unknown): value is JourneyReceiptMethod {
     return value === "cash" || value === "card" || value === "bank_transfer";
 }
 export function isJourneyCollectionMethod(value: unknown): value is JourneyCollectionMethod {
@@ -230,7 +230,7 @@ export type JourneyCreditAllocation = {
     amount: number;
     allocatedAt: number;
 };
-export function journeyStableLedgerHash(value: string) {
+function journeyStableLedgerHash(value: string) {
     let hash = 0;
     for (const char of value) {
         hash = Math.imul(31, hash) + char.charCodeAt(0);
@@ -239,12 +239,6 @@ export function journeyStableLedgerHash(value: string) {
 }
 export function journeyInvoiceIdForService(serviceId: string) {
     return `JRN-${journeyStableLedgerHash(serviceId)}`;
-}
-export function journeyReceiptIdForService(serviceId: string, collectedAt: number) {
-    return `RCT-${journeyInvoiceIdForService(`${serviceId}-${collectedAt}`)}`;
-}
-export function journeyCreditAllocationIdForService(serviceId: string, allocatedAt: number) {
-    return `CRA-${journeyInvoiceIdForService(`${serviceId}-${allocatedAt}`)}`;
 }
 
 export function collectionMethodLabel(method: JourneyCollectionMethod, language: Language) {
@@ -302,10 +296,10 @@ export type JourneyServiceRow = {
     source: "odontogram" | "plan" | "database";
 };
 
-export function createServiceInstanceCode(patient: Pick<Patient, "id" | "patientCode"> | null | undefined, catalogCode: string, sequence: number) {
+function createServiceInstanceCode(patient: Pick<Patient, "id" | "patientCode"> | null | undefined, catalogCode: string, sequence: number) {
     return `${patientCodeFor(patient)}-${catalogCode}${padCodeNumber(sequence, 2)}`;
 }
-export function formatServiceInstanceCode(serviceCode: string) {
+function formatServiceInstanceCode(serviceCode: string) {
     const [patientCode, servicePart] = serviceCode.split("-");
     return patientCode && servicePart ? `${patientCode} • ${servicePart}` : serviceCode;
 }
@@ -515,18 +509,10 @@ export const billingText = {
     },
 } as const;
 
-export { padCodeNumber, stableNumberFromText, patientCodeFor, patientClassCodeFor } from "@/lib/patient-presentation";
+export { patientCodeFor, patientClassCodeFor } from "@/lib/patient-presentation";
 export { serviceProgressPercent, serviceProgressIsCancelled, serviceProgressLabelFromPercent } from "@/lib/service-presentation";
 export { normalizeSearchText } from "@/shared/search";
 
 export { matchesChartSearch } from "@/shared/search";
 
 export { receiptMethodLabel } from "@/lib/billing-presentation";
-
-export { normalizeCodeText } from "@/lib/billing-presentation";
-
-export { legacyServiceCatalogCodes } from "@/lib/billing-presentation";
-
-export { serviceCatalogCodeFromName } from "@/lib/billing-presentation";
-
-export { journeyServiceCatalogCode } from "@/lib/billing-presentation";

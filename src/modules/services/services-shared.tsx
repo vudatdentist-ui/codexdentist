@@ -8,7 +8,7 @@ export function workspaceMessageText(message: string | null | undefined, _langua
   return message;
 }
 
-export function noticeText(notice: string | null, language: Language) {
+function noticeText(notice: string | null, language: Language) {
   const notices: Record<string, Record<Language, string>> = {
     "services-service-saved": { vi: "\u0110\u00e3 l\u01b0u d\u1ecbch v\u1ee5.", en: "Service saved." },
     "services-policy-saved": { vi: "\u0110\u00e3 l\u01b0u ch\u00ednh s\u00e1ch l\u01b0\u01a1ng.", en: "Pay policy saved." },
