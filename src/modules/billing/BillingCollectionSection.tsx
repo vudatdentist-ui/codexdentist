@@ -2,7 +2,7 @@
 import { WalletCards } from "lucide-react";
 import { issueServiceInvoiceAction, recordServiceReceiptAction, recordServiceReceiptAndInvoiceAction } from "@/app/(app)/billing/actions";
 import { MoneyInput } from "@/components/MoneyInput";
-import { EmptyState, PanelHeader } from "@/components/suite-primitives";
+import { Button, EmptyState, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { displayStatus, StatusPill, JourneyCollectionMethod, serviceProgressPercent, serviceProgressIsCancelled, displayServiceInstanceCode } from "./billing-shared";
 import type { BillingPanelModel } from "./billing-model";
@@ -137,15 +137,15 @@ export function BillingCollectionSection(model: Pick<BillingPanelModel, "bt" | "
                       <input name="treatmentServiceId" type="hidden" value={service.id}/>
                       <input name="method" type="hidden" value="credit_balance"/>
                       <MoneyInput aria-label={bt.collectionAmount} name="amount" value={receiptDraft.amount} onValueChange={(amount) => updateReceiptDraft(service.id, { amount })} placeholder={isCreditMethod ? bt.allocationAmount : bt.collectionAmount}/>
-                      <button className="secondary-button" type="submit" data-action-kind="receipt" value="receipt" disabled={!canMutate || actionDisabled}>
+                      <Button type="submit" data-action-kind="receipt" value="receipt" disabled={!canMutate || actionDisabled}>
                         {bt.allocateFromBalance}
-                      </button>
-                      <button className="primary-button" type="submit" data-action-kind="receipt_and_invoice" value="receipt_and_invoice" formAction={recordServiceReceiptAndInvoiceAction} disabled={!canMutate || recordAndInvoiceDisabled}>
+                      </Button>
+                      <Button variant="primary" type="submit" data-action-kind="receipt_and_invoice" value="receipt_and_invoice" formAction={recordServiceReceiptAndInvoiceAction} disabled={!canMutate || recordAndInvoiceDisabled}>
                         {bt.allocateAndInvoiceFromBalance}
-                      </button>
-                      <button className="secondary-button" type="submit" data-action-kind="issue_invoice" value="issue_invoice" formAction={issueServiceInvoiceAction} disabled={!canMutate || uninvoicedAmount <= 0}>
+                      </Button>
+                      <Button type="submit" data-action-kind="issue_invoice" value="issue_invoice" formAction={issueServiceInvoiceAction} disabled={!canMutate || uninvoicedAmount <= 0}>
                         {invoiceActionLabel}
-                      </button>
+                      </Button>
                     </form>)}
                 </article>);
         })) : (<EmptyState label={bt.emptyServices}/>)}

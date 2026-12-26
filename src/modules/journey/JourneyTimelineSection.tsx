@@ -3,7 +3,7 @@ import { CalendarDays, CheckCircle2, FileText, MessageSquareText, } from "lucide
 import { lockClinicalNoteAction } from "@/app/(app)/clinical/actions";
 import { updatePatientFileGovernanceAction } from "@/app/(app)/patient-files/actions";
 import { createJourneyCommentAction, } from "@/app/(app)/journey/actions";
-import { EmptyState, PanelHeader } from "@/components/suite-primitives";
+import { Button, EmptyState, PanelHeader } from "@/shared/ui";
 import { formatJourneyTimelineDateTime, formatJourneyTimelineTime, journeyTimelineTimestamp } from "@/lib/journey-timeline";
 import { displayStatus, statusClass, StatusPill, timelineFileKind, journeyTimelineFilters } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
@@ -54,10 +54,10 @@ export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt
                         }
                     }}>
                             <input name="noteId" type="hidden" value={note.id}/>
-                            <button className="secondary-button" type="submit">
+                            <Button type="submit">
                               <CheckCircle2 size={16}/>
                               {jt.timeline.completeNote}
-                            </button>
+                            </Button>
                           </form>)}
                       </article>))}
                   </div>
@@ -161,10 +161,10 @@ export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt
               {commentAttachments.length > 0 && (<div className="timeline-attachment-list">
                   {commentAttachments.map((attachment) => renderTimelineAttachment(attachment, "preview"))}
                 </div>)}
-              <button className="primary-button" type="submit" disabled={!journeyRecordsReady}>
+              <Button variant="primary" type="submit" disabled={!journeyRecordsReady}>
                 <MessageSquareText size={16}/>
                 {jt.timeline.postComment}
-              </button>
+              </Button>
             </form>
           </section>);
 }

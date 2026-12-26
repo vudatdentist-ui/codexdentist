@@ -7,7 +7,7 @@ import { completeWorkItemAction, createWorkItemAction, retryFailedNotificationAc
 import { useAppLanguage } from "@/components/AppLanguage";
 import { NotificationComposer } from "@/components/WorkspaceNotifications";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, PanelHeader, StatusPill } from "@/components/suite-primitives";
+import { Button, EmptyState, PanelHeader, StatusPill } from "@/shared/ui";
 import { formatVnd, type Appointment, type Clinic } from "@/lib/data";
 import type { DashboardWorkspace } from "@/lib/dashboard-types";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
@@ -76,8 +76,8 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
         <div className="day-task-list">{items.slice(0, 12).map(item => <article className="day-task" key={item.id}>
           <strong>{item.title}</strong><p>{item.detail}</p><small>{[item.patientName, item.clinicName, item.assignedToName, item.dueAt].filter(Boolean).join(" · ")}</small>
           <div className="day-task-actions"><StatusPill status={item.priority} label={status(item.priority)} />
-            {item.kind === "notification" && item.status === "FAILED" && item.sourceId ? <form action={retryFailedNotificationAction}><input name="notificationId" type="hidden" value={item.sourceId} /><button className="secondary-button compact-button" type="submit" disabled={!taskInboxWorkspace?.canMutate}>{text("Gửi lại", "Retry notification")}</button></form>
-            : item.actionable && item.sourceId ? <form action={completeWorkItemAction}><input name="workItemId" type="hidden" value={item.sourceId} /><button className="secondary-button compact-button" type="submit" disabled={!taskInboxWorkspace?.canMutate}><CheckCircle2 size={15} aria-hidden="true" />{text("Hoàn tất", "Complete")}</button></form>
+            {item.kind === "notification" && item.status === "FAILED" && item.sourceId ? <form action={retryFailedNotificationAction}><input name="notificationId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}>{text("Gửi lại", "Retry notification")}</Button></form>
+            : item.actionable && item.sourceId ? <form action={completeWorkItemAction}><input name="workItemId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}><CheckCircle2 size={15} aria-hidden="true" />{text("Hoàn tất", "Complete")}</Button></form>
             : <Link className="workspace-text-link" href={item.href}>{text("Mở công việc", "Open task")}<ArrowRight size={15} aria-hidden="true" /></Link>}
           </div>
         </article>)}</div>
@@ -92,7 +92,7 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
         <label>{text("Người phụ trách", "Assignee")}<select name="assignedToId"><option value="">{text("Chọn người phụ trách", "Select assignee")}</option>{taskInboxWorkspace.users.map(user => <option key={user.id} value={user.id}>{user.fullName}</option>)}</select></label>
         <label>{text("Mức ưu tiên", "Priority")}<select name="priority" defaultValue="medium">{["high", "medium", "low"].map(value => <option key={value} value={value}>{status(value)}</option>)}</select></label>
         <label>{text("Hạn xử lý", "Due date")}<input name="dueAt" type="date" /></label><label>{text("Ghi chú", "Notes")}<input name="detail" /></label>
-        <button className="primary-button" type="submit">{text("Giao công việc", "Assign task")}</button>
+        <Button variant="primary" type="submit">{text("Giao công việc", "Assign task")}</Button>
       </form></details>
       <details><summary>{text("Gửi thông báo cho đội ngũ", "Send a team notification")}</summary><NotificationComposer currentPath="/dashboard" language={language} workspace={taskInboxWorkspace} /></details>
     </section>}

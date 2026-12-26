@@ -2,6 +2,7 @@ import { LockKeyhole } from "lucide-react";
 import styles from "./LoginPage.module.css";
 import { demoAuthEnabled } from "@/lib/env";
 import { forgotPasswordAction, loginAction } from "./actions";
+import { Button } from "@/shared/ui";
 
 type LoginPageProps = {
   searchParams?: Promise<{
@@ -71,10 +72,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               required
             />
           </label>
-          <button className="primary-button" type="submit">
+          <Button variant="primary" type="submit">
             <LockKeyhole size={16} />
             Đăng nhập
-          </button>
+          </Button>
         </form>
 
         <details className="forgot-password-panel">
@@ -89,9 +90,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
                 required
               />
             </label>
-            <button className="secondary-button" type="submit">
+            <Button type="submit">
               Gửi liên kết đặt lại mật khẩu
-            </button>
+            </Button>
           </form>
         </details>
 

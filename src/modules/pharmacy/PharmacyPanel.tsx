@@ -7,7 +7,7 @@ import { normalizeSearchText } from "@/shared/search";
 import { patientCodeFor } from "@/lib/patient-presentation";
 
 
-import { OperationalDialog, WorkspaceTabs } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill, WorkspaceTabs } from "@/shared/ui";
 
 import { Activity, CheckCircle2, ClipboardList, FileText, Printer, Settings, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -22,7 +22,6 @@ import {
 } from "@/app/(app)/pharmacy/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import type { Patient } from "@/lib/data";
 import type { PatientWorkspace } from "@/lib/patient-types";
 import type { MedicationCatalogSummary, PharmacyWorkspace } from "@/lib/pharmacy-types";
@@ -698,9 +697,8 @@ export function PharmacyPanel({
 
       <div className="service-action-row">
         {activePharmacySection === "prescriptions" ? (
-          <button
-            className="primary-button"
-            type="button"
+          <Button
+            variant="primary"
             disabled={!canMutate || patients.length === 0}
             onClick={() => {
               resetPrescriptionForm();
@@ -709,29 +707,27 @@ export function PharmacyPanel({
           >
             <FileText size={16} />
             {text.prescription}
-          </button>
+          </Button>
         ) : null}
         {activePharmacySection === "templates" ? (
-          <button
-            className="primary-button"
-            type="button"
+          <Button
+            variant="primary"
             disabled={!canMutate}
             onClick={() => setPharmacyModal("template")}
           >
             <ClipboardList size={16} />
             {text.template}
-          </button>
+          </Button>
         ) : null}
         {activePharmacySection === "medications" ? (
-          <button
-            className="primary-button"
-            type="button"
+          <Button
+            variant="primary"
             disabled={!canMutate}
             onClick={() => setPharmacyModal("medication")}
           >
             <Activity size={16} />
             {text.medication}
-          </button>
+          </Button>
         ) : null}
       </div>
 
@@ -762,9 +758,9 @@ export function PharmacyPanel({
                 <span>{text.rxShort}</span>
                 <h3>{text.prescription}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setPharmacyModal(null)} aria-label={text.close}>
+              <IconButton small onClick={() => setPharmacyModal(null)} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <input name="patientId" type="hidden" value={selectedPrescriptionPatient?.id ?? ""} />
             <input name="templateId" type="hidden" value={selectedPrescriptionTemplateId} />
@@ -842,15 +838,13 @@ export function PharmacyPanel({
                       ))}
                     </select>
                   </label>
-                  <button
-                    className="secondary-button"
-                    type="button"
+                  <Button
                     disabled={!canMutate || !selectedPrescriptionTemplate}
                     onClick={() => applyPrescriptionTemplate()}
                   >
                     <ClipboardList size={16} />
                     {text.applyTemplate}
-                  </button>
+                  </Button>
                 </div>
                 {selectedPrescriptionTemplate ? (
                   <div className="pharmacy-template-preview">
@@ -966,17 +960,16 @@ export function PharmacyPanel({
                               setPrescriptionRow(row.id, { quantity: event.target.value })
                             }
                           />
-                          <button
-                            className="icon-button small"
-                            type="button"
+                          <IconButton
+                            small
                             disabled={!canMutate || prescriptionRows.length === 1}
                             onClick={() =>
                               setPrescriptionRows((rows) => rows.filter((item) => item.id !== row.id))
                             }
-                            aria-label={text.removeRow}
+                            label={text.removeRow}
                           >
                             <Trash2 size={15} />
-                          </button>
+                          </IconButton>
                         </div>
                         <div className="pharmacy-rx-row-grid">
                           <label className="clinical-wide">
@@ -988,29 +981,27 @@ export function PharmacyPanel({
                     );
                   })}
                 </div>
-                <button
-                  className="secondary-button"
-                  type="button"
+                <Button
                   disabled={!canMutate}
                   onClick={() => setPrescriptionRows((rows) => [...rows, createPharmacyPrescriptionRow()])}
                 >
                   <Activity size={16} />
                   {text.addRow}
-                </button>
+                </Button>
               </section>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setPharmacyModal(null)}>
+              <Button onClick={() => setPharmacyModal(null)}>
                 {text.cancel}
-              </button>
-              <button className="secondary-button" type="submit" name="intent" value="draft" disabled={!canSubmitPrescription}>
+              </Button>
+              <Button type="submit" name="intent" value="draft" disabled={!canSubmitPrescription}>
                 <FileText size={16} />
                 {text.saveDraft}
-              </button>
-              <button className="primary-button" type="submit" name="intent" value="sign" disabled={!canSubmitPrescription}>
+              </Button>
+              <Button variant="primary" type="submit" name="intent" value="sign" disabled={!canSubmitPrescription}>
                 <CheckCircle2 size={16} />
                 {text.signNow}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -1024,9 +1015,9 @@ export function PharmacyPanel({
                 <span>{text.templateShort}</span>
                 <h3>{text.template}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setPharmacyModal(null)} aria-label={text.close}>
+              <IconButton small onClick={() => setPharmacyModal(null)} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-form modal-form-grid">
               <label>
@@ -1061,13 +1052,13 @@ export function PharmacyPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setPharmacyModal(null)}>
+              <Button onClick={() => setPharmacyModal(null)}>
                 {text.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate}>
                 <ClipboardList size={16} />
                 {text.save}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -1081,9 +1072,9 @@ export function PharmacyPanel({
                 <span>{text.medicationList}</span>
                 <h3>{text.medication}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setPharmacyModal(null)} aria-label={text.close}>
+              <IconButton small onClick={() => setPharmacyModal(null)} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-form modal-form-grid">
               <label>
@@ -1124,13 +1115,13 @@ export function PharmacyPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setPharmacyModal(null)}>
+              <Button onClick={() => setPharmacyModal(null)}>
                 {text.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate}>
                 <Activity size={16} />
                 {text.save}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -1144,9 +1135,9 @@ export function PharmacyPanel({
                 <span>{editingMedication.code}</span>
                 <h3>{pharmacyMedicationDisplayName(editingMedication)}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setEditingMedicationId("")} aria-label={text.close}>
+              <IconButton small onClick={() => setEditingMedicationId("")} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-form modal-form-grid">
               <label>
@@ -1187,13 +1178,13 @@ export function PharmacyPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setEditingMedicationId("")}>
+              <Button onClick={() => setEditingMedicationId("")}>
                 {text.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate}>
                 <Activity size={16} />
                 {text.save}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -1207,9 +1198,9 @@ export function PharmacyPanel({
                 <span>{editingTemplate.code}</span>
                 <h3>{editingTemplate.name}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setEditingTemplateId("")} aria-label={text.close}>
+              <IconButton small onClick={() => setEditingTemplateId("")} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-form modal-form-grid">
               <label>
@@ -1285,13 +1276,13 @@ export function PharmacyPanel({
               </div>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setEditingTemplateId("")}>
+              <Button onClick={() => setEditingTemplateId("")}>
                 {text.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate}>
                 <ClipboardList size={16} />
                 {text.save}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -1305,9 +1296,9 @@ export function PharmacyPanel({
                 <span>{printingTemplate.code}</span>
                 <h3>{text.print} {printingTemplate.name}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setPrintingTemplateId("")} aria-label={text.close}>
+              <IconButton small onClick={() => setPrintingTemplateId("")} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="staff-form">
               <label>
@@ -1335,9 +1326,9 @@ export function PharmacyPanel({
                 : "If no patient is selected, patient name, age, phone, diagnosis, and address will be left blank on print."}
             </p>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setPrintingTemplateId("")}>
+              <Button onClick={() => setPrintingTemplateId("")}>
                 {text.cancel}
-              </button>
+              </Button>
               <Link
                 className="primary-button"
                 href={`/pharmacy/template-print/${encodeURIComponent(printingTemplate.id)}${
@@ -1474,15 +1465,14 @@ export function PharmacyPanel({
                             </div>
                             <span className="pharmacy-medication-card-toggle">{text.viewDetails}</span>
                           </summary>
-                          <button
-                            className="icon-button small pharmacy-card-edit"
-                            type="button"
+                          <IconButton
+                            small className="pharmacy-card-edit"
                             disabled={!canMutate}
                             onClick={() => setEditingMedicationId(medication.id)}
-                            aria-label={`${text.edit} ${pharmacyMedicationDisplayName(medication)}`}
+                            label={`${text.edit} ${pharmacyMedicationDisplayName(medication)}`}
                           >
                             <Settings size={15} />
-                          </button>
+                          </IconButton>
                           <div className="pharmacy-medication-card-body">
                             <div className="pharmacy-medication-indication">
                               <span>{text.indications}</span>
@@ -1561,26 +1551,24 @@ export function PharmacyPanel({
             {templates.length > 0 ? (
               templates.map((template) => (
                 <article className="record-tile pharmacy-edit-tile pharmacy-template-card" key={template.id}>
-                  <button
-                    className="icon-button small pharmacy-card-print"
-                    type="button"
+                  <IconButton
+                    small className="pharmacy-card-print"
                     onClick={() => {
                       setPrintingTemplateId(template.id);
                       setPrintPatientId("");
                     }}
-                    aria-label={`${text.print} ${template.name}`}
+                    label={`${text.print} ${template.name}`}
                   >
                     <Printer size={15} />
-                  </button>
-                  <button
-                    className="icon-button small pharmacy-card-edit"
-                    type="button"
+                  </IconButton>
+                  <IconButton
+                    small className="pharmacy-card-edit"
                     disabled={!canMutate}
                     onClick={() => setEditingTemplateId(template.id)}
-                    aria-label={`${text.edit} ${template.name}`}
+                    label={`${text.edit} ${template.name}`}
                   >
                     <Settings size={15} />
-                  </button>
+                  </IconButton>
                   <span>{template.code}</span>
                   <strong>{template.name}</strong>
                   <small>{template.items.map((item) => item.drugName).join(" · ")}</small>
@@ -1601,9 +1589,9 @@ export function PharmacyPanel({
                 <span>{viewingPrescription.prescriptionNo}</span>
                 <h3>{viewingPrescription.patientName}</h3>
               </div>
-              <button className="icon-button small" type="button" onClick={() => setViewingPrescriptionId("")} aria-label={text.close}>
+              <IconButton small onClick={() => setViewingPrescriptionId("")} label={text.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="pharmacy-detail-grid">
               <div>
@@ -1644,9 +1632,9 @@ export function PharmacyPanel({
               ))}
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setViewingPrescriptionId("")}>
+              <Button onClick={() => setViewingPrescriptionId("")}>
                 {text.close}
-              </button>
+              </Button>
               {viewingPrescription.status === "SIGNED" ? (
                 <Link className="primary-button" href={`/pharmacy/print/${encodeURIComponent(viewingPrescription.prescriptionNo)}`}>
                   <Printer size={16} />

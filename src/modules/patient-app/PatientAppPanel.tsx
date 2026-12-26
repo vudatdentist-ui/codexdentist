@@ -9,7 +9,7 @@ import {
 } from "@/app/(app)/patient-app/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, PanelHeader, RecordTile, StatusPill } from "@/components/suite-primitives";
+import { EmptyState, PanelHeader, RecordTile, StatusPill } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import type { PatientPortalWorkspace } from "@/lib/patient-portal-types";
 

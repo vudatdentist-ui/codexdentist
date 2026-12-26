@@ -1,6 +1,6 @@
 "use client";
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { Activity, CalendarDays, FileText, Smartphone, WalletCards, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -12,12 +12,6 @@ import {
 } from "@/app/(app)/employee-app/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import {
-  EmptyState,
-  MetricCard,
-  PanelHeader,
-  StatusPill as BaseStatusPill,
-} from "@/components/suite-primitives";
 import { formatVnd, type Clinic } from "@/lib/data";
 import type { StaffPayrollWorkspace } from "@/lib/payroll-types";
 import type { AppSession } from "@/lib/session";
@@ -310,13 +304,12 @@ export function EmployeeAppPanel({
                   <span>
                     {labels.incomeBreakdown} · {currentMonthLabel}
                   </span>
-                  <button
-                    className="secondary-button compact-button"
-                    type="button"
+                  <Button
+                    compact
                     onClick={() => setIncomeFormulaOpen(true)}
                   >
                     {labels.formula}
-                  </button>
+                  </Button>
                 </div>
                 <div className="employee-income-row total">
                   <small>{labels.estimatedIncome}</small>
@@ -361,10 +354,10 @@ export function EmployeeAppPanel({
                   }}
                 >
                   <input name="outStatus" type="hidden" value="NORMAL" />
-                  <button className="primary-button" type="submit" disabled={!canSelfService}>
+                  <Button variant="primary" type="submit" disabled={!canSelfService}>
                     <Activity size={16} />
                     {labels.clockOut}
-                  </button>
+                  </Button>
                 </form>
               ) : (
                 <form action={clockInCurrentStaffAction} className="staff-form compact">
@@ -372,10 +365,10 @@ export function EmployeeAppPanel({
                     {labels.note}
                     <textarea name="note" disabled={!canSelfService} />
                   </label>
-                  <button className="primary-button" type="submit" disabled={!canSelfService}>
+                  <Button variant="primary" type="submit" disabled={!canSelfService}>
                     <Activity size={16} />
                     {labels.clockIn}
-                  </button>
+                  </Button>
                 </form>
               )}
 
@@ -389,15 +382,13 @@ export function EmployeeAppPanel({
                 {shifts.length === 0 && <small>{labels.noShifts}</small>}
               </div>
 
-              <button
-                className="secondary-button"
-                type="button"
+              <Button
                 disabled={!canSelfService}
                 onClick={() => setLeaveModalOpen(true)}
               >
                 <FileText size={16} />
                 {labels.requestLeave}
-              </button>
+              </Button>
             </div>
           ) : (
             <EmptyState label={labels.noProfile} />
@@ -517,14 +508,12 @@ export function EmployeeAppPanel({
                 <span>{currentMonthLabel}</span>
                 <h3>{labels.formulaTitle}</h3>
               </div>
-              <button
-                aria-label={labels.close}
-                className="icon-button"
-                type="button"
+              <IconButton
+                label={labels.close}
                 onClick={() => setIncomeFormulaOpen(false)}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="employee-formula-list">
               <div>
@@ -576,14 +565,12 @@ export function EmployeeAppPanel({
                 <span>{labels.leave}</span>
                 <h3>{labels.requestLeave}</h3>
               </div>
-              <button
-                aria-label={labels.close}
-                className="icon-button"
-                type="button"
+              <IconButton
+                label={labels.close}
                 onClick={() => setLeaveModalOpen(false)}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid">
               <label>
@@ -625,13 +612,13 @@ export function EmployeeAppPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setLeaveModalOpen(false)}>
+              <Button onClick={() => setLeaveModalOpen(false)}>
                 {labels.close}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canSelfService}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canSelfService}>
                 <FileText size={16} />
                 {labels.requestLeave}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>

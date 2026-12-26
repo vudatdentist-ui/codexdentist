@@ -4,16 +4,15 @@ import { normalizeSearchText } from "@/shared/search";
 import { patientCodeFor } from "@/lib/patient-presentation";
 
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, FilterBar, IconButton, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
 
-import { CalendarDays, Inbox, Search, SlidersHorizontal, Stethoscope, X } from "lucide-react";
+import { CalendarDays, Inbox, Search, Stethoscope, X } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cancelAppointmentAction, createAppointmentAction, rescheduleAppointmentAction, updateAppointmentStatusAction, updateChairOperationalStatusAction, updateProviderOperationalStatusAction } from "@/app/(app)/schedule/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, PanelHeader, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import { type Appointment, type Clinic, type Patient } from "@/lib/data";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 
@@ -552,15 +551,14 @@ export function ScheduleBoard({
       )}
 
       <div className="service-action-row schedule-toolbar">
-        <button
-          className="primary-button"
-          type="button"
+        <Button
+          variant="primary"
           disabled={!canMutate}
           onClick={() => setCreateAppointmentModalOpen(true)}
         >
           <CalendarDays size={16} />
           {text.createBooking}
-        </button>
+        </Button>
         <dl className="schedule-summary">
           <div><dt>{labels.booked}</dt><dd>{dayAppointments.length}</dd></div>
           <div><dt>{labels.waiting}</dt><dd>{arrivedAppointments.length}</dd></div>
@@ -580,14 +578,13 @@ export function ScheduleBoard({
               <div>
                 <h3>{labels.createTitle}</h3>
               </div>
-              <button
-                className="icon-button small"
-                type="button"
+              <IconButton
+                small
                 onClick={() => setCreateAppointmentModalOpen(false)}
-                aria-label={language === "vi" ? "Đóng" : "Close"}
+                label={language === "vi" ? "Đóng" : "Close"}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="booking-form modal-form-grid">
               <label>
@@ -692,106 +689,103 @@ export function ScheduleBoard({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button
-                className="secondary-button"
-                type="button"
+              <Button
                 onClick={() => setCreateAppointmentModalOpen(false)}
               >
                 {language === "vi" ? "Hủy" : "Cancel"}
-              </button>
+              </Button>
               {bookingReadinessMessage ? (
                 <span className="booking-readiness" aria-live="polite">
                   {bookingReadinessMessage}
                 </span>
               ) : null}
-              <button className="primary-button" type="submit" disabled={!formReady}>
+              <Button variant="primary" type="submit" disabled={!formReady}>
                 <CalendarDays size={16} />
                 {text.createBooking}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
       )}
 
-      <div className="schedule-filter-bar">
-        <div className="schedule-range-presets" role="group" aria-label={labels.quickRange}>
-          {scheduleRangePresets.map((preset) => (
-            <button
-              className={activeRangePreset === preset.key ? "active" : ""}
-              aria-pressed={activeRangePreset === preset.key}
-              key={preset.key}
-              type="button"
-              onClick={() => applyScheduleRangePreset(preset.key)}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-        <details className="schedule-filter-details" open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}>
-          <summary>
-            <SlidersHorizontal size={16} aria-hidden="true" />
-            {labels.filters}
-            {activeFilterCount > 0 ? <b>{activeFilterCount}</b> : null}
-          </summary>
-          <div className="schedule-filters panel">
-            <label>
-              {text.clinic}
-              <select value={clinicFilter} onChange={(event) => setClinicFilter(event.target.value)}>
-                <option value="all">{labels.allClinics}</option>
-                {activeVisibleClinics.map((clinic) => (
-                  <option value={clinic.id} key={clinic.id}>
-                    {clinic.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {labels.dateFrom}
-              <input
-                type="date"
-                value={selectedStartDate}
-                onChange={(event) => {
-                  setSelectedStartDate(event.target.value);
-                  setScheduleRangePreset("custom");
-                }}
-              />
-            </label>
-            <label>
-              {labels.dateTo}
-              <input
-                type="date"
-                value={selectedEndDate}
-                onChange={(event) => {
-                  setSelectedEndDate(event.target.value);
-                  setScheduleRangePreset("custom");
-                }}
-              />
-            </label>
-            <label>
-              {text.provider}
-              <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
-                <option value="all">{labels.allProviders}</option>
-                {filteredProviders.map((provider) => (
-                  <option value={provider.id} key={provider.id}>
-                    {provider.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {labels.status}
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                <option value="all">{labels.allStatuses}</option>
-                {["Requested", "Confirmed", "Arrived", "In chair", "Completed", "No-show", "Cancelled"].map((status) => (
-                  <option value={status} key={status}>
-                    {displayStatus(status, language)}
-                  </option>
-                ))}
-              </select>
-            </label>
+      <FilterBar
+        activeCount={activeFilterCount}
+        folded
+        label={labels.filters}
+        leading={
+          <div className="filter-presets" role="group" aria-label={labels.quickRange}>
+            {scheduleRangePresets.map((preset) => (
+              <button
+                className={activeRangePreset === preset.key ? "active" : ""}
+                aria-pressed={activeRangePreset === preset.key}
+                key={preset.key}
+                type="button"
+                onClick={() => applyScheduleRangePreset(preset.key)}
+              >
+                {preset.label}
+              </button>
+            ))}
           </div>
-        </details>
-      </div>
+        }
+        onOpenChange={setFiltersOpen}
+        open={filtersOpen}
+      >
+        <label>
+          {text.clinic}
+          <select value={clinicFilter} onChange={(event) => setClinicFilter(event.target.value)}>
+            <option value="all">{labels.allClinics}</option>
+            {activeVisibleClinics.map((clinic) => (
+              <option value={clinic.id} key={clinic.id}>
+                {clinic.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {labels.dateFrom}
+          <input
+            type="date"
+            value={selectedStartDate}
+            onChange={(event) => {
+              setSelectedStartDate(event.target.value);
+              setScheduleRangePreset("custom");
+            }}
+          />
+        </label>
+        <label>
+          {labels.dateTo}
+          <input
+            type="date"
+            value={selectedEndDate}
+            onChange={(event) => {
+              setSelectedEndDate(event.target.value);
+              setScheduleRangePreset("custom");
+            }}
+          />
+        </label>
+        <label>
+          {text.provider}
+          <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+            <option value="all">{labels.allProviders}</option>
+            {filteredProviders.map((provider) => (
+              <option value={provider.id} key={provider.id}>
+                {provider.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {labels.status}
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="all">{labels.allStatuses}</option>
+            {["Requested", "Confirmed", "Arrived", "In chair", "Completed", "No-show", "Cancelled"].map((status) => (
+              <option value={status} key={status}>
+                {displayStatus(status, language)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </FilterBar>
 
       <section className="schedule-ops-layout">
         <section className="panel schedule-table-panel">
@@ -1031,9 +1025,9 @@ function RescheduleAppointmentButton({
   const time = vietnamTimeInputFromIso(appointment.startsAt);
   return (
     <>
-      <button className="secondary-button" type="button" onClick={() => setOpen(true)}>
+      <Button onClick={() => setOpen(true)}>
         {label}
-      </button>
+      </Button>
       {open ? (
         <OperationalDialog label={title} onClose={() => setOpen(false)}>
           <form
@@ -1047,14 +1041,13 @@ function RescheduleAppointmentButton({
                 <span>{appointment.patient}</span>
                 <h3>{title}</h3>
               </div>
-              <button
-                className="icon-button small"
-                type="button"
+              <IconButton
+                small
                 onClick={() => setOpen(false)}
-                aria-label={language === "vi" ? "Đóng" : "Close"}
+                label={language === "vi" ? "Đóng" : "Close"}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <input name="appointmentId" type="hidden" value={appointment.id} />
             <input type="hidden" name="patientId" value={appointment.patientId} />
@@ -1077,10 +1070,10 @@ function RescheduleAppointmentButton({
             <input type="hidden" name="clinicId" value={appointment.clinicId} />
             <input type="hidden" name="providerFilter" value={scheduleContext.providerFilter} />
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setOpen(false)}>
+              <Button onClick={() => setOpen(false)}>
                 {language === "vi" ? "Hủy" : "Cancel"}
-              </button>
-              <button className="primary-button" type="submit">{saveLabel}</button>
+              </Button>
+              <Button variant="primary" type="submit">{saveLabel}</Button>
             </div>
           </form>
         </OperationalDialog>
@@ -1204,17 +1197,16 @@ function AppointmentStatusSelect({
                 <span>{appointment.patient}</span>
                 <h3>{labels.selectChair}</h3>
               </div>
-              <button
-                className="icon-button small"
-                type="button"
+              <IconButton
+                small
                 onClick={() => {
                   setChairModalOpen(false);
                   setSelectedStatus(currentStatus);
                 }}
-                aria-label={language === "vi" ? "Đóng" : "Close"}
+                label={language === "vi" ? "Đóng" : "Close"}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <input name="appointmentId" type="hidden" value={appointment.id} />
             <input name="patientId" type="hidden" value={appointment.patientId} />
@@ -1223,9 +1215,9 @@ function AppointmentStatusSelect({
             <div className="appointment-chair-grid">
               {modalChairs.length > 0 ? (
                 modalChairs.map((chair) => (
-                  <button className="secondary-button" name="chairId" type="submit" value={chair.id} key={chair.id}>
+                  <Button name="chairId" type="submit" value={chair.id} key={chair.id}>
                     {chair.name}
-                  </button>
+                  </Button>
                 ))
               ) : (
                 <span className="appointment-action-note">{labels.selectChair}</span>

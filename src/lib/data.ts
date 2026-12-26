@@ -464,8 +464,9 @@ export const roles = [
   "Patient",
 ];
 
+// `|| 0` drops the sign of negative zero, which would otherwise print as "-0 ₫".
 export const formatVnd = (amount: number) =>
-  amount.toLocaleString("vi-VN", {
+  (amount || 0).toLocaleString("vi-VN", {
     style: "currency",
     currency: "VND",
     maximumFractionDigits: 0,

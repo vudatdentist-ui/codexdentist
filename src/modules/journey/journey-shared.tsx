@@ -8,7 +8,7 @@ import { receiptMethodLabel } from "@/lib/billing-presentation";
 
 import { padCodeNumber, patientCodeFor } from "@/lib/patient-presentation";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { StatusPill as BaseStatusPill } from "@/components/suite-primitives";
+import { StatusPill as BaseStatusPill } from "@/shared/ui";
 import { invoiceBalanceAmount, isCollectableInvoiceStatus } from "@/lib/billing-calculations";
 import { type Invoice, type Patient } from "@/lib/data";
 import { formatJourneyTimelineDay, journeyTimelineDayKey } from "@/lib/journey-timeline";

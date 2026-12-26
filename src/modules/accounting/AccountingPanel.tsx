@@ -2,7 +2,7 @@
 import { normalizeSearchText } from "@/shared/search";
 
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { BarChart3, ClipboardList, FileText, Settings, WalletCards, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -14,7 +14,6 @@ import {
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { MoneyInput } from "@/components/MoneyInput";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import { formatVnd, type Clinic } from "@/lib/data";
 import type {
   AccountingBudgetTargetSummary,
@@ -288,23 +287,22 @@ export function AccountingPanel({
       <div className="workspace-actions">
 
         <div className="accounting-toolbar-actions">
-          <button
-            className="primary-button compact-button"
-            type="button"
+          <Button
+            variant="primary" compact
             onClick={() => setEntryModalOpen(true)}
             disabled={!canMutate || entryCategoryOptions.length === 0}
           >
             <WalletCards size={16} />
             {labels.addEntry}
-          </button>
+          </Button>
           <form className="accounting-period-form" method="get">
             <label>
               {labels.month}
               <input name="month" type="month" defaultValue={periodMonth} />
             </label>
-            <button className="secondary-button compact-button" type="submit">
+            <Button compact type="submit">
               {labels.viewPeriod}
-            </button>
+            </Button>
           </form>
 
         </div>
@@ -392,13 +390,18 @@ export function AccountingPanel({
       <section className="content-grid accounting-layout">
         <section className="panel">
           <PanelHeader icon={ClipboardList} title={labels.entryBook} action={`${filteredEntries.length}/${entries.length}`} />
-          <div className="accounting-ledger-filters">
-            <input
+          <FilterBar
+            activeCount={[ledgerClinicFilter, ledgerKindFilter].filter((value) => value !== "all").length}
+            label={language === "vi" ? "Bộ lọc" : "Filters"}
+            leading={<input
+              aria-label={labels.ledgerSearch}
+              type="search"
               value={ledgerQuery}
               onChange={(event) => setLedgerQuery(event.target.value)}
               placeholder={labels.ledgerSearch}
-            />
-            <select value={ledgerClinicFilter} onChange={(event) => setLedgerClinicFilter(event.target.value)}>
+            />}
+          >
+            <select aria-label={language === "vi" ? "Phòng khám" : "Clinic"} value={ledgerClinicFilter} onChange={(event) => setLedgerClinicFilter(event.target.value)}>
               <option value="all">{labels.all}</option>
               <option value="organization">{labels.allClinics}</option>
               {visibleClinics.map((clinic) => (
@@ -407,13 +410,13 @@ export function AccountingPanel({
                 </option>
               ))}
             </select>
-            <select value={ledgerKindFilter} onChange={(event) => setLedgerKindFilter(event.target.value)}>
+            <select aria-label={language === "vi" ? "Loại giao dịch" : "Entry type"} value={ledgerKindFilter} onChange={(event) => setLedgerKindFilter(event.target.value)}>
               <option value="all">{labels.all}</option>
               <option value="INCOME">{labels.income}</option>
               <option value="EXPENSE">{labels.expense}</option>
               <option value="TRANSFER">{labels.transfer}</option>
             </select>
-          </div>
+          </FilterBar>
           <div className="invoice-list">
             {filteredEntries.length > 0 ? (
               filteredEntries.slice(0, 80).map((entry) => (
@@ -464,15 +467,14 @@ export function AccountingPanel({
           <PanelHeader icon={Settings} title={labels.budget} action={labels.expensePercent} />
           <div className="accounting-budget-summary">
             <p>{labels.budgetHelp}</p>
-            <button
-              className="secondary-button compact-button"
-              type="button"
+            <Button
+              compact
               onClick={() => setBudgetModalOpen(true)}
               disabled={!canMutate}
             >
               <Settings size={16} />
               {labels.budgetEdit}
-            </button>
+            </Button>
           </div>
           <div className="accounting-budget-summary-list">
             {expensePnlLines.map((line) => (
@@ -505,14 +507,12 @@ export function AccountingPanel({
                 <WalletCards size={18} />
               </span>
               <h3>{labels.addEntry}</h3>
-              <button
-                className="icon-button"
-                type="button"
+              <IconButton
                 onClick={() => setEntryModalOpen(false)}
-                aria-label={labels.close}
+                label={labels.close}
               >
                 <X size={18} />
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid modal-form-grid accounting-entry-modal-grid">
               <label>
@@ -586,13 +586,13 @@ export function AccountingPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setEntryModalOpen(false)}>
+              <Button onClick={() => setEntryModalOpen(false)}>
                 {labels.close}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate || entryCategoryOptions.length === 0}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate || entryCategoryOptions.length === 0}>
                 <WalletCards size={16} />
                 {labels.save}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -609,14 +609,12 @@ export function AccountingPanel({
                 <Settings size={18} />
               </span>
               <h3>{labels.budgetModalTitle}</h3>
-              <button
-                className="icon-button"
-                type="button"
+              <IconButton
                 onClick={() => setBudgetModalOpen(false)}
-                aria-label={labels.close}
+                label={labels.close}
               >
                 <X size={18} />
-              </button>
+              </IconButton>
             </div>
             <div className="accounting-budget-list accounting-budget-modal-list">
               {expenseCategories.map((category) => (

@@ -2,6 +2,7 @@
 
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { useEffect } from "react";
+import { Button } from "@/shared/ui";
 
 export default function AppError({
   error,
@@ -27,10 +28,10 @@ export default function AppError({
             Thử tải lại màn hình hoặc quay về trang trước để tiếp tục công việc.
           </p>
         </div>
-        <button className="primary-button" type="button" onClick={reset}>
+        <Button variant="primary" onClick={reset}>
           <RefreshCw size={16} />
           Tải lại
-        </button>
+        </Button>
       </section>
     </main>
   );

@@ -3,7 +3,7 @@ import { uiText, displayStatus, } from "./suite-copy";
 import dynamic from "next/dynamic";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { type ViewKey } from "@/lib/permissions";
-import { StatusPill as BaseStatusPill } from "@/components/suite-primitives";
+import { StatusPill as BaseStatusPill } from "@/shared/ui";
 import { readBrowserStorage, writeBrowserStorage, removeBrowserStorage } from "@/shared/browser/storage";
 export const Dashboard = dynamic(() => import("@/modules/dashboard/Dashboard").then((module) => module.Dashboard));
 export const ScheduleBoard = dynamic(() => import("@/modules/schedule/ScheduleBoard").then((module) => module.ScheduleBoard));

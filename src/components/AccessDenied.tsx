@@ -8,6 +8,7 @@ import { viewRoutes, type ViewKey } from "@/lib/permissions";
 import { languageStorageKey } from "@/shared/browser/preferences";
 import { readBrowserStorage } from "@/shared/browser/storage";
 import { workspaceStories } from "@/workspaces/workspace-story";
+import { Button } from "@/shared/ui";
 
 /** `homeView` is a destination this account may open, or null when it has none (or the session is unknown). */
 export function AccessDenied({ homeView }: { homeView: ViewKey | null }) {
@@ -26,7 +27,7 @@ export function AccessDenied({ homeView }: { homeView: ViewKey | null }) {
             {vi ? `Về ${workspaceStories[homeView].label.vi}` : `Go to ${workspaceStories[homeView].label.en}`}
           </Link>}
           <form action={logoutAction}>
-            <button className="secondary-button" type="submit">{vi ? "Đăng nhập tài khoản khác" : "Use another account"}</button>
+            <Button type="submit">{vi ? "Đăng nhập tài khoản khác" : "Use another account"}</Button>
           </form>
         </div>
       </section>

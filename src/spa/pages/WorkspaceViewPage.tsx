@@ -32,6 +32,7 @@ import {
   useRefreshVersion,
   useSearchParams,
 } from "../shims/next-navigation";
+import { Button } from "@/shared/ui";
 
 type LoadedWorkspaceState = {
   session: AppSession;
@@ -412,13 +413,12 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
           <p className="eyebrow">Codexdentist</p>
           <h1>Không thể tải không gian làm việc</h1>
           <p>{error}</p>
-          <button
-            className="primary-button"
-            type="button"
+          <Button
+            variant="primary"
             onClick={() => navigateTo(pathname, { replace: true, refresh: true })}
           >
             Thử lại
-          </button>
+          </Button>
         </section>
       </main>
     );

@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Input, Select } from "@/shared/ui";
-import { Textarea } from "@/components/ui/Textarea";
+import { Input, Select, Textarea } from "@/shared/ui";
 import { sterilizationNextStatuses } from "@/domains/operations/sterilization";
 import { sterilizationStatusLabels } from "./labels";
 import { OperationForm } from "../operation-form";

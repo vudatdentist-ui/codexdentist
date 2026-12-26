@@ -3,10 +3,9 @@ import { StaffDirectorySection } from "./StaffDirectorySection";
 import { BankTransferSettingsPanel } from "@/workspaces/integrations/BankTransferSettingsPanel";
 import { OrganizationSettingsSection } from "./OrganizationSettingsSection";
 import { StaffAccountDialog } from "./StaffAccountDialog";
-import { OperationalDialog, WorkspaceTabs } from "@/components/ui/WorkspaceControls";
+import { Button, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, WorkspaceTabs } from "@/shared/ui";
 import { Activity, CheckCircle2, ShieldCheck, UsersRound, X } from "lucide-react";
 import { createStaffAction, } from "@/app/(app)/settings/actions";
-import { MetricCard, PanelHeader, RecordTile } from "@/components/suite-primitives";
 import { workspaceMessageText } from "./settings-shared";
 import type { SettingsPanelModel } from "./settings-model";
 export function SettingsPanelView(model: SettingsPanelModel) {
@@ -15,10 +14,10 @@ export function SettingsPanelView(model: SettingsPanelModel) {
       <div className="workspace-actions">
 
         <div className="service-action-row">
-          <button className="primary-button" type="button" disabled={!staffCreateReady} onClick={() => setSettingsModal("staff")}>
+          <Button variant="primary" disabled={!staffCreateReady} onClick={() => setSettingsModal("staff")}>
             <UsersRound size={16}/>
             {text.createStaff}
-          </button>
+          </Button>
 
         </div>
       </div>
@@ -101,9 +100,9 @@ export function SettingsPanelView(model: SettingsPanelModel) {
                 <span>{text.admin}</span>
                 <h3>{accountLabels.createStaffTitle}</h3>
               </div>
-              <button className="icon-button" type="button" onClick={() => setSettingsModal(null)}>
+              <IconButton label={language === "vi" ? "Đóng" : "Close"} onClick={() => setSettingsModal(null)}>
                 <X size={16}/>
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid modal-form-grid">
               <label>
@@ -144,13 +143,13 @@ export function SettingsPanelView(model: SettingsPanelModel) {
               </fieldset>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setSettingsModal(null)}>
+              <Button onClick={() => setSettingsModal(null)}>
                 {accountLabels.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!staffCreateReady}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!staffCreateReady}>
                 <UsersRound size={16}/>
                 {text.createStaff}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>)}

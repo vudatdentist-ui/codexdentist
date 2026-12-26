@@ -1,6 +1,6 @@
 "use client";
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { Bell, Inbox, MessageSquareText, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -14,7 +14,6 @@ import {
 } from "@/app/(app)/crm/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import type { CrmWorkspace } from "@/lib/crm-types";
 import type { PatientWorkspace } from "@/lib/patient-types";
 
@@ -262,24 +261,21 @@ export function CrmPanel({
       </div>
 
       <div className="service-action-row">
-        <button
-          className="primary-button"
-          type="button"
+        <Button
+          variant="primary"
           disabled={!canMutate}
           onClick={() => setCrmModal("lead")}
         >
           <Inbox size={16} />
           {labels.createLead}
-        </button>
-        <button
-          className="secondary-button"
-          type="button"
+        </Button>
+        <Button
           disabled={!canMutate}
           onClick={() => setCrmModal("activity")}
         >
           <MessageSquareText size={16} />
           {labels.addActivity}
-        </button>
+        </Button>
       </div>
 
       <nav className="crm-section-tabs" aria-label={labels.heading}>
@@ -309,14 +305,12 @@ export function CrmPanel({
                 <span>{labels.lead}</span>
                 <h3>{labels.createLead}</h3>
               </div>
-              <button
-                className="icon-button"
-                type="button"
+              <IconButton
                 onClick={() => setCrmModal(null)}
-                aria-label={labels.close}
+                label={labels.close}
               >
                 <X size={18} />
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid modal-form-grid">
             <label>
@@ -357,13 +351,13 @@ export function CrmPanel({
             </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setCrmModal(null)}>
+              <Button onClick={() => setCrmModal(null)}>
                 {labels.cancel}
-              </button>
-            <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+            <Button variant="primary" type="submit" disabled={!canMutate}>
               <Inbox size={16} />
               {labels.createLead}
-            </button>
+            </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -382,14 +376,12 @@ export function CrmPanel({
                 <span>{labels.task}</span>
                 <h3>{labels.addActivity}</h3>
               </div>
-              <button
-                className="icon-button"
-                type="button"
+              <IconButton
                 onClick={() => setCrmModal(null)}
-                aria-label={labels.close}
+                label={labels.close}
               >
                 <X size={18} />
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid modal-form-grid">
             <label>
@@ -454,13 +446,13 @@ export function CrmPanel({
             </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setCrmModal(null)}>
+              <Button onClick={() => setCrmModal(null)}>
                 {labels.cancel}
-              </button>
-            <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+            <Button variant="primary" type="submit" disabled={!canMutate}>
               <MessageSquareText size={16} />
               {labels.addActivity}
-            </button>
+            </Button>
             </div>
           </form>
         </OperationalDialog>

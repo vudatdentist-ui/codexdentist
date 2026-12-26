@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { createInAppNotificationAction } from "@/app/(app)/notifications/actions";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
 import type { StoryLanguage } from "@/workspaces/workspace-story";
+import { Button } from "@/shared/ui";
 
 type Props = { currentPath: string; language: StoryLanguage; workspace?: TaskInboxWorkspace | null };
 const roles = ["OWNER", "AREA_MANAGER", "CLINIC_MANAGER", "DENTIST", "HYGIENIST", "FRONT_DESK", "BILLING"] as const;
@@ -40,7 +41,7 @@ export function NotificationComposer({ currentPath, language, workspace }: Props
         </label>)}</div>
       </details>)}
     </fieldset>
-    <button type="submit" className="primary-button">{vi ? "Gửi thông báo" : "Send notification"}</button>
+    <Button type="submit" variant="primary">{vi ? "Gửi thông báo" : "Send notification"}</Button>
   </form>;
 }
 

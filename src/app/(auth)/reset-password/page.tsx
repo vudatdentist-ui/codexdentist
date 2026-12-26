@@ -1,6 +1,7 @@
 import { KeyRound } from "lucide-react";
 import { passwordRequirementsText } from "@/lib/password-reset";
 import { resetPasswordAction } from "./actions";
+import { Button } from "@/shared/ui";
 
 type ResetPasswordPageProps = {
   searchParams?: Promise<{
@@ -69,10 +70,10 @@ export default async function ResetPasswordPage({
             <small className="login-help" id="password-requirements">
               {passwordRequirementsText("vi")} {passwordRequirementsText("en")}
             </small>
-            <button className="primary-button" type="submit">
+            <Button variant="primary" type="submit">
               <KeyRound size={16} />
               Lưu mật khẩu
-            </button>
+            </Button>
           </form>
         )}
       </section>

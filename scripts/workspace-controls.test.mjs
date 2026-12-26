@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { nextTabIndex } from '../src/shared/ui/tab-navigation.ts';
+import { formatVnd } from '../src/lib/data.ts';
 
 const root = new URL('../', import.meta.url);
 const text = path => readFileSync(new URL(path, root), 'utf8');
@@ -47,4 +48,23 @@ test('font families use checksum-pinned complete self-hosted Vietnamese faces', 
 test('navigation has no stale second grouping or icon registry in the application composer', () => {
   assert.doesNotMatch(text('src/components/DentalSuite.tsx'), /const navGroups/);
   assert.doesNotMatch(text('src/components/AppShell.tsx'), /AppShellNavGroup/);
+});
+test('the workspace has one component set: no parallel library and no hand-rolled styled buttons', () => {
+  const files = sources('src').filter(path => !path.startsWith('src/shared/ui/') && !path.startsWith('src/app/_landing/'));
+  assert.ok(files.length > 50);
+  for (const path of files) {
+    const source = text(path);
+    assert.doesNotMatch(source, /@\/components\/(ui|suite-primitives)\b/, `${path}: import shared components from @/shared/ui`);
+    assert.doesNotMatch(source, /@\/shared\/ui\/[\w-]/, `${path}: use the public @/shared/ui entry`);
+    for (const [tag] of source.matchAll(/<button\b[^>]*?className="[^"]*"/g)) {
+      assert.doesNotMatch(tag, /className="(?:[^"]* )?(?:primary|secondary|icon|danger)-button\b/, `${path}: use Button or IconButton`);
+    }
+  }
+  const exported = [...text('src/shared/ui/index.ts').matchAll(/from "\.\/([\w-]+)"/g)].map(match => match[1]).sort();
+  const present = readdirSync(new URL('src/shared/ui', root)).filter(name => !/^(index|tab-navigation)\./.test(name)).map(name => name.replace(/\.tsx?$/, '')).sort();
+  assert.deepEqual(exported, present, 'Every shared component is reachable from the entry point');
+});
+test('money never shows a negative zero', () => {
+  assert.equal(formatVnd(-0), formatVnd(0));
+  assert.match(formatVnd(-1500), /-/);
 });

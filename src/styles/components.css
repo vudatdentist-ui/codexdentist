@@ -1,0 +1,49 @@
+/* The shared component set (src/shared/ui). Loaded after the legacy sheets; screens must not restyle these. */
+.app-shell .filter-bar { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 10px 12px; }
+.app-shell .filter-bar.has-leading { grid-template-columns: minmax(220px, 1fr) auto; align-items: center; }
+.app-shell .filter-bar.has-leading:not(.is-folded) { grid-template-columns: minmax(220px, 380px) minmax(0, 1fr); align-items: end; }
+.app-shell .filter-bar input, .app-shell .filter-bar select { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); font: inherit; font-size: 13px; }
+.app-shell .filter-bar.is-folded { margin-block: -8px; }
+.filter-bar-toggle { display: none; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.filter-bar-toggle[aria-expanded="true"] { background: var(--surface-tint); }
+.filter-bar-toggle b { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--teal); color: white; font-size: 11px; line-height: 20px; text-align: center; }
+.filter-bar-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; min-width: 0; }
+.filter-bar-fields > label { display: grid; flex: 1 1 170px; gap: 5px; max-width: 280px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.filter-bar-fields > select { flex: 1 1 170px; max-width: 280px; }
+.app-shell .filter-bar-fields > button { min-height: 42px; }
+.filter-bar-summary { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
+.filter-bar.is-folded .filter-bar-toggle { display: inline-flex; }
+.filter-bar.is-folded .filter-bar-fields { grid-column: 1 / -1; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.filter-bar.is-folded[data-open="false"] .filter-bar-fields { display: none; }
+.filter-presets { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 3px; }
+.app-shell .filter-presets button { flex: 0 0 auto; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.app-shell .filter-presets button.active { background: var(--teal); border-color: var(--teal); color: white; }
+
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th, .data-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; font-weight: 400; }
+.data-table thead th { color: var(--muted); font-size: 12px; font-weight: 500; }
+.data-table tbody th { font-weight: 600; }
+.data-table tbody tr:last-child > * { border-bottom: 0; }
+.data-table .end { text-align: right; font-variant-numeric: tabular-nums; }
+
+.empty-state p { margin: 0; }
+.empty-state p + * { margin-top: 12px; }
+.app-shell .field-control { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 14px; }
+.app-shell textarea.field-control { min-height: 88px; padding: 10px 12px; }
+.app-shell [aria-busy="true"]:is(.primary-button, .secondary-button) { cursor: progress; }
+
+@media (max-width: 760px) {
+  .app-shell .filter-bar.has-leading, .app-shell .filter-bar.has-leading:not(.is-folded) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .app-shell .filter-bar.has-leading:not(.is-folded):has(.filter-bar-fields > :only-child) { grid-template-columns: minmax(0, 1fr); }
+  /* A single field is not worth hiding; everything else waits behind the button. */
+  .filter-bar:not(.is-folded):has(.filter-bar-fields > :nth-child(2)) .filter-bar-toggle { display: inline-flex; justify-self: start; }
+  .filter-bar[data-open="false"]:has(.filter-bar-fields > :nth-child(2)) .filter-bar-fields { display: none; }
+  .filter-bar-fields { grid-column: 1 / -1; }
+  .filter-bar-fields > :is(label, select, button) { flex-basis: 100%; max-width: none; }
+
+  .data-table, .data-table tbody, .data-table tr, .data-table :is(th, td) { display: block; }
+  .data-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .data-table tbody tr { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .data-table tbody :is(th, td) { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border: 0; text-align: left; }
+  .data-table td::before { content: attr(data-label); color: var(--muted); }
+}

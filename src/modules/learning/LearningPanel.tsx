@@ -1,6 +1,6 @@
 "use client";
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { Activity, ClipboardList, FileText, UsersRound, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -12,13 +12,6 @@ import {
 } from "@/app/(app)/learning/actions";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import {
-  EmptyState,
-  MetricCard,
-  PanelHeader,
-  RecordTile,
-  StatusPill as BaseStatusPill,
-} from "@/components/suite-primitives";
 import type { Clinic } from "@/lib/data";
 import { roleLabels, type AppRole } from "@/lib/permissions";
 import type { LearningContentSummary, LearningWorkspace } from "@/lib/learning-types";
@@ -252,23 +245,20 @@ export function LearningPanel({
         <div className="service-action-row">
           {canMutate && (
             <>
-              <button
-                className="primary-button"
-                type="button"
+              <Button
+                variant="primary"
                 onClick={() => setLearningModal("course")}
               >
                 <FileText size={16} />
                 {labels.create}
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
+              </Button>
+              <Button
                 disabled={contents.length === 0 || users.length === 0}
                 onClick={() => setLearningModal("assign")}
               >
                 <UsersRound size={16} />
                 {labels.assign}
-              </button>
+              </Button>
             </>
           )}
 
@@ -485,14 +475,12 @@ export function LearningPanel({
                 <span>{labels.library}</span>
                 <h3>{labels.create}</h3>
               </div>
-              <button
-                aria-label={labels.close}
-                className="icon-button"
-                type="button"
+              <IconButton
+                label={labels.close}
                 onClick={() => setLearningModal(null)}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <input name="type" type="hidden" value="COURSE" />
             <div className="progress-modal-grid modal-form-grid">
@@ -572,13 +560,13 @@ export function LearningPanel({
               {labels.publish}
             </label>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setLearningModal(null)}>
+              <Button onClick={() => setLearningModal(null)}>
                 {labels.cancel}
-              </button>
-              <button className="primary-button" type="submit" disabled={!canMutate}>
+              </Button>
+              <Button variant="primary" type="submit" disabled={!canMutate}>
                 <FileText size={16} />
                 {labels.create}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>
@@ -597,14 +585,12 @@ export function LearningPanel({
                 <span>{labels.learner}</span>
                 <h3>{labels.assign}</h3>
               </div>
-              <button
-                aria-label={labels.close}
-                className="icon-button"
-                type="button"
+              <IconButton
+                label={labels.close}
                 onClick={() => setLearningModal(null)}
               >
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
             <div className="progress-modal-grid">
               <label>
@@ -629,17 +615,17 @@ export function LearningPanel({
               </label>
             </div>
             <div className="progress-modal-actions">
-              <button className="secondary-button" type="button" onClick={() => setLearningModal(null)}>
+              <Button onClick={() => setLearningModal(null)}>
                 {labels.cancel}
-              </button>
-              <button
-                className="primary-button"
+              </Button>
+              <Button
+                variant="primary"
                 type="submit"
                 disabled={!canMutate || contents.length === 0 || users.length === 0}
               >
                 <UsersRound size={16} />
                 {labels.assign}
-              </button>
+              </Button>
             </div>
           </form>
         </OperationalDialog>

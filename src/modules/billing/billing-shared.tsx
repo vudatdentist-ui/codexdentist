@@ -8,7 +8,7 @@ import { receiptMethodLabel } from "@/lib/billing-presentation";
 
 import { padCodeNumber, patientCodeFor } from "@/lib/patient-presentation";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { StatusPill as BaseStatusPill } from "@/components/suite-primitives";
+import { StatusPill as BaseStatusPill } from "@/shared/ui";
 import { isCollectableInvoiceStatus } from "@/lib/billing-calculations";
 import { formatVnd, type Appointment, type Invoice, type Patient } from "@/lib/data";
 export type JourneyReceiptDraftStore = Record<string, {

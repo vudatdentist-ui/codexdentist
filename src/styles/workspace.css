@@ -78,7 +78,7 @@
 .workspace-context-controls .search-field { min-width: 0; }
 .workspace-context-controls :is(.topbar-clear-search, .journey-patient-menu-trigger) { flex: 0 0 auto; width: auto; }
 .workspace-context-controls .topbar-chain-field { max-width: 280px; }
-.app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented, .search-field, .select-field, .metric-card, .panel, .surface-card, .table-row, .clinic-row, .timeline-item, .invoice-row, .permission-row, .patient-summary div, .record-tile, .audit-box, .appointment-card, .journey-billing-item, .service-catalog-card, .inventory-category-card, .inventory-equipment-card, .pharmacy-medication-card, .staff-row, .mobile-card, .portal-row) { box-shadow: none; }
+.app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented, .search-field, .select-field, .metric-card, .panel, .table-row, .clinic-row, .timeline-item, .invoice-row, .permission-row, .patient-summary div, .record-tile, .audit-box, .appointment-card, .journey-billing-item, .service-catalog-card, .inventory-category-card, .inventory-equipment-card, .pharmacy-medication-card, .staff-row, .mobile-card, .portal-row) { box-shadow: none; }
 .app-shell :is(.primary-button, .secondary-button), .workspace-dialog :is(.primary-button, .secondary-button) { min-height: 44px; font-size: 13px; font-weight: 600; padding: 10px 14px; text-decoration: none; }
 .app-shell .primary-button, .workspace-dialog .primary-button { background: var(--teal); color: white; border-color: var(--teal); }
 .app-shell .primary-button:hover, .workspace-dialog .primary-button:hover { background: var(--teal-strong); }
@@ -369,20 +369,10 @@ body { font-family: var(--font-body), system-ui, sans-serif; font-synthesis: non
 .schedule-summary > div { display: flex; align-items: baseline; gap: 8px; }
 .schedule-summary dt { color: var(--muted); font-size: 13px; }
 .schedule-summary dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.schedule-filter-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; margin-block: -8px; }
-.app-shell .schedule-range-presets { grid-column: 1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 3px; }
-.app-shell .schedule-range-presets button { flex: 0 0 auto; min-height: 40px; padding: 0 12px; border-radius: 4px; font-weight: 500; white-space: nowrap; }
-.app-shell .schedule-range-presets button.active { background: var(--teal); border-color: var(--teal); color: white; }
 /* Fit the list panel beside the availability column and on tablets without hidden sideways scrolling. */
 @media (min-width: 761px) {
   .app-shell .schedule-row { min-width: 0; grid-template-columns: 56px minmax(120px, 1.35fr) minmax(96px, 0.85fr) minmax(64px, 0.55fr) 112px minmax(104px, 0.95fr); }
 }
-.schedule-filter-details { display: contents; }
-.schedule-filter-details > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; list-style: none; }
-.schedule-filter-details > summary::-webkit-details-marker { display: none; }
-.schedule-filter-details > summary b { min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--teal); color: white; font-size: 11px; line-height: 20px; text-align: center; }
-.schedule-filter-details::details-content { grid-column: 1 / -1; }
-.schedule-filter-details[open]::details-content { margin-top: 12px; }
 @media (max-width: 760px) {
   .app-shell .schedule-toolbar { flex-direction: row; gap: 10px 14px; }
   .app-shell .schedule-toolbar .primary-button { width: auto; padding-inline: 12px; }
@@ -396,3 +386,5 @@ body { font-family: var(--font-body), system-ui, sans-serif; font-synthesis: non
 .access-denied h1 { margin: 0 0 12px; font-family: var(--font-editorial), Georgia, serif; font-size: 26px; font-weight: 400; line-height: 1.35; }
 .access-denied p { margin: 0 0 24px; color: var(--muted); }
 .access-denied-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.app-shell .accounting-layout:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }

@@ -1,7 +1,6 @@
 "use client";
 
-import { Input, Select } from "@/shared/ui";
-import { Textarea } from "@/components/ui/Textarea";
+import { Input, Select, Textarea } from "@/shared/ui";
 import { labNextStatuses } from "@/domains/operations/lab";
 import { labStatusLabels } from "./labels";
 import { OperationForm } from "../operation-form";

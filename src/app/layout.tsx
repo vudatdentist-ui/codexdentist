@@ -5,6 +5,7 @@ import "react-day-picker/style.css";
 import "@/styles/globals.css";
 import "./globals.css";
 import "@/styles/workspace.css";
+import "@/styles/components.css";
 import "@/styles/workspace-legacy-bridge.css";
 import "@/styles/care-record.css";
 

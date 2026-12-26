@@ -1,6 +1,6 @@
 "use client";
 
-import { OperationalDialog } from "@/components/ui/WorkspaceControls";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { Activity, Building2, CalendarDays, CheckCircle2, ClipboardList, Inbox, Settings, Tag, WalletCards, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -22,7 +22,6 @@ import {
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { MoneyInput } from "@/components/MoneyInput";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, MetricCard, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/components/suite-primitives";
 import { formatVnd, type Clinic } from "@/lib/data";
 import type { InventoryWorkspace } from "@/lib/inventory-types";
 
@@ -598,58 +597,58 @@ export function InventoryPanel({
       case "procurement":
         return (
           <>
-            <button className="primary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("purchaseOrder")}>
+            <Button variant="primary" disabled={!canMutate} onClick={() => setInventoryModal("purchaseOrder")}>
               <WalletCards size={16} />
               {labels.createPo}
-            </button>
-            <button className="secondary-button" type="button" disabled={!canMutate || openPurchaseOrders.length === 0} onClick={() => setInventoryModal("receive")}>
+            </Button>
+            <Button disabled={!canMutate || openPurchaseOrders.length === 0} onClick={() => setInventoryModal("receive")}>
               <CheckCircle2 size={16} />
               {labels.receive}
-            </button>
-            <button className="secondary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("supplier")}>
+            </Button>
+            <Button disabled={!canMutate} onClick={() => setInventoryModal("supplier")}>
               <Building2 size={16} />
               {labels.addSupplier}
-            </button>
+            </Button>
           </>
         );
       case "operations":
         return (
-          <button className="primary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("movement")}>
+          <Button variant="primary" disabled={!canMutate} onClick={() => setInventoryModal("movement")}>
             <Activity size={16} />
             {labels.movement}
-          </button>
+          </Button>
         );
       case "equipment":
         return null;
       case "settings":
         return (
           <>
-            <button className="primary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("itemGroup")}>
+            <Button variant="primary" disabled={!canMutate} onClick={() => setInventoryModal("itemGroup")}>
               <ClipboardList size={16} />
               {labels.addGroup}
-            </button>
-            <button className="secondary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("tag")}>
+            </Button>
+            <Button disabled={!canMutate} onClick={() => setInventoryModal("tag")}>
               <Tag size={16} />
               {labels.addTag}
-            </button>
-            <button className="secondary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("supplier")}>
+            </Button>
+            <Button disabled={!canMutate} onClick={() => setInventoryModal("supplier")}>
               <Building2 size={16} />
               {labels.addSupplier}
-            </button>
+            </Button>
           </>
         );
       case "stock":
       default:
         return (
           <>
-            <button className="primary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("item")}>
+            <Button variant="primary" disabled={!canMutate} onClick={() => setInventoryModal("item")}>
               <ClipboardList size={16} />
               {labels.addItem}
-            </button>
-            <button className="secondary-button" type="button" disabled={!canMutate} onClick={() => setInventoryModal("movement")}>
+            </Button>
+            <Button disabled={!canMutate} onClick={() => setInventoryModal("movement")}>
               <Activity size={16} />
               {labels.movement}
-            </button>
+            </Button>
           </>
         );
     }
@@ -910,10 +909,10 @@ export function InventoryPanel({
               placeholder={labels.supplierPlaceholder}
               suppliers={suppliers}
             />
-            <button className="primary-button" type="submit" disabled={!canMutate}>
+            <Button variant="primary" type="submit" disabled={!canMutate}>
               <ClipboardList size={16} />
               {labels.save}
-            </button>
+            </Button>
           </form>
         </section>
 
@@ -932,10 +931,10 @@ export function InventoryPanel({
               {labels.email}
               <input name="email" type="email" disabled={!canMutate} />
             </label>
-            <button className="primary-button" type="submit" disabled={!canMutate}>
+            <Button variant="primary" type="submit" disabled={!canMutate}>
               <Building2 size={16} />
               {labels.save}
-            </button>
+            </Button>
           </form>
         </section>
 
@@ -975,10 +974,10 @@ export function InventoryPanel({
               {labels.note}
               <textarea name="note" disabled={!canMutate} />
             </label>
-            <button className="primary-button" type="submit" disabled={!canMutate || items.length === 0}>
+            <Button variant="primary" type="submit" disabled={!canMutate || items.length === 0}>
               <Activity size={16} />
               {labels.movement}
-            </button>
+            </Button>
           </form>
         </section>
       </section>
@@ -1030,14 +1029,14 @@ export function InventoryPanel({
               {inventoryAdvancedLabels.expectedAt}
               <input name="expectedAt" type="date" disabled={!canMutate} />
             </label>
-            <button
-              className="primary-button"
+            <Button
+              variant="primary"
               type="submit"
               disabled={!canMutate || suppliers.length === 0 || items.length === 0}
             >
               <WalletCards size={16} />
               {inventoryAdvancedLabels.purchaseOrder}
-            </button>
+            </Button>
           </form>
         </section>
 
@@ -1066,14 +1065,14 @@ export function InventoryPanel({
               {inventoryAdvancedLabels.expiresAt}
               <input name="expiresAt" type="date" disabled={!canMutate} />
             </label>
-            <button
-              className="primary-button"
+            <Button
+              variant="primary"
               type="submit"
               disabled={!canMutate || openPurchaseOrders.length === 0}
             >
               <CheckCircle2 size={16} />
               {inventoryAdvancedLabels.receivePo}
-            </button>
+            </Button>
           </form>
         </section>
       </section>
@@ -1321,9 +1320,9 @@ export function InventoryPanel({
                               : labels.receive}
                 </h3>
               </div>
-              <button className="icon-button" type="button" onClick={() => setInventoryModal(null)} aria-label={labels.close}>
+              <IconButton onClick={() => setInventoryModal(null)} label={labels.close}>
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
 
             {inventoryModal === "item" && (
@@ -1385,8 +1384,8 @@ export function InventoryPanel({
                   </span>
                 </label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate}>{labels.save}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate}>{labels.save}</Button>
                 </div>
               </form>
             )}
@@ -1458,8 +1457,8 @@ export function InventoryPanel({
                   </span>
                 </label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate}>{labels.save}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate}>{labels.save}</Button>
                 </div>
               </form>
             )}
@@ -1471,8 +1470,8 @@ export function InventoryPanel({
                 <label>{labels.phone}<input name="phone" disabled={!canMutate} /></label>
                 <label>{labels.email}<input name="email" type="email" disabled={!canMutate} /></label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate}>{labels.save}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate}>{labels.save}</Button>
                 </div>
               </form>
             )}
@@ -1481,8 +1480,8 @@ export function InventoryPanel({
               <form action={createInventoryItemGroupAction} className="staff-form modal-form-grid" onSubmit={() => setInventoryModal(null)}>
                 <label>{labels.name}<input name="name" disabled={!canMutate} required /></label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate}>{labels.save}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate}>{labels.save}</Button>
                 </div>
               </form>
             )}
@@ -1492,8 +1491,8 @@ export function InventoryPanel({
                 <label>{labels.name}<input name="name" placeholder={language === "vi" ? "Nội nha" : "Endodontics"} disabled={!canMutate} required /></label>
                 <label>{labels.color}<input name="color" type="color" defaultValue="#64748b" disabled={!canMutate} /></label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate}>{labels.save}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate}>{labels.save}</Button>
                 </div>
               </form>
             )}
@@ -1538,8 +1537,8 @@ export function InventoryPanel({
                 <label>{labels.unitCost}<MoneyInput name="unitCost" disabled={!canMutate} /></label>
                 <label className="clinical-wide">{labels.note}<textarea name="note" disabled={!canMutate} /></label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate || items.length === 0}>{labels.movement}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate || items.length === 0}>{labels.movement}</Button>
                 </div>
               </form>
             )}
@@ -1575,8 +1574,8 @@ export function InventoryPanel({
                 <label>{labels.unitCost}<MoneyInput name="unitCost" disabled={!canMutate} required /></label>
                 <label>{inventoryAdvancedLabels.expectedAt}<input name="expectedAt" type="date" disabled={!canMutate} /></label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate || suppliers.length === 0 || items.length === 0}>{labels.createPo}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate || suppliers.length === 0 || items.length === 0}>{labels.createPo}</Button>
                 </div>
               </form>
             )}
@@ -1595,8 +1594,8 @@ export function InventoryPanel({
                 <label>{labels.quantity}<input name="receiveQuantity" inputMode="numeric" disabled={!canMutate} /></label>
                 <label>{inventoryAdvancedLabels.expiresAt}<input name="expiresAt" type="date" disabled={!canMutate} /></label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate || openPurchaseOrders.length === 0}>{labels.receive}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate || openPurchaseOrders.length === 0}>{labels.receive}</Button>
                 </div>
               </form>
             )}
@@ -1629,8 +1628,8 @@ export function InventoryPanel({
                   </select>
                 </label>
                 <div className="progress-modal-actions">
-                  <button className="secondary-button" type="button" onClick={() => setInventoryModal(null)}>{labels.cancel}</button>
-                  <button className="primary-button" type="submit" disabled={!canMutate}>{labels.save}</button>
+                  <Button onClick={() => setInventoryModal(null)}>{labels.cancel}</Button>
+                  <Button variant="primary" type="submit" disabled={!canMutate}>{labels.save}</Button>
                 </div>
               </form>
             )}

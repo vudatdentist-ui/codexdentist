@@ -2,7 +2,7 @@
 import { Trash2, WalletCards } from "lucide-react";
 import { deleteJourneyTreatmentServiceAction, updateJourneyTreatmentServiceDiscountAction } from "@/app/(app)/journey/actions";
 import { MoneyInput } from "@/components/MoneyInput";
-import { EmptyState, PanelHeader } from "@/components/suite-primitives";
+import { EmptyState, IconButton, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { displayStatus, serviceProgressOptions, serviceProgressIsCancelled, serviceProgressPercent, serviceProgressLabelFromPercent, serviceProgressPercentOptions, displayServiceInstanceCode, } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
@@ -101,25 +101,25 @@ export function TreatmentServicesSection(model: Pick<PatientJourneyPanelModel, "
                         <strong>{formatVnd(displayedAppliedAmount)}</strong>
                       </span>
                       {canDeleteTreatmentServices && (<div className="journey-service-action-cell" data-label={jt.services.actions}>
-                          {service.source === "database" ? (serviceDeleteLocked ? (<button className="icon-button small" type="button" disabled title={jt.services.deleteLocked} aria-label={jt.services.deleteLocked}>
+                          {service.source === "database" ? (serviceDeleteLocked ? (<IconButton small disabled label={jt.services.deleteLocked}>
                                 <Trash2 size={16}/>
-                              </button>) : (<form action={deleteJourneyTreatmentServiceAction} onSubmit={(event) => {
+                              </IconButton>) : (<form action={deleteJourneyTreatmentServiceAction} onSubmit={(event) => {
                             if (!window.confirm(jt.services.deleteConfirm)) {
                                 event.preventDefault();
                             }
                         }}>
                                 <input name="patientId" type="hidden" value={selectedPatientKey}/>
                                 <input name="treatmentServiceId" type="hidden" value={service.id}/>
-                                <button className="icon-button small danger-icon" type="submit" aria-label={jt.services.delete} title={jt.services.delete}>
+                                <IconButton small className="danger-icon" type="submit" label={jt.services.delete}>
                                   <Trash2 size={16}/>
-                                </button>
-                              </form>)) : service.source === "odontogram" ? (<button className="icon-button small danger-icon" type="button" onClick={() => {
+                                </IconButton>
+                              </form>)) : service.source === "odontogram" ? (<IconButton small className="danger-icon" onClick={() => {
                             if (window.confirm(jt.services.deleteConfirm)) {
                                 removeDraftTreatmentService(service.id);
                             }
-                        }} aria-label={jt.services.delete} title={jt.services.delete}>
+                        }} label={jt.services.delete}>
                               <Trash2 size={16}/>
-                            </button>) : (<span aria-hidden="true">-</span>)}
+                            </IconButton>) : (<span aria-hidden="true">-</span>)}
                         </div>)}
                       <div className={serviceProgressIsCancelled(service.progress)
                     ? "journey-service-progress cancelled"
