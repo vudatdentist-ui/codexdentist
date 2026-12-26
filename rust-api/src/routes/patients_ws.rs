@@ -261,7 +261,7 @@ pub async fn patients_workspace(
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                p."medicalAlerts", COALESCE(p."reminderEmail"=p.email,false)
+                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false)
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -288,7 +288,7 @@ pub async fn patients_workspace(
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                p."medicalAlerts", COALESCE(p."reminderEmail"=p.email,false)
+                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false)
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -347,7 +347,7 @@ pub async fn patients_workspace(
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                p."medicalAlerts", COALESCE(p."reminderEmail"=p.email,false)
+                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false)
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1

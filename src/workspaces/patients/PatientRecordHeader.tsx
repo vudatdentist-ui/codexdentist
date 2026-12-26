@@ -8,8 +8,8 @@ import { patientCodeFor } from "@/lib/patient-presentation";
 import { patientRecordTabs, type PatientRecordTab } from "./patient-record-tabs";
 
 const labels = {
-  vi: { age: "tuổi", alerts: "Lưu ý y khoa", due: "Còn phải thu", noAlerts: "Chưa ghi nhận lưu ý y khoa", tabs: "Các phần của hồ sơ" },
-  en: { age: "years", alerts: "Medical alerts", due: "Amount due", noAlerts: "No medical alerts recorded", tabs: "Record sections" },
+  vi: { age: "tuổi", alerts: "Lưu ý y khoa", back: "Danh sách", due: "Còn phải thu", noAlerts: "Chưa ghi nhận lưu ý y khoa", tabs: "Các phần của hồ sơ" },
+  en: { age: "years", alerts: "Medical alerts", back: "All patients", due: "Amount due", noAlerts: "No medical alerts recorded", tabs: "Record sections" },
 };
 
 /**
@@ -19,6 +19,7 @@ const labels = {
 export function PatientRecordHeader({ active, amountDue, backLink, clinicName, counts, onLeave, onSelect, patient, permittedViews }: {
   active: PatientRecordTab;
   amountDue?: number;
+  /** Replaces the link back to the patient list. */
   backLink?: ReactNode;
   clinicName?: string;
   counts?: Partial<Record<PatientRecordTab, number>>;
@@ -62,7 +63,9 @@ export function PatientRecordHeader({ active, amountDue, backLink, clinicName, c
         {amountDue !== undefined ? (
           <p className="patient-record-due"><span>{text.due}</span><strong className={amountDue > 0 ? "is-owed" : undefined}>{formatVnd(amountDue)}</strong></p>
         ) : null}
-        {backLink}
+        {backLink ?? (permittedViews.has("patients")
+          ? <Link className="secondary-button patient-record-back" href="/patients" onClick={guard}>{text.back}</Link>
+          : null)}
       </header>
       <nav className="record-section-nav" ref={tabs} aria-label={text.tabs}>
         {patientRecordTabs(patient.id, permittedViews, Boolean(onSelect)).map((tab) => {

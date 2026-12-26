@@ -494,7 +494,7 @@ pub async fn clinical_workspace(
             p."guardianName",
             p."address",
             p."nationalId",
-            p."medicalAlerts",
+            COALESCE(p."medicalAlerts", ARRAY[]::text[]),
             lc."status",
             lc."version",
             lc."signedAt"
@@ -719,7 +719,7 @@ pub async fn treatment_workspace(
             let plan_ids: Vec<String> = raw_plans.iter().map(|p| p.id.clone()).collect();
             let phase_rows = db
                 .query(
-                    r#"SELECT ph."treatmentPlanId", ph."name", ph."procedures"
+                    r#"SELECT ph."treatmentPlanId", ph."name", COALESCE(ph."procedures", ARRAY[]::text[])
                        FROM "TreatmentPhase" ph
                        WHERE ph."treatmentPlanId" = ANY($1)
                        ORDER BY ph."treatmentPlanId" ASC, ph."sequence" ASC"#,
@@ -813,7 +813,7 @@ pub async fn journey_records_workspace(
             s."clinicId",
             s."treatmentGoal",
             s."treatmentPlan",
-            s."odontogramTeeth",
+            COALESCE(s."odontogramTeeth", ARRAY[]::text[]),
             s."updatedAt",
             u."fullName"
            FROM "PatientJourneyState" s

@@ -2666,7 +2666,7 @@ pub async fn pharmacy_workspace(
 
     let patient_rows = db
         .query(
-            r#"SELECT "id", "fullName", "phone", "clinicId", "medicalAlerts"
+            r#"SELECT "id", "fullName", "phone", "clinicId", COALESCE("medicalAlerts", ARRAY[]::text[])
                FROM "Patient"
                WHERE "organizationId" = $1
                  AND "clinicId" = ANY($2)
@@ -2690,7 +2690,7 @@ pub async fn pharmacy_workspace(
         .query(
             r#"SELECT
                 "id", "code", "genericName", "brandName", "strength", "form",
-                "defaultSig", "defaultDose", "route", "frequency", "warnings", "active"
+                "defaultSig", "defaultDose", "route", "frequency", COALESCE("warnings", ARRAY[]::text[]), "active"
                FROM "MedicationCatalogItem"
                WHERE "organizationId" = $1
                ORDER BY "code" ASC"#,

@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { workspaceStories, workspaceNavigation, visibleWorkspaceNavigation, everydayWorkspaceViews, workspaceShortcuts, normalizeWorkspaceSearch, viewFromPath } from '../src/workspaces/workspace-story.ts';
+import { menuViewFor, patientRecordViews, workspaceStories, workspaceNavigation, visibleWorkspaceNavigation, everydayWorkspaceViews, workspaceShortcuts, normalizeWorkspaceSearch, viewFromPath } from '../src/workspaces/workspace-story.ts';
 import { summarizeClinicDay } from '../src/workspaces/clinic-day.ts';
 import { accessibleViews, canAccessView, permittedHomeView, viewRoutes } from '../src/lib/permissions.ts';
 import { headingText } from './qa-heading.mjs';
 
 test('every route has complete bilingual functional titles without changing route keys', () => {
   assert.deepEqual(Object.keys(workspaceStories).sort(), Object.keys(viewRoutes).sort());
-  for (const story of Object.values(workspaceStories)) for (const language of ['vi','en']) {
+  for (const [view, story] of Object.entries(workspaceStories)) for (const language of ['vi','en']) {
     assert.ok(story.label[language].trim().length > 0);
-    assert.equal(story.title[language], story.label[language]);
+    // Every screen of a record carries the name of the menu entry it sits under.
+    const named = patientRecordViews.includes(view) ? workspaceStories.patients : story;
+    assert.equal(story.title[language], named.label[language]);
   }
 });
 test('navigation contains each direct destination once; clinical aliases remain in care journey', () => {
@@ -27,6 +29,19 @@ test('navigation never exposes a view outside the session permissions', () => {
   }
   assert.deepEqual(visibleWorkspaceNavigation(new Set(), 'vi'), []);
   assert.deepEqual(visibleWorkspaceNavigation(new Set(['patient-app']), 'en').flatMap(group => group.views), ['patient-app']);
+});
+test('one patient entry stands for every record screen, and folding never hides what an account may open', () => {
+  for (const role of ['OWNER','AREA_MANAGER','CLINIC_MANAGER','DENTIST','HYGIENIST','FRONT_DESK','BILLING','PATIENT']) {
+    const allowed = new Set(accessibleViews(role));
+    const menu = visibleWorkspaceNavigation(allowed, 'vi').flatMap(group => group.views);
+    for (const view of allowed) assert.ok(menu.includes(menuViewFor(view, allowed)), `${role}: ${view}`);
+    if (allowed.has('patients')) for (const view of patientRecordViews) assert.ok(!menu.includes(view), `${role}: ${view}`);
+  }
+  // Without the patient list there is nothing to fold into.
+  assert.deepEqual(visibleWorkspaceNavigation(new Set(['journey', 'billing']), 'vi').flatMap(group => group.views), ['journey', 'billing']);
+  const all = new Set(Object.keys(viewRoutes));
+  assert.deepEqual(visibleWorkspaceNavigation(all, 'vi', 'thanh toan').flatMap(group => group.views), ['billing']);
+  assert.deepEqual(visibleWorkspaceNavigation(all, 'vi', 'hanh trinh').flatMap(group => group.views), ['journey']);
 });
 test('Vietnamese accent-insensitive search and explicit empty results', () => {
   assert.equal(normalizeWorkspaceSearch('Đơn thuốc'), 'don thuoc');
@@ -71,8 +86,8 @@ test('everyday menu and phone shortcuts are short, ordered and never exceed perm
     for (const { view, label } of shortcuts) assert.ok(allowed.has(view) && label.trim());
   }
   const views = role => workspaceShortcuts(new Set(accessibleViews(role)), 'vi').map(item => item.view);
-  assert.deepEqual(views('FRONT_DESK'), ['schedule', 'patients', 'journey', 'billing']);
-  assert.deepEqual(views('DENTIST'), ['schedule', 'patients', 'journey', 'lab']);
+  assert.deepEqual(views('FRONT_DESK'), ['schedule', 'patients', 'crm', 'forms']);
+  assert.deepEqual(views('DENTIST'), ['schedule', 'patients', 'lab', 'pharmacy']);
   assert.deepEqual(views('PATIENT'), ['patient-app']);
   assert.deepEqual(workspaceShortcuts(new Set(), 'en'), []);
 });

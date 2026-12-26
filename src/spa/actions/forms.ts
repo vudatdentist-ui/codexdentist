@@ -4,7 +4,6 @@ export async function createFormTemplateAction(formData: FormData) {
   await runFormAction("/actions/forms/createFormTemplateAction", formData, {
     booleanFields: ["requiresSignature"],
     jsonFields: ["schema"],
-    basePath: "/forms",
     successNotice: "forms-template-created",
     errorNotice: "forms-database",
   });
@@ -12,7 +11,6 @@ export async function createFormTemplateAction(formData: FormData) {
 
 export async function assignPatientFormAction(formData: FormData) {
   await runFormAction("/actions/forms/assignPatientFormAction", formData, {
-    basePath: "/forms",
     successNotice: "forms-assigned",
     errorNotice: "forms-database",
   });
@@ -37,7 +35,6 @@ export async function completePatientFormAction(formData: FormData) {
         attachments: splitDelimitedList(fd.get("attachments")),
       };
     },
-    basePath: "/forms",
     successNotice: "forms-completed",
     errorNotice: "forms-database",
   });
@@ -45,7 +42,6 @@ export async function completePatientFormAction(formData: FormData) {
 
 export async function voidPatientFormAction(formData: FormData) {
   await runFormAction("/actions/forms/voidPatientFormAction", formData, {
-    basePath: "/forms",
     successNotice: "forms-voided",
     errorNotice: "forms-database",
   });

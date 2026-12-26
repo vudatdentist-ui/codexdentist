@@ -766,7 +766,7 @@ async fn load_billing_workspace(
                 COALESCE(sci."code", ts."serviceCode"),
                 ts."serviceName",
                 ts."targetSummary",
-                ts."teeth",
+                COALESCE(ts."teeth", ARRAY[]::text[]),
                 ts."status"::text,
                 round(ts."finalPrice" * 100)::bigint,
                 round(ts."currentProgressPercent" * 100)::bigint,

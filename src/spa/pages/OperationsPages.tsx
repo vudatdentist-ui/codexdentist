@@ -140,8 +140,8 @@ export function SpaLabPage() {
               Theo dõi phiếu gửi labo theo đúng bệnh nhân, phòng khám và dịch vụ điều trị.
             </p>
           </div>
-          <Link className={labStyles.backLink} href="/journey">
-            Về Journey
+          <Link className={labStyles.backLink} href="/patients">
+            Về danh sách bệnh nhân
           </Link>
         </header>
         {canPerformAction(session, "lab.case.create") && <CreateLabCaseForm />}

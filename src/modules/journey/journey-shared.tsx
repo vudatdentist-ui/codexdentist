@@ -143,7 +143,9 @@ export const statusText: Record<Language, Record<string, string>> = {
     en: {},
 };
 export function displayStatus(status: string, language: Language) {
-    return statusText[language][status] ?? status;
+    // A percentage outside the named steps has no label of its own.
+    const unnamedStep = language === "vi" ? /^Step \((\d+%)\)$/.exec(status)?.[1] : undefined;
+    return statusText[language][status] ?? (unnamedStep ? `Đang thực hiện (${unnamedStep})` : status);
 }
 export function statusClass(status: string) {
     return status.toLowerCase().replace(/\s+/g, "-");

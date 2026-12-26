@@ -65,6 +65,12 @@ export async function AppViewPage({
   const journeyScope = selectedJourneyPatientId
     ? { patientId: selectedJourneyPatientId }
     : undefined;
+  // Prescriptions and forms of one patient are read for that patient, not picked out of the latest ones.
+  const recordScope =
+    (view === "pharmacy" || view === "forms") && journeyPatientId
+      ? { patientId: journeyPatientId }
+      : journeyScope;
+  const includeAmountDue = view === "patients" || Boolean(recordScope);
   const scheduleScope =
     usesPatientJourney || view === "schedule" || view === "billing" ? "all" : "today";
   const patientWorkspacePromise = preloadedPatientWorkspace
@@ -73,8 +79,8 @@ export async function AppViewPage({
       ? loadWorkspaceWithRustFlag(
           "patients",
           "/workspaces/patients",
-          { includeAmountDue: view === "patients" },
-          () => getPatientWorkspace(session, { includeAmountDue: view === "patients" }),
+          { includeAmountDue },
+          () => getPatientWorkspace(session, { includeAmountDue }),
         )
       : Promise.resolve(null);
   const scheduleWorkspacePromise =
@@ -241,8 +247,8 @@ export async function AppViewPage({
       ? loadWorkspaceWithRustFlag(
           "pharmacy",
           "/workspaces/pharmacy",
-          usesPatientJourney ? journeyScope ?? {} : {},
-          () => getPharmacyWorkspace(session, usesPatientJourney ? journeyScope : undefined),
+          recordScope ?? {},
+          () => getPharmacyWorkspace(session, recordScope),
         )
       : Promise.resolve(null);
   const formsWorkspacePromise =
@@ -250,8 +256,8 @@ export async function AppViewPage({
       ? loadWorkspaceWithRustFlag(
           "forms",
           "/workspaces/forms",
-          usesPatientJourney ? journeyScope ?? {} : {},
-          () => getFormsWorkspace(session, usesPatientJourney ? journeyScope : undefined),
+          recordScope ?? {},
+          () => getFormsWorkspace(session, recordScope),
         )
       : Promise.resolve(null);
   const staffDirectory = usesPatientJourney

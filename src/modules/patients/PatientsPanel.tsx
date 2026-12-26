@@ -18,6 +18,7 @@ import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd, type Clinic, type Patient } from "@/lib/data";
 import type { PatientWorkspace } from "@/lib/patient-types";
+import { PatientDirectoryTabs } from "@/workspaces/patients/PatientDirectoryTabs";
 import { PatientRecordHeader } from "@/workspaces/patients/PatientRecordHeader";
 import type { AppRole } from "@/lib/permissions";
 
@@ -216,7 +217,7 @@ export function PatientsPanel({
 
   return (
     <section className="view-stack">
-
+      {selectedPatient ? null : <PatientDirectoryTabs active="list" permittedViews={permittedViews} />}
 
       {(patientWorkspace?.message || notice) && (
         <div className={notice ? "schedule-alert action" : "schedule-alert"}>
@@ -373,7 +374,6 @@ export function PatientsPanel({
           <PatientRecordHeader
             active="overview"
             amountDue={amountDueByPatient ? amountDueByPatient[selectedPatient.id] ?? 0 : undefined}
-            backLink={<Link className="secondary-button patient-record-back" href="/patients">{language === "vi" ? "Danh sách" : "All patients"}</Link>}
             clinicName={visibleClinics.find((clinic) => clinic.id === selectedPatient.clinicId)?.name}
             patient={selectedPatient}
             permittedViews={permittedViews}
