@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { DemoWorkspaceBanner } from "@/components/DemoWorkspaceBanner";
-import { TrialWorkspaceBanner } from "@/components/TrialWorkspaceBanner";
+import { WorkspaceStatusBanner } from "@/components/WorkspaceStatusBanner";
 import { requireSession } from "@/lib/auth";
 
 export default async function ProtectedLayout({
@@ -12,12 +11,7 @@ export default async function ProtectedLayout({
 
   return (
     <>
-      {session.isDemo && session.workspaceExpiresAt && (
-        <DemoWorkspaceBanner expiresAt={session.workspaceExpiresAt} />
-      )}
-      {!session.isDemo && session.workspaceExpiresAt && (
-        <TrialWorkspaceBanner expiresAt={session.workspaceExpiresAt} />
-      )}
+      <WorkspaceStatusBanner session={session} />
       {children}
     </>
   );

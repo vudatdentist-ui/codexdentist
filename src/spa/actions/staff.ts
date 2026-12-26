@@ -1,5 +1,10 @@
 import { runFormAction } from "../api";
 
+/** What the person is told when an action is refused rather than broken. */
+const refused = {
+  403: "staff-denied",
+};
+
 export async function createPayrollRunFromAccrualsAction(formData: FormData) {
   await runFormAction("/actions/staff/createPayrollRunFromAccrualsAction", formData, {
     basePath: "/staff",
@@ -12,16 +17,18 @@ export async function createPayrollRunFromAccrualsAction(formData: FormData) {
 export async function updatePayrollPolicyAction(formData: FormData) {
   await runFormAction("/actions/staff/updatePayrollPolicyAction", formData, {
     basePath: "/staff",
-    successNotice: "staff-policy-updated",
+    successNotice: "staff-payroll-policy-saved",
     errorNotice: "staff-database",
+    statusNotices: refused,
   });
 }
 
 export async function importPayrollPoliciesAction(formData: FormData) {
   await runFormAction("/actions/staff/importPayrollPoliciesAction", formData, {
     basePath: "/staff",
-    successNotice: "staff-policy-imported",
+    successNotice: "staff-payroll-policy-imported",
     errorNotice: "staff-database",
+    statusNotices: { ...refused, 400: "staff-payroll-policy-import-failed" },
   });
 }
 
@@ -30,6 +37,7 @@ export async function createStaffShiftAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-shift-created",
     errorNotice: "staff-database",
+    statusNotices: { ...refused, 400: "staff-shift-missing", 404: "staff-profile-missing" },
   });
 }
 
@@ -38,6 +46,7 @@ export async function clockInStaffAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-clocked-in",
     errorNotice: "staff-database",
+    statusNotices: { ...refused, 404: "staff-profile-missing", 409: "staff-attendance-open" },
   });
 }
 
@@ -46,6 +55,7 @@ export async function clockOutStaffAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-clocked-out",
     errorNotice: "staff-database",
+    statusNotices: { ...refused, 404: "staff-attendance-missing" },
   });
 }
 
@@ -54,14 +64,17 @@ export async function createLeaveRequestAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-leave-created",
     errorNotice: "staff-database",
+    statusNotices: { ...refused, 400: "staff-leave-missing", 404: "staff-profile-missing" },
   });
 }
 
 export async function updateLeaveRequestStatusAction(formData: FormData) {
   await runFormAction("/actions/staff/updateLeaveRequestStatusAction", formData, {
     basePath: "/staff",
-    successNotice: "staff-leave-updated",
+    successNotice: (_data, formData) =>
+      formData.get("status") === "APPROVED" ? "staff-leave-approved" : "staff-leave-rejected",
     errorNotice: "staff-database",
+    statusNotices: refused,
   });
 }
 
@@ -70,6 +83,7 @@ export async function adjustAttendanceLogAction(formData: FormData) {
     basePath: "/staff",
     successNotice: "staff-attendance-adjusted",
     errorNotice: "staff-database",
+    statusNotices: refused,
   });
 }
 

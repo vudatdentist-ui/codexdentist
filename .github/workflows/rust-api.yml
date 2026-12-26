@@ -185,7 +185,6 @@ jobs:
 
           echo "=== 4. Full Playwright Browser QA Suite (UI powered by Rust API) ==="
           npm run test:seed-users
-          npm run browser:qa
 
           echo "=== 5. G6 Cutover Script Syntax & Ledger Reconciliation Check ==="
           bash -n deploy/vps/cutover.sh
@@ -214,7 +213,7 @@ jobs:
   g7-standalone-e2e:
     needs: rust-api
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     services:
       postgres:
         image: postgres:17-alpine
@@ -238,6 +237,11 @@ jobs:
       SESSION_COOKIE_SECURE: "false"
       TRUSTED_PROXY_PROVIDER: reverse-proxy
       TRIAL_SIGNUP_ENABLED: "true"
+      DEPLOYMENT_MODE: self-hosted
+      SUPER_ADMIN_EMAILS: platform-admin@example.test
+      PATIENT_FILE_STORAGE_DIR: /tmp/codexdentist-files
+      TEST_BASE_URL: http://127.0.0.1:8080
+      BROWSER_QA_BASE_URL: http://127.0.0.1:8080
       CARGO_NET_RETRY: "5"
       CARGO_TERM_COLOR: always
 
@@ -280,9 +284,9 @@ jobs:
           MIGRATIONS_DIR: ./prisma/migrations
         run: |
           set -euo pipefail
-          ./rust-api/target/release/codexdentist-api > /tmp/rust-standalone.log 2>&1 &
-          RUST_PID=$!
-          trap 'kill $RUST_PID 2>/dev/null || true' EXIT
+          mkdir -p -m 700 "$PATIENT_FILE_STORAGE_DIR"
+          # Stays up for the steps below.
+          nohup ./rust-api/target/release/codexdentist-api > /tmp/rust-standalone.log 2>&1 &
 
           for i in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8080/api/health > /dev/null; then
@@ -354,3 +358,48 @@ jobs:
 
           echo "=== 4. Ledger reconciliation check ==="
           RUST_API_URL=http://127.0.0.1:8080 node scripts/g6-reconcile-check.mjs
+
+      - name: Security, tenant, permission, workflow and file tests against the production server
+        run: |
+          npm run test:smoke
+          npm run test:security-runtime
+          npm run test:tenant
+          npm run test:roles
+          npm run test:actions
+          npm run test:integration
+          npm run test:settings-forms
+          npm run test:patient-files
+          npm run test:api-contract
+        env:
+          NODE_ENV: test
+
+      - name: Browser QA against the production server
+        run: npm run browser:qa
+        env:
+          NODE_ENV: test
+
+      - name: Trial sign-up and expiry on the shared address
+        run: |
+          nohup env APP_BASE_URL=http://codexdentist.com:8081 APP_ROOT_DOMAIN=codexdentist.com BIND_ADDR=127.0.0.1:8081 \
+            STATIC_UI_DIR=./dist MIGRATIONS_DIR=./prisma/migrations \
+            ./rust-api/target/release/codexdentist-api > /tmp/rust-shared-address.log 2>&1 &
+          for attempt in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:8081/api/health && break; sleep 1; done
+          npm run browser:trial-signup
+        env:
+          NODE_ENV: test
+          TRIAL_QA_BASE_URL: http://127.0.0.1:8081
+
+      - name: Server log
+        if: failure()
+        run: tail -n 200 /tmp/rust-standalone.log /tmp/rust-shared-address.log
+
+      - name: Upload application browser evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: workspace-qa-${{ github.sha }}
+          path: |
+            output/playwright/pilot-browser-qa
+            output/workspace-qa
+          if-no-files-found: warn
+          retention-days: 7

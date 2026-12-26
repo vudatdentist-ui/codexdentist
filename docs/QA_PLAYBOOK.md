@@ -184,9 +184,18 @@ npm run test:tenant
 For changes that can affect bundling, routes, server/client boundaries, runtime imports, or public artifacts, also run:
 
 ```bash
-npm run build
+npm run build:spa
 npm run test:smoke
 ```
+
+`test:smoke`, `test:roles`, `test:actions`, `test:tenant`, `test:security-runtime`,
+`test:integration`, `test:settings-forms`, `test:patient-files`, `test:api-contract`
+and `browser:qa` run against the production server: the release `codexdentist-api`
+binary serving `dist/` (CI job `g7-standalone-e2e`). Point `TEST_BASE_URL` and
+`BROWSER_QA_BASE_URL` at it. `test:actions` fails when a mounted action has no row in
+its role table, and `test:integration` fails when a mounted action has not succeeded
+once, because a statement the database refuses only shows when it runs. A new action
+needs both.
 
 For visible workflow/layout changes, also run:
 

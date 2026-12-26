@@ -307,10 +307,13 @@ export type RunFormActionOptions<T = Record<string, unknown>> = FormPayloadOptio
   buildPayload?: (formData: FormData) => unknown;
   successRedirect?: string | ((data: T, formData: FormData) => string);
   errorRedirect?: string | ((err: { status: number; code: string; message?: string }, formData: FormData) => string);
-  successNotice?: string;
+  /** What to say once saved; a function when it depends on what was sent. */
+  successNotice?: string | ((data: T, formData: FormData) => string);
   errorNotice?: string;
   /** Notices for specific HTTP statuses; anything else uses errorNotice. */
   statusNotices?: Partial<Record<number, string>>;
+  /** Notices for specific refusals, matched against the server's explanation. */
+  messageNotices?: ReadonlyArray<readonly [RegExp, string]>;
   basePath?: string;
 };
 
@@ -338,9 +341,11 @@ export async function runFormAction<T = Record<string, unknown>>(
     }
     if (options?.successNotice) {
       const base = options.basePath;
-      const target = base
-        ? withNotice(base, options.successNotice)
-        : currentPathWithNotice(options.successNotice);
+      const notice =
+        typeof options.successNotice === "function"
+          ? options.successNotice(result.data, formData ?? new FormData())
+          : options.successNotice;
+      const target = base ? withNotice(base, notice) : currentPathWithNotice(notice);
       navigateTo(target, { replace: false, refresh: true });
       return;
     }
@@ -363,7 +368,8 @@ export async function runFormAction<T = Record<string, unknown>>(
     return;
   }
 
-  const notice = options?.statusNotices?.[result.status] || options?.errorNotice || result.code || "action-failed";
+  const refusal = options?.messageNotices?.find(([pattern]) => pattern.test(result.message ?? ""))?.[1];
+  const notice = refusal || options?.statusNotices?.[result.status] || options?.errorNotice || result.code || "action-failed";
   const target = options?.basePath
     ? withNotice(options.basePath, notice)
     : currentPathWithNotice(notice);

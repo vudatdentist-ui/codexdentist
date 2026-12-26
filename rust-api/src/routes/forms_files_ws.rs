@@ -10,13 +10,6 @@ use serde_json::Value;
 use time::macros::offset;
 use time::{Duration, OffsetDateTime, PrimitiveDateTime, UtcOffset};
 
-const FORMS_WORKSPACE_VIEWS: &[ViewKey] = &[
-    ViewKey::Forms,
-    ViewKey::Journey,
-    ViewKey::Clinical,
-    ViewKey::Treatment,
-];
-
 const PATIENT_FILES_WORKSPACE_VIEWS: &[ViewKey] = &[
     ViewKey::Journey,
     ViewKey::Clinical,
@@ -160,12 +153,7 @@ pub async fn forms_workspace(
     auth: AuthContext,
     Query(query): Query<PatientScopeQuery>,
 ) -> Result<Json<FormsWorkspace>, ApiError> {
-    if !FORMS_WORKSPACE_VIEWS
-        .iter()
-        .any(|&view| auth.can_access_view(view))
-    {
-        return Err(ApiError::Forbidden);
-    }
+    auth.require_view(ViewKey::Forms)?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;

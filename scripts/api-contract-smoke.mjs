@@ -1,87 +1,52 @@
-import { request } from "playwright";
+import assert from "node:assert/strict";
+import { assertHealthy, call, login, tryLogin } from "./api-client.mjs";
 
-const baseUrl = process.env.API_CONTRACT_BASE_URL ?? "http://127.0.0.1:3000";
-const email = process.env.API_CONTRACT_EMAIL ?? "owner@nhavista.vn";
-const password = process.env.API_CONTRACT_PASSWORD ?? "CodexSmoke2026!";
+await assertHealthy();
+const signedIn = await tryLogin("owner@nhavista.vn");
+assert.equal(signedIn.status, 200, "login answers 200");
+assert.match(signedIn.setCookie, /HttpOnly/i, "the session cookie is not readable by scripts");
+const cookie = await login("owner@nhavista.vn");
+const noStore = (result, label) => assert.match(result.headers.get("cache-control") ?? "", /no-store/, `${label} is not cached`);
 
-let context = await request.newContext();
-
-try {
-  const loginPage = await context.get(`${baseUrl}/login`);
-  const loginHtml = await loginPage.text();
-  const actionName = loginHtml.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-  assert(actionName, "login server action field is present");
-  const form = new FormData();
-  form.set(actionName, "");
-  form.set("email", email);
-  form.set("password", password);
-  const loginResponse = await fetch(`${baseUrl}/login`, {
-    method: "POST",
-    body: form,
-    redirect: "manual",
-  });
-  assert(loginResponse.status === 303, "login action redirects after authentication");
-  const cookie = loginResponse.headers.get("set-cookie")?.split(";", 1)[0];
-  assert(Boolean(cookie), "login action sets a session cookie");
-  await context.dispose();
-  context = await request.newContext({ extraHTTPHeaders: { cookie } });
-
-  for (const route of [
-    "/api/lab/cases",
-    "/api/sterilization/cycles",
-  ]) {
-    const response = await context.get(`${baseUrl}${route}`);
-    assert(response.status() === 200, `${route} returns 200 for an authorized session`);
-    assertNoStore(response, `${route} is not cached`);
-  }
-
-  for (const [route, body] of [
-    ["/api/lab/cases/api-contract-missing/status", { status: "READY" }],
-    ["/api/sterilization/cycles/api-contract-missing/status", { status: "RUNNING" }],
-  ]) {
-    const response = await context.post(`${baseUrl}${route}`, {
-      data: body,
-      headers: { "content-type": "application/json", origin: baseUrl },
-    });
-    assert(
-      [400, 404, 409, 503].includes(response.status()),
-      `${route} uses a controlled status response`,
-    );
-    assertNoStore(response, `${route} is not cached`);
-  }
-
-  const job = await context.post(`${baseUrl}/api/jobs/patient-file-gc`, {
-    data: {},
-    headers: { "content-type": "application/json" },
-  });
-  assert(job.status() === 401, "patient-file GC rejects an unauthenticated request");
-
-  for (const [route, body, expectedError] of [
-    ["/api/lab/cases", { patientId: "" }, "csrf-origin-invalid"],
-    ["/api/sterilization/cycles", { instrumentIds: [] }, "csrf-origin-invalid"],
-    ["/api/sterilization/instruments", { code: "", name: "", category: "" }, "csrf-origin-invalid"],
-    ["/api/integrations/bank-transfer/settings", { action: "save" }, "bank-transfer-origin-denied"],
-    ["/api/integrations/bank-transfer/qr", { patientId: "", invoiceNo: "", amount: 1 }, "bank-transfer-origin-denied"],
-  ]) {
-    const response = await context.post(`${baseUrl}${route}`, {
-      data: body,
-      headers: { "content-type": "application/json" },
-    });
-    assert(response.status() === 403, `${route} rejects a missing Origin header`);
-    const responseBody = await response.json();
-    assert(responseBody.error === expectedError, `${route} reports the CSRF contract`);
-  }
-
-  console.log("ok API contract smoke");
-} finally {
-  await context.dispose();
+for (const route of ["/api/v1/lab/cases", "/api/v1/sterilization/cycles"]) {
+  const result = await call(route, { cookie });
+  assert.equal(result.status, 200, `${route} answers an authorized session`);
+  noStore(result, route);
+  assert.equal((await call(route)).status, 401, `${route} needs a session`);
 }
+console.log("ok operation lists");
 
-function assert(condition, label) {
-  if (!condition) throw new Error(`API contract smoke failed: ${label}`);
-  console.log(`ok ${label}`);
+for (const [route, body] of [
+  ["/api/v1/lab/cases/api-contract-missing/status", { status: "READY" }],
+  ["/api/v1/sterilization/cycles/api-contract-missing/status", { status: "RUNNING" }],
+]) {
+  const result = await call(route, { method: "POST", cookie, body });
+  assert.ok([400, 404, 409, 422].includes(result.status), `${route} controls an unknown record, got ${result.status}`);
+  noStore(result, route);
 }
+console.log("ok unknown records");
 
-function assertNoStore(response, label) {
-  assert(response.headers()["cache-control"]?.includes("no-store"), label);
+for (const job of ["notifications", "recalls", "patient-file-gc", "demo-cleanup"]) {
+  for (const headers of [{}, { "x-job-secret": "wrong" }]) {
+    assert.equal((await call(`/api/v1/jobs/${job}`, { method: "POST", body: {}, headers })).status, 401, `job ${job} needs its secret`);
+  }
 }
+console.log("ok jobs refuse a missing or wrong secret");
+
+for (const [route, body] of [
+  ["/api/v1/lab/cases", { patientId: "" }],
+  ["/api/v1/sterilization/cycles", { instrumentIds: [] }],
+  ["/api/v1/sterilization/instruments", { code: "", name: "", category: "" }],
+  ["/api/v1/integrations/bank-transfer/settings", { action: "save" }],
+  ["/api/v1/integrations/bank-transfer/qr", { patientId: "", invoiceNo: "", amount: 1 }],
+  ["/api/v1/actions/patients/createPatientAction", {}],
+]) {
+  for (const origin of ["", "https://attacker.example"]) {
+    const result = await call(route, { method: "POST", cookie, body, headers: { origin } });
+    assert.equal(result.status, 403, `${route} refuses origin "${origin}", got ${result.status}`);
+  }
+}
+console.log("ok cross-site writes are refused");
+
+assert.equal((await call("/api/v1/does-not-exist", { cookie })).status, 404);
+console.log("ok API contract smoke");

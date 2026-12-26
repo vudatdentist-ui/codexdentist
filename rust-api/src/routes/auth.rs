@@ -5,8 +5,8 @@ use crate::notification_delivery::{
     CredentialDelivery, deliver_credential_now, password_link, render_password_email,
 };
 use crate::permissions::{
-    AppRole, RoleAssignment, RoleContext, can_use_all_clinics, normalize_role_assignments,
-    primary_role_for_roles, roles_from_assignments,
+    AppRole, RoleAssignment, RoleContext, can_use_all_clinics, default_clinic_id,
+    normalize_role_assignments, primary_role_for_roles, roles_from_assignments,
 };
 use crate::security::{
     extract_client_ip, extract_hostname, is_neutral_app_hostname, is_shared_app_hostname,
@@ -194,7 +194,7 @@ pub async fn login(
         return Err(ApiError::WorkspaceExpired);
     }
     if trial_ends_at.is_some_and(|exp| exp <= now) {
-        return Err(ApiError::WorkspaceExpired);
+        return Err(ApiError::TrialExpired);
     }
 
     if let Some(ref expected_org_id) = tenant_org_id
@@ -341,7 +341,7 @@ pub async fn login(
     let active_clinic_id = if all_clinics_allowed {
         None
     } else {
-        clinic_ids.first().cloned()
+        default_clinic_id(&role_assignments, &organization_id, &clinic_ids)
     };
 
     let workspace_expires = if is_demo {

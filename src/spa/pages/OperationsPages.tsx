@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { WorkspaceStatusBanner } from "@/components/WorkspaceStatusBanner";
 import { OperationsWorkspaceShell } from "@/app/(app)/OperationsWorkspaceShell";
 import { CreateLabCaseForm, LabCaseStatusForm } from "@/app/(app)/lab/lab-forms";
 import { labStatusLabels } from "@/app/(app)/lab/labels";
@@ -116,6 +117,8 @@ export function SpaLabPage() {
   }
 
   return (
+    <>
+    <WorkspaceStatusBanner session={session} />
     <OperationsWorkspaceShell
       view="lab"
       permittedViews={accessibleViews(session)}
@@ -185,6 +188,7 @@ export function SpaLabPage() {
         )}
       </div>
     </OperationsWorkspaceShell>
+    </>
   );
 }
 
@@ -264,6 +268,8 @@ export function SpaSterilizationPage() {
       : null;
 
   return (
+    <>
+    <WorkspaceStatusBanner session={session} />
     <OperationsWorkspaceShell
       view="sterilization"
       permittedViews={accessibleViews(session)}
@@ -335,6 +341,7 @@ export function SpaSterilizationPage() {
         )}
       </div>
     </OperationsWorkspaceShell>
+    </>
   );
 }
 

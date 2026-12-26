@@ -201,6 +201,7 @@ function noticeText(notice: string | null, language: Language) {
             vi: "Đã thêm thông tin khám và kế hoạch vào timeline.",
             en: "Exam information and treatment plan added to the timeline.",
         },
+        "clinical-note-amended": { vi: "Đã lưu bổ sung cho ghi chú khám.", en: "Clinical note amendment saved." },
         "clinical-locked": { vi: "Đã hoàn tất ghi chú khám.", en: "Clinical note completed." },
         "journey-service-created": { vi: "Đã tạo dịch vụ điều trị trong timeline bệnh nhân.", en: "Treatment service created in the patient timeline." },
         "journey-discount-updated": { vi: "Đã cập nhật giảm giá dịch vụ.", en: "Service discount updated." },
@@ -221,6 +222,11 @@ function noticeText(notice: string | null, language: Language) {
         "journey-service-price-locked": { vi: "Dịch vụ đã có thu tiền hoặc hóa đơn nên không thể sửa giảm giá trực tiếp.", en: "This service already has payment or invoice activity, so discount cannot be changed directly." },
         "journey-database": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },
         "files-created": { vi: "Đã lưu tài liệu bệnh nhân.", en: "Patient file saved." },
+        "files-deleted": { vi: "Đã xóa tài liệu bệnh nhân.", en: "Patient file deleted." },
+        "files-denied": { vi: "Tài khoản này không thể thay đổi tài liệu bệnh nhân.", en: "This role cannot change patient files." },
+        "files-too-large": { vi: "Tệp quá lớn. Chọn tệp nhỏ hơn rồi thử lại.", en: "The file is too large. Choose a smaller file and try again." },
+        "files-unsupported": { vi: "Loại tệp này chưa được hỗ trợ.", en: "This file type is not supported." },
+        "files-database": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },
         "files-governance-updated": { vi: "Đã cập nhật kiểm soát tài liệu bệnh nhân.", en: "Patient file controls updated." },
     };
     return notice ? notices[notice]?.[language] ?? null : null;

@@ -27,6 +27,8 @@ const notices: Record<string, [string, string]> = {
   "notification-target-missing": ["Chọn ít nhất một nhóm hoặc người nhận.", "Choose at least one recipient."],
   "notification-missing": ["Nhập tiêu đề và nội dung thông báo.", "Enter a subject and message."],
   "notification-denied": ["Bạn không có quyền gửi thông báo.", "You cannot send notifications."],
+  "task-database": ["Chưa lưu được thay đổi. Vui lòng thử lại sau.", "The change could not be saved. Please try again."],
+  "notification-database": ["Chưa gửi được thông báo. Vui lòng thử lại sau.", "The notification could not be sent. Please try again."],
   "notification-retried": ["Đã gửi lại thông báo.", "Notification retried."],
 };
 

@@ -3,30 +3,20 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { assertHealthy, baseUrl, login, requireDisposableInstallation } from "./api-client.mjs";
 
-const baseUrl = process.env.PATIENT_FILE_SMOKE_BASE_URL ?? "http://127.0.0.1:3000";
-const connectionString =
-  process.env.DATABASE_URL ??
-  "postgresql://postgres:postgres@localhost:5432/vietnam_dental_suite?schema=public";
-const password = process.env.PATIENT_FILE_SMOKE_OWNER_PASSWORD ?? "CodexSmoke2026!";
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString }),
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
+// The server under test reads the same private directory.
+const storageRoot = process.env.PATIENT_FILE_STORAGE_DIR ?? path.resolve("storage", "patient-files");
 
 async function main() {
-  await assertHealth();
-  const ownerCookie = await login(
-    process.env.PATIENT_FILE_SMOKE_OWNER_EMAIL ?? "owner@nhavista.vn",
-    password,
-  );
-  const patientCookie = await login(
-    process.env.PATIENT_FILE_SMOKE_PATIENT_EMAIL ?? "patient@nhavista.vn",
-    password,
-  );
-  const frontdeskCookie = await login(
-    process.env.PATIENT_FILE_SMOKE_FRONTDESK_EMAIL ?? "frontdesk@nhavista.vn",
-    password,
-  );
+  requireDisposableInstallation();
+  await assertHealthy();
+  const ownerCookie = await login("owner@nhavista.vn");
+  const patientCookie = await login("patient@nhavista.vn");
+  const frontdeskCookie = await login("frontdesk@nhavista.vn");
   const fixture = await createFixture();
 
   try {
@@ -49,7 +39,7 @@ async function createFixture() {
   const suffix = randomUUID();
   const owner = await prisma.user.findUniqueOrThrow({
     where: {
-      email: process.env.PATIENT_FILE_SMOKE_OWNER_EMAIL ?? "owner@nhavista.vn",
+      email: "owner@nhavista.vn",
     },
     select: {
       id: true,
@@ -58,7 +48,7 @@ async function createFixture() {
   });
   const portalUser = await prisma.user.findUniqueOrThrow({
     where: {
-      email: process.env.PATIENT_FILE_SMOKE_PATIENT_EMAIL ?? "patient@nhavista.vn",
+      email: "patient@nhavista.vn",
     },
     select: {
       id: true,
@@ -174,7 +164,7 @@ async function createStoredFile(uploader, patient, virusScanStatus, label) {
   const bytes = Buffer.from(body, "utf8");
   const storageKey = `patient-files/${patient.organizationId}/${patient.id}/${fileId}.txt`;
   const storageRelativePath = storageKey.replace(/^patient-files\//, "");
-  const absolutePath = path.resolve("storage", "patient-files", storageRelativePath);
+  const absolutePath = path.join(storageRoot, storageRelativePath);
 
   await mkdir(path.dirname(absolutePath), { recursive: true });
   await writeFile(absolutePath, bytes, { flag: "wx" });
@@ -284,8 +274,8 @@ async function assertDenied(cookie, fixture, label) {
     redirect: "manual",
   });
 
-  if (response.status === 200) {
-    throw new Error(`${label} unexpectedly returned 200`);
+  if (![401, 403, 404, 423].includes(response.status)) {
+    throw new Error(`${label} returned ${response.status}`);
   }
 
   console.log(`ok denied ${label} ${response.status}`);
@@ -296,8 +286,8 @@ async function assertUnauthenticatedDenied(fixture) {
     redirect: "manual",
   });
 
-  if (response.status === 200) {
-    throw new Error("unauthenticated patient file fetch unexpectedly returned 200");
+  if (response.status !== 401) {
+    throw new Error(`unauthenticated patient file fetch returned ${response.status}`);
   }
 
   console.log(`ok unauthenticated patient file denied ${response.status}`);
@@ -317,75 +307,6 @@ async function assertAuditWritten(fixture) {
   }
 
   console.log("ok patient file view audit");
-}
-
-async function assertHealth() {
-  const response = await fetch(`${baseUrl}/api/health`);
-  const body = await response.json().catch(() => ({}));
-
-  if (response.status !== 200 || body.status !== "ok" || body.database !== "ok") {
-    throw new Error(`/api/health is not healthy: HTTP ${response.status}`);
-  }
-
-  console.log("ok health");
-}
-
-async function login(email, loginPassword) {
-  const html = await fetchText("/login");
-  const action = html.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-
-  if (!action) {
-    throw new Error("Could not find login action.");
-  }
-
-  const form = new FormData();
-  form.set(action, "");
-  form.set("email", email);
-  form.set("password", loginPassword);
-
-  const response = await fetch(`${baseUrl}/login`, {
-    method: "POST",
-    body: form,
-    headers: {
-      origin: baseUrl,
-    },
-    redirect: "manual",
-  });
-
-  if (![200, 303].includes(response.status)) {
-    throw new Error(`Login failed for ${email}: HTTP ${response.status}.`);
-  }
-
-  const cookie = cookieHeader(response);
-
-  if (!cookie) {
-    throw new Error(`Login did not return a cookie for ${email}.`);
-  }
-
-  return cookie;
-}
-
-async function fetchText(pathname) {
-  const response = await fetch(`${baseUrl}${pathname}`);
-
-  if (!response.ok) {
-    throw new Error(`${pathname} returned HTTP ${response.status}.`);
-  }
-
-  return response.text();
-}
-
-function cookieHeader(response) {
-  const setCookie =
-    typeof response.headers.getSetCookie === "function"
-      ? response.headers.getSetCookie().join(",")
-      : response.headers.get("set-cookie");
-
-  return setCookie
-    ?.split(/,(?=\s*[^;=]+=[^;]+)/)
-    .map((cookie) => cookie.split(";")[0].trim())
-    .filter(Boolean)
-    .join("; ");
 }
 
 main()

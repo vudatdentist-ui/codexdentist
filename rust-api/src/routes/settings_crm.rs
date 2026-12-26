@@ -39,13 +39,6 @@ const MUTABLE_CRM_ROLES: &[AppRole] = &[
     AppRole::FrontDesk,
 ];
 
-const CRM_WORKSPACE_VIEWS: &[ViewKey] = &[
-    ViewKey::Crm,
-    ViewKey::Journey,
-    ViewKey::Clinical,
-    ViewKey::Treatment,
-];
-
 const STAFF_ROLE_PRIORITY: &[AppRole] = &[
     AppRole::Owner,
     AppRole::AreaManager,
@@ -3980,7 +3973,7 @@ pub async fn crm_workspace(
     auth: AuthContext,
     Query(query): Query<CrmWorkspaceQuery>,
 ) -> ApiResult<Json<CrmWorkspace>> {
-    require_any_view(&auth, CRM_WORKSPACE_VIEWS)?;
+    auth.require_view(ViewKey::Crm)?;
 
     let patient_filter = normalize_optional_str(
         query.patient_id.as_deref(),
@@ -5000,14 +4993,6 @@ fn require_manage_clinics(auth: &AuthContext) -> ApiResult<()> {
         return Err(ApiError::Forbidden);
     }
     Ok(())
-}
-
-fn require_any_view(auth: &AuthContext, views: &[ViewKey]) -> ApiResult<()> {
-    if views.iter().any(|v| auth.can_access_view(*v)) {
-        Ok(())
-    } else {
-        Err(ApiError::Forbidden)
-    }
 }
 
 fn require_crm_write(auth: &AuthContext) -> ApiResult<()> {
@@ -6138,19 +6123,16 @@ mod tests {
         let front_desk = make_auth(AppRole::FrontDesk, "fd@clinic.vn", &["c1"]);
         let patient = make_auth(AppRole::Patient, "p@clinic.vn", &["c1"]);
 
-        // Billing can read CRM workspace via Journey/Treatment view, but cannot mutate CRM
-        assert!(require_any_view(&billing, CRM_WORKSPACE_VIEWS).is_ok());
+        // Billing works in the patient record but neither reads nor changes CRM
+        assert_eq!(billing.require_view(ViewKey::Crm), Err(ApiError::Forbidden));
         assert_eq!(require_crm_write(&billing), Err(ApiError::Forbidden));
 
         // FrontDesk can read and mutate CRM
-        assert!(require_any_view(&front_desk, CRM_WORKSPACE_VIEWS).is_ok());
+        assert!(front_desk.require_view(ViewKey::Crm).is_ok());
         assert!(require_crm_write(&front_desk).is_ok());
 
         // Patient denied both
-        assert_eq!(
-            require_any_view(&patient, CRM_WORKSPACE_VIEWS),
-            Err(ApiError::Forbidden)
-        );
+        assert_eq!(patient.require_view(ViewKey::Crm), Err(ApiError::Forbidden));
 
         assert_eq!(
             crm_lead_source_to_patient_source(Some("facebook ads")),

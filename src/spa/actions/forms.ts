@@ -1,11 +1,19 @@
 import { formDataToPayload, runFormAction, splitDelimitedList } from "../api";
 
+/** What the person is told when an action is refused rather than broken. */
+const refused = {
+  400: "forms-missing",
+  403: "forms-denied",
+  409: "forms-not-open",
+};
+
 export async function createFormTemplateAction(formData: FormData) {
   await runFormAction("/actions/forms/createFormTemplateAction", formData, {
     booleanFields: ["requiresSignature"],
     jsonFields: ["schema"],
-    successNotice: "forms-template-created",
+    successNotice: "forms-template-saved",
     errorNotice: "forms-database",
+    statusNotices: refused,
   });
 }
 
@@ -13,6 +21,7 @@ export async function assignPatientFormAction(formData: FormData) {
   await runFormAction("/actions/forms/assignPatientFormAction", formData, {
     successNotice: "forms-assigned",
     errorNotice: "forms-database",
+    statusNotices: refused,
   });
 }
 
@@ -37,6 +46,7 @@ export async function completePatientFormAction(formData: FormData) {
     },
     successNotice: "forms-completed",
     errorNotice: "forms-database",
+    statusNotices: refused,
   });
 }
 
@@ -44,5 +54,6 @@ export async function voidPatientFormAction(formData: FormData) {
   await runFormAction("/actions/forms/voidPatientFormAction", formData, {
     successNotice: "forms-voided",
     errorNotice: "forms-database",
+    statusNotices: refused,
   });
 }

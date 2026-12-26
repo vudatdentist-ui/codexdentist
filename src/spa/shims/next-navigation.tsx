@@ -102,7 +102,20 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     listeners.add(sync);
     window.addEventListener("popstate", sync);
     window.addEventListener("hashchange", sync);
+    // An address changed through the browser's own history API counts too: a record
+    // must never stay on screen under the address of another patient.
+    const { pushState, replaceState } = window.history;
+    window.history.pushState = function (...args) {
+      pushState.apply(this, args);
+      sync();
+    };
+    window.history.replaceState = function (...args) {
+      replaceState.apply(this, args);
+      sync();
+    };
     return () => {
+      window.history.pushState = pushState;
+      window.history.replaceState = replaceState;
       listeners.delete(sync);
       window.removeEventListener("popstate", sync);
       window.removeEventListener("hashchange", sync);

@@ -1,15 +1,19 @@
 import { pbkdf2Sync, randomBytes } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import {
+  assertHealthy,
+  call,
+  requireDisposableInstallation,
+  smokePassword,
+  tryLogin,
+  workspace,
+} from "./api-client.mjs";
 
-const baseUrl = process.env.TENANT_SMOKE_BASE_URL ?? "http://127.0.0.1:3000";
 const rootDomain = process.env.APP_ROOT_DOMAIN ?? "codexdentist.com";
-const password = process.env.TENANT_SMOKE_PASSWORD ?? "CodexSmoke2026!";
-const connectionString =
-  process.env.DATABASE_URL ??
-  "postgresql://postgres:postgres@localhost:5432/vietnam_dental_suite?schema=public";
+const password = smokePassword;
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString }),
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
 const tenants = [
@@ -26,39 +30,38 @@ const tenants = [
 ];
 
 async function main() {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Refusing to run tenant smoke against production.");
-  }
-
-  await assertHealth();
+  requireDisposableInstallation();
+  await assertHealthy();
   await seedTenants();
 
   const tenantAHost = `${tenants[0].slug}.${rootDomain}`;
   const tenantBHost = `${tenants[1].slug}.${rootDomain}`;
 
   for (const tenant of tenants) {
-    const result = await login(rootDomain, tenant.email);
-    if (!result.cookie || !result.location?.endsWith("/dashboard") || result.location.includes(tenant.slug)) {
-      throw new Error("Shared login must establish a session and stay on /dashboard.");
+    const { cookie, setCookie } = await tryLogin(tenant.email, password, { headers: tenantHeaders(rootDomain) });
+    if (!cookie) throw new Error("Shared login must establish a session.");
+    if (setCookie.toLowerCase().includes("domain=")) throw new Error("Session must be host-only.");
+    const other = tenants.find((candidate) => candidate !== tenant);
+    for (const view of ["patients", "patients?organizationId=untrusted", "dashboard", "settings"]) {
+      const { status, text } = await workspace(cookie, view);
+      if (status !== 200 || text.includes(other.slug) || (view.startsWith("patients") && !text.includes(`${tenant.slug}-patient`))) {
+        throw new Error(`${view} must follow the authenticated organization, got HTTP ${status}.`);
+      }
     }
-    if (result.setCookie.toLowerCase().includes("domain=")) throw new Error("Session must be host-only.");
-    const dashboard = await fetch(`${baseUrl}/dashboard`, {
-      headers: { ...tenantHeaders(rootDomain), cookie: result.cookie }, redirect: "manual",
-    });
-    if (dashboard.status !== 200) throw new Error(`Root session failed: ${dashboard.status}`);
-    const patients = await fetch(`${baseUrl}/patients?organizationId=untrusted`, {
-      headers: { ...tenantHeaders(rootDomain), cookie: result.cookie }, redirect: "manual",
-    });
-    const html = await patients.text();
-    const other = tenants.find(candidate => candidate !== tenant);
-    if (patients.status !== 200 || !html.includes(`${tenant.slug}-patient`) || html.includes(`${other.slug}-patient`)) {
-      throw new Error("Shared-host patients must follow authenticated organization scope.");
+    const foreign = await prisma.patient.findFirstOrThrow({ where: { fullName: `${other.slug}-patient` } });
+    const before = JSON.stringify(foreign);
+    for (const body of [{ patientId: foreign.id, fullName: "stolen", phone: "0911111111" }]) {
+      const result = await call("/api/v1/actions/patients/updatePatientAction", { method: "POST", cookie, body });
+      if (result.status < 400) throw new Error("A tenant changed another tenant's patient.");
+    }
+    const record = await workspace(cookie, `billing?patientId=${foreign.id}`);
+    if (record.text.includes(`${other.slug}-patient`)) throw new Error("A tenant read another tenant's record by id.");
+    if (JSON.stringify(await prisma.patient.findUnique({ where: { id: foreign.id } })) !== before) {
+      throw new Error("Another tenant's patient changed.");
     }
     console.log(`ok shared-host login, session and patient isolation ${tenant.slug}`);
   }
-  const legacy = await fetch(`${baseUrl}/reset-password?token=synthetic`, {
-    headers: tenantHeaders(tenantAHost), redirect: "manual",
-  });
+  const legacy = await call("/reset-password?token=synthetic", { headers: tenantHeaders(tenantAHost) });
   if (legacy.status !== 307 || legacy.headers.get("location") !== `https://${rootDomain}/reset-password?token=synthetic`) {
     throw new Error("Legacy host must preserve password reset path and token on shared host.");
   }
@@ -153,17 +156,8 @@ async function seedTenants() {
   }
 }
 
-async function assertHealth() {
-  const response = await fetch(`${baseUrl}/api/health`);
-  const body = await response.json().catch(() => ({}));
-
-  if (response.status !== 200 || body.status !== "ok" || body.database !== "ok") {
-    throw new Error(`/api/health is not healthy: HTTP ${response.status}`);
-  }
-}
-
 async function assertLoginAllowed(host, email, label) {
-  const result = await login(host, email);
+  const result = await tryLogin(email, password, { headers: tenantHeaders(host) });
 
   if (!result.cookie) {
     throw new Error(`${label} should receive a session cookie; got HTTP ${result.status}.`);
@@ -173,7 +167,7 @@ async function assertLoginAllowed(host, email, label) {
 }
 
 async function assertLoginDenied(host, email, label) {
-  const result = await login(host, email);
+  const result = await tryLogin(email, password, { headers: tenantHeaders(host) });
 
   if (result.cookie) {
     throw new Error(`${label} unexpectedly received a session cookie.`);
@@ -182,65 +176,10 @@ async function assertLoginDenied(host, email, label) {
   console.log(`ok denied ${label}`);
 }
 
-async function login(host, email) {
-  const html = await fetchText("/login", rootDomain);
-  const action = html.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-
-  if (!action) {
-    throw new Error(`Could not find login action for ${host}.`);
-  }
-
-  const form = new FormData();
-  form.set(action, "");
-  form.set("email", email);
-  form.set("password", password);
-
-  const response = await fetch(`${baseUrl}/login`, {
-    method: "POST",
-    body: form,
-    headers: tenantHeaders(host),
-    redirect: "manual",
-  });
-
-  return {
-    status: response.status,
-    cookie: cookieHeader(response),
-    location: response.headers.get("location"),
-    setCookie: response.headers.get("set-cookie") ?? "",
-  };
-}
-
-async function fetchText(path, host) {
-  const response = await fetch(`${baseUrl}${path}`, {
-    headers: tenantHeaders(host),
-  });
-
-  if (!response.ok) {
-    throw new Error(`${path} on ${host} returned HTTP ${response.status}.`);
-  }
-
-  return response.text();
-}
-
 function tenantHeaders(host) {
   return {
-    host,
     "x-forwarded-host": host,
-    origin: `http://${host}`,
   };
-}
-
-function cookieHeader(response) {
-  const setCookie =
-    typeof response.headers.getSetCookie === "function"
-      ? response.headers.getSetCookie().join(",")
-      : response.headers.get("set-cookie");
-
-  return setCookie
-    ?.split(/,(?=\s*[^;=]+=[^;]+)/)
-    .map((cookie) => cookie.split(";")[0].trim())
-    .filter(Boolean)
-    .join("; ");
 }
 
 function hashPassword(value, salt = randomBytes(16).toString("hex")) {

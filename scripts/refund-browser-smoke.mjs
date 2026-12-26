@@ -21,7 +21,7 @@ await mkdir(output, { recursive: true });
 let patientId;
 let invoiceId;
 const results = [];
-const actionRequest = request => request.method() === 'POST' && Boolean(request.headers()['next-action']);
+const actionRequest = request => request.method() === 'POST' && request.url().endsWith('/actions/billing/recordInvoiceRefundAction');
 try {
   const owner = await prisma.user.findUniqueOrThrow({ where: { email: 'owner@nhavista.vn' } });
   const clinic = await prisma.clinic.findFirstOrThrow({ where: { organizationId: owner.organizationId, active: true } });
@@ -63,13 +63,12 @@ try {
   assert.equal(await prisma.payment.count({ where: { invoiceId, method: 'refund:cash' } }), 1);
   results.push('browser refund records one exact payment');
 
-  const headers = Object.fromEntries(Object.entries(request.headers()).filter(([name]) =>
-    ['content-type', 'next-action', 'next-router-state-tree', 'origin', 'accept', 'referer'].includes(name)));
-  const replay = await page.request.post(request.url(), { headers, data: request.postDataBuffer() });
-  assert.ok(replay.status() < 400, `replay status ${replay.status()}`);
+  const replay = await page.request.post(request.url(), { headers: { origin: baseUrl }, data: request.postDataJSON() });
+  assert.equal(replay.status(), 200, await replay.text());
+  assert.equal((await replay.json()).idempotentReplay, true);
   assert.equal(await prisma.payment.count({ where: { invoiceId, method: 'refund:cash' } }), 1);
   assert.equal(Number((await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId } })).paidAmount), 50000);
-  results.push('identical server-action replay cannot refund twice');
+  results.push('an identical request cannot refund twice');
 
   await page.goto(`${baseUrl}/billing?patientId=${patientId}`, { waitUntil: 'networkidle' });
   await page.getByRole('tab', { name: /^Kiểm soát/ }).click();
