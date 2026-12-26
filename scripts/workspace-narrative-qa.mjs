@@ -328,6 +328,14 @@ try {
     await page.waitForURL(url => url.pathname === '/billing' && url.searchParams.get('patientId') === id);
   });
   await test('Management lists are searchable tables and no management tab spills off a phone', async () => {
+    const stock = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    const prefix = `QA-LIST-${randomUUID()}`;
+    try {
+    const clinic = await stock.clinic.findFirstOrThrow({ where: { active: true, organization: { users: { some: { email: 'owner@nhavista.vn' } } } } });
+    await stock.inventoryItem.createMany({ data: Array.from({ length: 30 }, (_, index) => ({
+      organizationId: clinic.organizationId, clinicId: clinic.id, code: `${prefix}-${index}`, name: `Synthetic stock ${index}`,
+      category: 'Synthetic', unit: 'unit', minimumStock: index % 3 ? 0 : 5, onHandQuantity: 2,
+    })) });
     await page.setViewportSize({width:1440,height:900});
     await page.goto(`${base}/inventory`); await settled();
     const rows = page.locator('.data-table tbody tr');
@@ -360,6 +368,10 @@ try {
         }).map(element => element.className).slice(0, 5));
         assert.deepEqual(spilled, [], `${route} tab ${index + 1} must fit a phone`);
       }
+    }
+    } finally {
+      await stock.inventoryItem.deleteMany({ where: { code: { startsWith: prefix } } });
+      await stock.$disconnect();
     }
   });
   await test('Remaining route surfaces remain usable with the new shell', async () => {
