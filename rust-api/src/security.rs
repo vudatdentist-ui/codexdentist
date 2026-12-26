@@ -1,13 +1,14 @@
+use crate::AppState;
 use crate::config::{AppConfig, TrustedProxyProvider};
 use crate::error::{ApiError, ApiResult};
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, HOST, HeaderName, HeaderValue, ORIGIN, REFERRER_POLICY,
     STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
-use axum::http::{HeaderMap, Method};
+use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Redirect, Response};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -27,6 +28,9 @@ const SYSTEM_SUBDOMAINS: &[&str] = &[
     "status",
     "www",
 ];
+
+/// Hosts under the root domain that belong to other services and keep their own pages.
+const SERVICE_SUBDOMAINS: &[&str] = &["api", "assets", "billing", "mail", "static", "support"];
 
 pub fn hash_password(password: &str) -> ApiResult<String> {
     let mut salt_bytes = [0u8; 16];
@@ -204,6 +208,45 @@ pub fn is_shared_app_hostname(hostname: &str, root_domain: &str) -> bool {
     let host = normalize_hostname(hostname);
     let root = root_domain.to_lowercase();
     host == root || host == format!("www.{root}") || host == format!("app.{root}")
+}
+
+/// Where an old workspace link (`clinic.example.com/patients?...`) lives now: the same page on
+/// the shared host. `None` for the shared host itself, for service hosts and for files.
+pub fn shared_host_location(hostname: &str, root_domain: &str, uri: &Uri) -> Option<String> {
+    let host = normalize_hostname(hostname);
+    let root = root_domain.to_lowercase();
+    let is_page_alias = host == format!("app.{root}") || host == format!("www.{root}");
+    let is_workspace = tenant_slug_from_hostname(&host, &root)
+        .is_some_and(|slug| !SERVICE_SUBDOMAINS.contains(&slug.as_str()));
+    if !is_page_alias && !is_workspace {
+        return None;
+    }
+
+    let path = uri.path();
+    let last_segment = path.rsplit('/').next().unwrap_or_default();
+    if path == "/api" || path.starts_with("/api/") || last_segment.contains('.') {
+        return None;
+    }
+    let path = if path == "/" { "/login" } else { path };
+    let query = uri.query().map(|q| format!("?{q}")).unwrap_or_default();
+    Some(format!("https://{root}{path}{query}"))
+}
+
+pub async fn shared_host_redirect_middleware(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    if matches!(*req.method(), Method::GET | Method::HEAD)
+        && let Some(location) = shared_host_location(
+            &extract_hostname(req.headers(), &state.config),
+            &state.config.app_root_domain,
+            req.uri(),
+        )
+    {
+        return Redirect::temporary(&location).into_response();
+    }
+    next.run(req).await
 }
 
 pub fn extract_hostname(headers: &HeaderMap, config: &AppConfig) -> String {
@@ -389,6 +432,33 @@ mod tests {
 
     const NODE_VECTOR_310K: &str = "pbkdf2_sha256$310000$0123456789abcdef0123456789abcdef$c6121d22f30305704a0909551887b14f1e42cd8c0ad18476f393b5e66c6c9075";
     const NODE_VECTOR_600K: &str = "pbkdf2_sha256$600000$0123456789abcdef0123456789abcdef$90786d104b9d6b1a6871a44e1b4ab36e116228f573f1d945b7e48c3fe43e8c68";
+
+    #[test]
+    fn old_workspace_links_open_the_same_page_on_the_shared_host() {
+        let to = |host: &str, uri: &str| {
+            shared_host_location(host, "example.com", &uri.parse::<Uri>().unwrap())
+        };
+        assert_eq!(
+            to("clinic.example.com", "/reset-password?token=a%2Fb").as_deref(),
+            Some("https://example.com/reset-password?token=a%2Fb")
+        );
+        assert_eq!(
+            to("www.example.com", "/").as_deref(),
+            Some("https://example.com/login")
+        );
+        for (host, uri) in [
+            ("example.com", "/dashboard"),
+            ("status.example.com", "/dashboard"),
+            ("mail.example.com", "/dashboard"),
+            ("a.b.example.com", "/dashboard"),
+            ("clinic.other.test", "/dashboard"),
+            ("localhost", "/dashboard"),
+            ("clinic.example.com", "/api/v1/health"),
+            ("clinic.example.com", "/assets/app.js"),
+        ] {
+            assert_eq!(to(host, uri), None, "{host}{uri}");
+        }
+    }
 
     #[test]
     fn verifies_node_pbkdf2_vectors_for_310k_and_600k() {

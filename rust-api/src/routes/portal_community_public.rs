@@ -1,7 +1,5 @@
 use crate::AppState;
-use crate::db::{
-    AuditLogEntry, generate_id, lock_resources_ordered, to_utc_primitive, write_audit_log,
-};
+use crate::db::{AuditLogEntry, generate_id, to_utc_primitive, write_audit_log};
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{AppRole, RoleAssignment, ViewKey, can_use_all_clinics, has_any_role};
 use crate::security::{extract_client_ip, extract_hostname, hash_password};
@@ -543,22 +541,6 @@ pub struct ConfirmPortalAppointmentResponse {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PayPortalInvoiceRequest {
-    pub invoice_no: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PayPortalInvoiceResponse {
-    pub ok: bool,
-    pub invoice_no: String,
-    pub receipt_no: String,
-    pub amount: f64,
-    pub status: &'static str,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct AcceptPortalTreatmentRequest {
     pub plan_id: String,
 }
@@ -1066,7 +1048,7 @@ pub async fn create_learning_content(
                    "publishedAt", "active", "createdAt", "updatedAt"
                )
                VALUES (
-                   $1, $2, $3, $4, $5, $6::"LearningContentType",
+                   $1, $2, $3, $4, $5, $6::text::"LearningContentType",
                    $7, $8, $9, $10, $11,
                    $12, true, $13, $13
                )
@@ -1376,7 +1358,7 @@ pub async fn update_learning_enrollment_status(
 
     tx.execute(
         r#"UPDATE "LearningEnrollment"
-           SET "status" = $1::"LearningEnrollmentStatus",
+           SET "status" = $1::text::"LearningEnrollmentStatus",
                "startedAt" = $2,
                "completedAt" = $3,
                "score" = $4::float8::numeric(5, 2)
@@ -1612,7 +1594,7 @@ pub async fn create_community_post(
                "title", "body", "tags", "createdAt", "updatedAt"
            )
            VALUES (
-               $1, $2, $3, $4, $5::"PostType",
+               $1, $2, $3, $4, $5::text::"PostType",
                $6, $7, $8, $9, $9
            )"#,
         &[
@@ -2327,207 +2309,11 @@ pub async fn confirm_portal_appointment(
     }))
 }
 
-pub async fn pay_portal_invoice(
-    State(state): State<AppState>,
-    auth: AuthContext,
-    headers: HeaderMap,
-    Json(payload): Json<PayPortalInvoiceRequest>,
-) -> ApiResult<Json<PayPortalInvoiceResponse>> {
+pub async fn pay_portal_invoice(auth: AuthContext) -> ApiResult<()> {
     auth.require_view(ViewKey::PatientApp)?;
-
-    // Patient portal actions may request a payment, but they must never write
-    // the clinic's financial ledger on the patient's own authority. A billing
-    // staff member records and reconciles the actual collection in Billing.
-    if auth.session.role == AppRole::Patient {
-        return Err(ApiError::Forbidden);
-    }
-
-    let invoice_no = require_non_empty(
-        &payload.invoice_no,
-        MAX_CODE_LEN,
-        "Invoice number is required.",
-    )?;
-
-    let org_id = &auth.session.organization_id;
-    let clinic_ids = &auth.accessible_clinic_ids;
-    let actor_id = database_actor_id(&auth.session.user_id);
-    let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
-    let now = to_utc_primitive(OffsetDateTime::now_utc());
-
-    let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
-
-    let lock_key = format!("{org_id}:{invoice_no}");
-    lock_resources_ordered(&tx, &[("invoice_no", lock_key.as_str())]).await?;
-
-    let linked_patient_id = resolve_strict_portal_patient_id(&tx, &auth).await?;
-
-    let invoice_row = if let Some(ref strictly_linked_pid) = linked_patient_id {
-        tx.query_opt(
-            r#"SELECT
-                   i."id",
-                   i."clinicId",
-                   i."patientId",
-                   ROUND(i."amount" * 100)::bigint,
-                   ROUND(i."paidAmount" * 100)::bigint
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."invoiceNo" = $1
-                 AND i."organizationId" = $2
-                 AND i."status" IN ('OPEN'::"InvoiceStatus", 'PARTIAL'::"InvoiceStatus")
-                 AND p."id" = $3
-                 AND p."organizationId" = $2
-                 AND p."clinicId" = ANY($4)
-                 AND p."portalUserId" = $5
-               FOR UPDATE OF i"#,
-            &[
-                &invoice_no,
-                org_id,
-                strictly_linked_pid,
-                clinic_ids,
-                &auth.session.user_id,
-            ],
-        )
-        .await?
-    } else {
-        tx.query_opt(
-            r#"SELECT
-                   i."id",
-                   i."clinicId",
-                   i."patientId",
-                   ROUND(i."amount" * 100)::bigint,
-                   ROUND(i."paidAmount" * 100)::bigint
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."invoiceNo" = $1
-                 AND i."organizationId" = $2
-                 AND i."status" IN ('OPEN'::"InvoiceStatus", 'PARTIAL'::"InvoiceStatus")
-                 AND p."organizationId" = $2
-                 AND p."clinicId" = ANY($3)
-               FOR UPDATE OF i"#,
-            &[&invoice_no, org_id, clinic_ids],
-        )
-        .await?
-    }
-    .ok_or(ApiError::NotFound)?;
-
-    let invoice_id: String = invoice_row.get(0);
-    let invoice_clinic_id: String = invoice_row.get(1);
-    let invoice_patient_id: String = invoice_row.get(2);
-    let amount_cents: i64 = invoice_row.get(3);
-    let paid_cents: i64 = invoice_row.get(4);
-
-    let due_cents = (amount_cents - paid_cents).max(0);
-    if due_cents <= 0 {
-        return Err(ApiError::Conflict("Invoice is already paid."));
-    }
-
-    let receipt_no = next_portal_receipt_no(&tx, org_id, now).await?;
-    let receipt_id = generate_id("rct_")?;
-    let payment_id = generate_id("pay_")?;
-    let allocation_id = generate_id("ral_")?;
-    let next_paid_cents = paid_cents + due_cents;
-    let next_status = if next_paid_cents >= amount_cents {
-        "PAID"
-    } else {
-        "PARTIAL"
-    };
-
-    tx.execute(
-        r#"INSERT INTO "Receipt" (
-               "id", "organizationId", "clinicId", "patientId", "receiptNo",
-               "amount", "allocatedAmount", "unallocatedAmount", "method",
-               "reference", "note", "receivedAt", "createdAt", "updatedAt"
-           )
-           VALUES (
-               $1, $2, $3, $4, $5,
-               $6::bigint / 100.0, $6::bigint / 100.0, 0, 'patient_portal',
-               $7, 'Patient portal invoice payment', $8, $8, $8
-           )"#,
-        &[
-            &receipt_id,
-            org_id,
-            &invoice_clinic_id,
-            &invoice_patient_id,
-            &receipt_no,
-            &due_cents,
-            &invoice_no,
-            &now,
-        ],
-    )
-    .await?;
-
-    tx.execute(
-        r#"INSERT INTO "Payment" ("id", "invoiceId", "amount", "method", "reference", "paidAt")
-           VALUES ($1, $2, $3::bigint / 100.0, 'patient_portal', $4, $5)"#,
-        &[&payment_id, &invoice_id, &due_cents, &receipt_no, &now],
-    )
-    .await?;
-
-    tx.execute(
-        r#"INSERT INTO "ReceiptAllocation" (
-               "id", "organizationId", "clinicId", "patientId", "receiptId",
-               "invoiceId", "amount", "note", "createdAt", "updatedAt"
-           )
-           VALUES (
-               $1, $2, $3, $4, $5,
-               $6, $7::bigint / 100.0, 'Patient portal invoice payment', $8, $8
-           )"#,
-        &[
-            &allocation_id,
-            org_id,
-            &invoice_clinic_id,
-            &invoice_patient_id,
-            &receipt_id,
-            &invoice_id,
-            &due_cents,
-            &now,
-        ],
-    )
-    .await?;
-
-    tx.execute(
-        r#"UPDATE "Invoice"
-           SET "paidAmount" = $1::bigint / 100.0,
-               "status" = $2::"InvoiceStatus",
-               "updatedAt" = $3
-           WHERE "id" = $4"#,
-        &[&next_paid_cents, &next_status, &now, &invoice_id],
-    )
-    .await?;
-
-    let due_amount = due_cents as f64 / 100.0;
-    write_audit_log(
-        &tx,
-        AuditLogEntry {
-            organization_id: org_id,
-            actor_id,
-            action: "patient_portal.invoice_paid",
-            entity_type: "Invoice",
-            entity_id: Some(&invoice_id),
-            ip_address: client_ip.as_deref(),
-            metadata: Some(json!({
-                "invoiceNo": invoice_no,
-                "receiptNo": receipt_no,
-                "amount": due_amount,
-            })),
-        },
-    )
-    .await?;
-
-    tx.commit().await?;
-
-    Ok(Json(PayPortalInvoiceResponse {
-        ok: true,
-        invoice_no,
-        receipt_no,
-        amount: due_amount,
-        status: next_status,
-    }))
+    // The portal may ask for a payment but never writes the financial ledger:
+    // billing staff record and reconcile the actual collection in Billing.
+    Err(ApiError::Forbidden)
 }
 
 pub async fn accept_portal_treatment(
@@ -4017,7 +3803,7 @@ async fn seed_bootstrap_defaults_tx(
                    "publishedAt", "active", "createdAt", "updatedAt"
                )
                VALUES (
-                   $1, $2, $3, $4, $5::"LearningContentType",
+                   $1, $2, $3, $4, $5::text::"LearningContentType",
                    $6, $7, $8, $9,
                    $10, true, $10, $10
                )
@@ -4060,7 +3846,7 @@ async fn seed_bootstrap_defaults_tx(
                    "createdAt", "updatedAt"
                )
                VALUES (
-                   $1, $2, $3, $4::"FormTemplateType", $5, $6,
+                   $1, $2, $3, $4::text::"FormTemplateType", $5, $6,
                    '1.0', $7, $8, true, true,
                    $9, $9
                )
@@ -4568,42 +4354,6 @@ fn rate_limit_bucket_hash(namespace: &str, key: &str) -> String {
     hasher.update(b"\0");
     hasher.update(key.as_bytes());
     hex::encode(hasher.finalize())
-}
-
-async fn next_portal_receipt_no(
-    tx: &Transaction<'_>,
-    org_id: &str,
-    now: PrimitiveDateTime,
-) -> ApiResult<String> {
-    let seq_id = generate_id("seq_")?;
-    let row = tx
-        .query_one(
-            r#"INSERT INTO "DocumentSequence" (
-                   "id", "organizationId", "clinicId", "scopeKey", "type", "year",
-                   "currentValue", "createdAt", "updatedAt"
-               )
-               VALUES (
-                   $1,
-                   $2,
-                   NULL,
-                   'organization',
-                   'RCT',
-                   EXTRACT(YEAR FROM ($3::timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Ho_Chi_Minh')::int,
-                   1001 + (SELECT COUNT(*)::int FROM "Receipt" WHERE "organizationId" = $2),
-                   $3,
-                   $3
-               )
-               ON CONFLICT ("organizationId", "scopeKey", "type", "year") DO UPDATE
-               SET "currentValue" = GREATEST("DocumentSequence"."currentValue" + 1, EXCLUDED."currentValue"),
-                   "updatedAt" = $3
-               RETURNING "year", "currentValue""#,
-            &[&seq_id, &org_id, &now],
-        )
-        .await?;
-
-    let year: i32 = row.get(0);
-    let current_value: i32 = row.get(1);
-    Ok(format!("RCT-{year}-{current_value:06}"))
 }
 
 async fn next_learning_content_code(

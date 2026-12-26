@@ -311,6 +311,8 @@ export type RunFormActionOptions<T = Record<string, unknown>> = FormPayloadOptio
   errorNotice?: string;
   /** Notices for specific HTTP statuses; anything else uses errorNotice. */
   statusNotices?: Partial<Record<number, string>>;
+  /** Notices for specific refusals, matched against the server's explanation. */
+  messageNotices?: ReadonlyArray<readonly [RegExp, string]>;
   basePath?: string;
 };
 
@@ -363,7 +365,8 @@ export async function runFormAction<T = Record<string, unknown>>(
     return;
   }
 
-  const notice = options?.statusNotices?.[result.status] || options?.errorNotice || result.code || "action-failed";
+  const refusal = options?.messageNotices?.find(([pattern]) => pattern.test(result.message ?? ""))?.[1];
+  const notice = refusal || options?.statusNotices?.[result.status] || options?.errorNotice || result.code || "action-failed";
   const target = options?.basePath
     ? withNotice(options.basePath, notice)
     : currentPathWithNotice(notice);

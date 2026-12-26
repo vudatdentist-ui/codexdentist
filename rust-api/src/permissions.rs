@@ -365,6 +365,28 @@ pub fn accessible_clinic_ids(ctx: RoleContext<'_>, session_clinic_ids: &[String]
     session_clinic_ids.to_vec()
 }
 
+/// The clinic a session starts in: the first one where this person has a role.
+/// Membership alone grants nothing, so starting there would lock them out.
+pub fn default_clinic_id(
+    assignments: &[RoleAssignment],
+    organization_id: &str,
+    clinic_ids: &[String],
+) -> Option<String> {
+    clinic_ids
+        .iter()
+        .find(|id| {
+            assignments.iter().any(|assignment| {
+                assignment.organization_id == organization_id
+                    && assignment
+                        .clinic_id
+                        .as_ref()
+                        .is_none_or(|clinic_id| clinic_id == *id)
+            })
+        })
+        .or_else(|| clinic_ids.first())
+        .cloned()
+}
+
 pub fn normalize_role_assignments(
     legacy_role: AppRole,
     organization_id: &str,
@@ -404,6 +426,25 @@ mod tests {
             organization_id: "org_1",
             active_clinic_id: Some("clinic_1"),
         }
+    }
+
+    #[test]
+    fn a_session_starts_in_a_clinic_where_the_person_has_a_role() {
+        let clinics = ["a", "b", "c"].map(str::to_owned);
+        let at = |organization_id: &str, clinic_id: Option<&str>| RoleAssignment {
+            role: AppRole::Billing,
+            organization_id: organization_id.to_owned(),
+            clinic_id: clinic_id.map(str::to_owned),
+        };
+        let start =
+            |assignments: &[RoleAssignment]| default_clinic_id(assignments, "org", &clinics);
+
+        assert_eq!(start(&[at("org", Some("b"))]).as_deref(), Some("b"));
+        assert_eq!(start(&[at("org", None)]).as_deref(), Some("a"));
+        // Neither another organization's role nor a clinic outside the membership counts.
+        assert_eq!(start(&[at("other", Some("b"))]).as_deref(), Some("a"));
+        assert_eq!(start(&[at("org", Some("z"))]).as_deref(), Some("a"));
+        assert_eq!(default_clinic_id(&[at("org", None)], "org", &[]), None);
     }
 
     #[test]

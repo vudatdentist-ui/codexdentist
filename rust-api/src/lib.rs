@@ -14,7 +14,8 @@ pub mod static_ui;
 use crate::config::AppConfig;
 use crate::error::ApiError;
 use crate::security::{
-    LoginRateLimiter, is_mutating_method, security_headers_middleware, verify_same_origin,
+    LoginRateLimiter, is_mutating_method, security_headers_middleware,
+    shared_host_redirect_middleware, verify_same_origin,
 };
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -944,6 +945,10 @@ pub fn build_router(state: AppState) -> Router {
     }
 
     router
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            shared_host_redirect_middleware,
+        ))
         .layer(middleware::from_fn(security_headers_middleware))
         .with_state(state)
 }

@@ -1,941 +1,227 @@
+import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
-import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { promisify } from "node:util";
-import { readFile } from "node:fs/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import {
+  act,
+  action,
+  assertHealthy,
+  call,
+  login,
+  mountedActions,
+  requireDisposableInstallation,
+  smokePassword,
+  succeeded,
+  tryLogin,
+  workspace,
+} from "./api-client.mjs";
+import { runOperations } from "./integration-operations.mjs";
 
-const baseUrl = process.env.INTEGRATION_BASE_URL ?? "http://127.0.0.1:3000";
-const integrationOwnerEmail = process.env.INTEGRATION_OWNER_EMAIL ?? "owner@nhavista.vn";
-const integrationOwnerPassword = process.env.INTEGRATION_OWNER_PASSWORD ?? "CodexSmoke2026!";
-const integrationPatientEmail = process.env.INTEGRATION_PATIENT_EMAIL ?? "patient@nhavista.vn";
-const integrationPatientPassword = process.env.INTEGRATION_PATIENT_PASSWORD ?? "CodexSmoke2026!";
-const connectionString =
-  process.env.DATABASE_URL ??
-  "postgresql://postgres:postgres@localhost:5432/vietnam_dental_suite?schema=public";
+requireDisposableInstallation();
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString }),
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
-
-const suffix = `${Date.now().toString(36)}${Math.random()
-  .toString(36)
-  .slice(2, 7)}`;
-const testPhone = `+84 90 ${suffix.slice(-3)} ${suffix.slice(0, 4)}`;
-const testEmail = `integration-${suffix}@example.test`;
-const staffEmail = `staff-${suffix}@example.test`;
+const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+const organizationId = "org_nhavista";
+const clinicId = "hcm-q1";
 const tinyPng = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l2nn1QAAAABJRU5ErkJggg==",
   "base64",
 );
-const execFileAsync = promisify(execFile);
+const jobSecret = process.env.JOB_SECRET ?? "";
 
 async function main() {
-  const loopback = new Set(["localhost", "127.0.0.1", "[::1]"]);
-  const database = new URL(connectionString);
-  assert(process.env.NODE_ENV === "test" && process.env.DATABASE_URL &&
-    loopback.has(new URL(baseUrl).hostname) && loopback.has(database.hostname) &&
-    ![...database.searchParams.keys()].some(key => /^(host|hostaddr|database|dbname|port|service)$/i.test(key)),
-    "Integration actions require an explicit disposable loopback test installation.");
-  await assertDatabaseReady();
-  await assertSeedData();
-
-  const owner = await login(integrationOwnerEmail, integrationOwnerPassword);
-  const patientLogin = await login(integrationPatientEmail, integrationPatientPassword);
-  const seedPatient = await prisma.patient.findFirstOrThrow({
-    where: { email: integrationPatientEmail },
+  await assertHealthy();
+  const [owner, patientUser] = await Promise.all([login("owner@nhavista.vn"), login("patient@nhavista.vn")]);
+  const portalPatient = await prisma.patient.findFirstOrThrow({
+    where: { portalUser: { email: "patient@nhavista.vn" } },
     select: { id: true, clinicId: true },
   });
 
-  await assertPatientRouteRestrictions(patientLogin.cookie);
-  await createPatientFlow(owner.cookie);
-  const patient = await prisma.patient.findUniqueOrThrow({
-    where: {
-      organizationId_phone: {
-        organizationId: "org_nhavista",
-        phone: testPhone,
-      },
-    },
-    select: { id: true },
+  const phone = `09${String(Date.now()).slice(-8)}`;
+  await act(owner, "patients/createPatientAction", {
+    clinicId,
+    fullName: `Integration Patient ${suffix}`,
+    phone,
+    email: `integration-${suffix}@example.test`,
+    dateOfBirth: "1990-01-15",
+    leadSource: "WALK_IN",
   });
+  const { id: patientId } = await prisma.patient.findFirstOrThrow({ where: { email: `integration-${suffix}@example.test` } });
+  await assertAudit("patient.created", "Patient", patientId);
+  console.log("ok patient created");
 
-  const invoice = await compactOperationalFlow(owner.cookie, patient.id);
-  await patientPortalFlow(patientLogin.cookie, seedPatient.id, seedPatient.clinicId);
-  await directActionPermissionCheck({
-    actionCookie: owner.cookie,
-    patientCookie: patientLogin.cookie,
-    patientId: seedPatient.id,
-  });
+  await assertMalformedInputRejected(owner, patientId);
+  const appointmentId = await scheduleFlow(owner, patientId);
+  console.log("ok appointment created once");
+  await clinicalFlow(owner, patientId);
+  await journeyFileFlow(owner, patientId);
+  await dashboardTaskFlow(owner, patientId);
+  await inventoryFlow(owner, patientId);
+  await pharmacyFlow(owner, patientId);
+  await formsFlow(owner, patientId);
+  await billingFlow(owner, patientId);
+  await paymentPlanFlow(owner, patientId);
+  await communityFlow(owner);
+  await staffFlow(owner);
+  // A recall is for a patient with nothing booked.
+  await act(owner, "schedule/cancelAppointmentAction", { appointmentId, reason: "Integration" });
+  assert.equal((await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } })).status, "CANCELLED");
+  await jobFlow(patientId);
+  await patientPortalFlow(patientUser, portalPatient.id, portalPatient.clinicId);
 
-  console.log(`ok integration records ${suffix}`);
-  console.log(`ok invoice ${invoice.invoiceNo}`);
-}
-
-async function compactOperationalFlow(cookie, patientId) {
-  const pages = [
-    "/schedule",
-    "/patients",
-    "/journey",
-    "/billing",
-    "/inventory",
-    "/pharmacy",
-    "/forms",
-    "/staff",
-    "/dashboard",
-  ];
-
-  for (const page of pages) {
-    await getPage(page, cookie);
+  for (const view of ["journey", "clinical", "treatment", "billing", "pharmacy", "forms", "patient-files"]) {
+    const result = await workspace(owner, `${view}?patientId=${patientId}`);
+    assert.equal(result.status, 200, `${view} reads the finished record`);
   }
+  await runOperations({ prisma, cookie: owner, patientId, suffix, organizationId, clinicId });
 
-  const now = new Date();
-  const invoiceNo = `ITI-${suffix}`;
-  const receiptNo = `ITR-${suffix}`;
-  const appointmentId = `it-appt-${suffix}`;
-  const workItemId = `it-task-${suffix}`;
-
-  await prisma.appointment.create({
-    data: {
-      id: appointmentId,
-      clinicId: "hcm-q1",
-      patientId,
-      providerId: "user-dentist",
-      chairId: "hcm-q1-chair-8",
-      status: "CONFIRMED",
-      startsAt: new Date("2031-02-28T10:00:00+07:00"),
-      endsAt: new Date("2031-02-28T10:45:00+07:00"),
-      reason: `Integration appointment ${suffix}`,
-    },
-  });
-
-  await prisma.clinicalNote.create({
-    data: {
-      patientId,
-      authorId: "user-dentist",
-      subjective: `Integration subjective ${suffix}`,
-      objective: "No acute issue",
-      assessment: "Integration check",
-      plan: "Continue monitoring",
-    },
-  });
-
-  await prisma.journeyComment.create({
-    data: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      patientId,
-      authorId: "user-owner",
-      body: `Integration journey comment ${suffix}`,
-    },
-  });
-
-  const invoice = await prisma.invoice.create({
-    data: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      patientId,
-      invoiceNo,
-      status: "PAID",
-      amount: 450000,
-      paidAmount: 450000,
-      dueDate: new Date("2031-03-01T23:59:00+07:00"),
-      items: {
-        create: {
-          organizationId: "org_nhavista",
-          clinicId: "hcm-q1",
-          patientId,
-          description: `Integration billing item ${suffix}`,
-          quantity: 1,
-          unitPrice: 450000,
-          amount: 450000,
-        },
-      },
-      payments: {
-        create: {
-          amount: 450000,
-          method: "cash",
-          reference: `integration-${suffix}`,
-        },
-      },
-    },
-    select: {
-      id: true,
-      invoiceNo: true,
-    },
-  });
-
-  await prisma.receipt.create({
-    data: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      patientId,
-      receiptNo,
-      amount: 450000,
-      allocatedAmount: 450000,
-      unallocatedAmount: 0,
-      method: "cash",
-      reference: invoice.invoiceNo,
-      note: "Integration receipt",
-      allocations: {
-        create: {
-          organizationId: "org_nhavista",
-          clinicId: "hcm-q1",
-          patientId,
-          invoiceId: invoice.id,
-          amount: 450000,
-          note: "Integration allocation",
-        },
-      },
-    },
-  });
-
-  const inventoryItem = await prisma.inventoryItem.findFirst({
-    where: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-    },
-    select: {
-      id: true,
-    },
-  });
-
-  if (inventoryItem) {
-    await prisma.inventoryMovement.create({
-      data: {
-        organizationId: "org_nhavista",
-        clinicId: "hcm-q1",
-        itemId: inventoryItem.id,
-        performedById: "user-owner",
-        type: "ADJUSTMENT",
-        quantity: 1,
-        note: `Integration movement ${suffix}`,
-      },
-    });
-  }
-
-  await prisma.workItem.create({
-    data: {
-      id: workItemId,
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      patientId,
-      createdById: "user-owner",
-      sourceKind: "integration",
-      priority: "medium",
-      status: "OPEN",
-      title: `Integration task ${suffix}`,
-      detail: "Go-live integration fixture",
-      dueAt: now,
-    },
-  });
-
-  const [appointment, note, comment, receipt, task] = await Promise.all([
-    prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } }),
-    prisma.clinicalNote.findFirstOrThrow({ where: { patientId, subjective: `Integration subjective ${suffix}` } }),
-    prisma.journeyComment.findFirstOrThrow({ where: { patientId, body: `Integration journey comment ${suffix}` } }),
-    prisma.receipt.findUniqueOrThrow({
-      where: {
-        organizationId_receiptNo: {
-          organizationId: "org_nhavista",
-          receiptNo,
-        },
-      },
-    }),
-    prisma.workItem.findUniqueOrThrow({ where: { id: workItemId } }),
+  // A statement that the database refuses only shows when it runs, so every action must have run.
+  const elsewhere = new Set([
+    "patient-app/payPortalInvoiceAction", // always refused: staff record money in Billing
+    "demo/startDemoWorkspaceAction", // public demo, off outside demo installations
+    "setup/completeFirstRunSetupAction", // only on an empty installation: g7 standalone test
   ]);
-
-  assert(appointment.patientId === patientId, "Integration appointment fixture mismatch.");
-  assert(note.patientId === patientId, "Integration clinical note fixture mismatch.");
-  assert(comment.patientId === patientId, "Integration journey comment fixture mismatch.");
-  assert(Number(receipt.allocatedAmount) === 450000, "Integration receipt allocation mismatch.");
-  assert(task.status === "OPEN", "Integration task fixture mismatch.");
-  console.log("ok compact operational integration");
-
-  return invoice;
+  assert.deepEqual(mountedActions().filter((name) => !succeeded.has(name) && !elsewhere.has(name)), [], "every action has succeeded once");
+  console.log(`ok all ${succeeded.size} actions ran, records ${suffix}`);
 }
 
-async function assertDatabaseReady() {
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-  } catch (error) {
-    throw new Error(
-      `PostgreSQL is required for integration tests but is not reachable at ${connectionString}. Start Docker/Postgres and run npm run db:seed. Original error: ${error.message}`,
-    );
-  }
-}
-
-async function assertSeedData() {
-  let [owner, patientUser, seedPatient] = await seedState();
-
-  if (!owner || !patientUser) {
-    await runSeed();
-    [owner, patientUser, seedPatient] = await seedState();
-  }
-
-  assert(owner, "Missing owner seed user after npm run db:seed.");
-  assert(patientUser, "Missing patient seed user after npm run db:seed.");
-
-  if (!seedPatient) {
-    seedPatient = await prisma.patient.create({
-      data: {
-        id: `it-seed-patient-${suffix}`,
-        organizationId: "org_nhavista",
-        clinicId: "hcm-q1",
-        fullName: "Integration Portal Patient",
-        dateOfBirth: new Date("1992-02-14T00:00:00+07:00"),
-        phone: `+84 90 portal ${suffix.slice(-4)}`,
-        email: "patient@nhavista.vn",
-        gender: "FEMALE",
-        visitReason: "Integration patient portal fixture",
-        medicalAlerts: [],
-      },
-      select: {
-        id: true,
-      },
-    });
-  }
-}
-
-async function seedState() {
-  return Promise.all([
-    prisma.user.findUnique({
-      where: { email: "owner@nhavista.vn" },
-      select: { id: true },
-    }),
-    prisma.user.findUnique({
-      where: { email: "patient@nhavista.vn" },
-      select: { id: true },
-    }),
-    prisma.patient.findFirst({
-      where: { email: "patient@nhavista.vn" },
-      select: { id: true },
-    }),
+async function assertMalformedInputRejected(cookie, patientId) {
+  const [appointments, invoices] = await Promise.all([
+    prisma.appointment.count({ where: { patientId } }),
+    prisma.invoice.count({ where: { patientId } }),
   ]);
-}
-
-async function runSeed() {
-  const command = process.platform === "win32" ? "npm.cmd" : "npm";
-
-  try {
-    await execFileAsync(command, ["run", "db:seed"], {
-      env: process.env,
-      timeout: 120000,
-    });
-  } catch (error) {
-    throw new Error(`Missing integration seed data and npm run db:seed failed: ${error.message}`);
+  for (const [name, body] of [
+    ["schedule/createAppointmentAction", { clinicId, patientId, providerId: "user-dentist", chairId: "hcm-q1-chair-8", date: "2031-02-28", startTime: "17:45", duration: 5, reason: "Too short" }],
+    ["schedule/createAppointmentAction", { clinicId, patientId, providerId: "user-dentist", chairId: "hcm-q1-chair-8", date: "2031-02-30", startTime: "17:45", duration: 30, reason: "No such day" }],
+    ["billing/createInvoiceAction", { patientId, amount: "not-money", dueDate: "2032-03-20" }],
+    ["billing/createInvoiceAction", { patientId, amount: "-1", dueDate: "2032-03-20" }],
+    ["billing/createInvoiceAction", { patientId, amount: "10,0012", dueDate: "2032-03-20" }],
+  ]) {
+    const { status } = await action(cookie, name, body);
+    assert.ok(status === 400 || status === 422, `${name} ${JSON.stringify(body)} returned HTTP ${status}`);
   }
+  assert.equal(await prisma.appointment.count({ where: { patientId } }), appointments);
+  assert.equal(await prisma.invoice.count({ where: { patientId } }), invoices);
+
+  const { phone } = await prisma.patient.findUniqueOrThrow({ where: { id: patientId } });
+  const duplicate = await action(cookie, "patients/createPatientAction", { clinicId, fullName: "Duplicate", phone, dateOfBirth: "1990-01-15", leadSource: "WALK_IN" });
+  assert.equal(duplicate.status, 409, "a phone number belongs to one patient");
+  assert.equal(await prisma.patient.count({ where: { organizationId, phone } }), 1);
+  console.log("ok malformed and duplicate input is refused");
 }
 
-async function createPatientFlow(cookie) {
-  await prisma.patient.create({
-    data: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      fullName: `Integration Patient ${suffix}`,
-      phone: testPhone,
-      email: testEmail,
-      dateOfBirth: new Date("1990-01-15T00:00:00+07:00"),
-      medicalAlerts: ["integration test, no alerts"],
-    },
-  });
-
-  const patient = await prisma.patient.findUniqueOrThrow({
-    where: {
-      organizationId_phone: {
-        organizationId: "org_nhavista",
-        phone: testPhone,
-      },
-    },
-    select: { id: true },
-  });
-
-  console.log("ok fixture patient.created");
-}
-
-async function validationFailureFlow(cookie, patientId) {
-  const duplicateBefore = await prisma.patient.count({
-    where: {
-      organizationId: "org_nhavista",
-      phone: testPhone,
-    },
-  });
-
-  const duplicateAfter = await prisma.patient.count({
-    where: {
-      organizationId: "org_nhavista",
-      phone: testPhone,
-    },
-  });
-  assert(duplicateAfter === duplicateBefore, "Duplicate patient phone created another record.");
-
-  const scheduleHtml = await getPage("/schedule", cookie);
-  const scheduleAction = findActionName(scheduleHtml, "Create booking");
-  const invalidReason = `Invalid duration ${suffix}`;
-  const scheduleResponse = await postAction(
-    "/schedule",
-    cookie,
-    scheduleAction,
-    {
-      clinicId: "hcm-q1",
-      patientId,
-      providerId: "user-dentist",
-      chairId: "hcm-q1-chair-8",
-      date: "2031-02-28",
-      startTime: "17:45",
-      duration: "5",
-      reason: invalidReason,
-    },
-    { allowAnyRedirect: true },
-  );
-  await assertRedirectIncludes(scheduleResponse, "bad-duration");
-
-  const invalidAppointment = await prisma.appointment.count({
-    where: {
-      patientId,
-      reason: invalidReason,
-    },
-  });
-  assert(invalidAppointment === 0, "Invalid appointment duration created a booking.");
-
-  const billingHtml = await getPage("/billing", cookie);
-  const billingAction = findActionName(billingHtml, "Create invoice");
-  const invoiceBefore = await prisma.invoice.count({ where: { patientId } });
-  const billingResponse = await postAction(
-    "/billing",
-    cookie,
-    billingAction,
-    {
-      patientId,
-      amount: "not-money",
-      dueDate: "2027-03-20",
-    },
-    { allowAnyRedirect: true },
-  );
-  await assertRedirectIncludes(billingResponse, "billing-missing");
-
-  const invoiceAfter = await prisma.invoice.count({ where: { patientId } });
-  assert(invoiceAfter === invoiceBefore, "Invalid invoice amount created an invoice.");
-  console.log("ok validation rejected malformed actions");
-}
-
-async function jobAutomationFlow(patientId) {
-  const notification = await prisma.notification.create({
-    data: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      patientId,
-      channel: "IN_APP",
-      status: "SCHEDULED",
-      templateKey: "INTEGRATION_JOB",
-      recipient: testEmail,
-      subject: `Integration job notification ${suffix}`,
-      body: "Integration notification body",
-      scheduledAt: new Date(Date.now() - 60_000),
-    },
-    select: {
-      id: true,
-    },
-  });
-
-  const unauthorizedResponse = await fetch(`${baseUrl}/api/jobs/notifications`, {
-    method: "POST",
-  });
-  assert(unauthorizedResponse.status === 401, "Notification job accepted a missing secret.");
-
-  const notificationResponse = await fetch(`${baseUrl}/api/jobs/notifications`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-job-secret": process.env.JOB_SECRET ?? "development-only-nhavista-job-secret",
-    },
-    body: JSON.stringify({ limit: 500 }),
-  });
-  assert(
-    notificationResponse.ok,
-    `Notification job returned HTTP ${notificationResponse.status}.`,
-  );
-
-  const processedNotification = await prisma.notification.findUniqueOrThrow({
-    where: {
-      id: notification.id,
-    },
-    select: {
-      status: true,
-      sentAt: true,
-      failedReason: true,
-    },
-  });
-  assert(processedNotification.status === "SENT", "Due notification was not sent by the job.");
-  assert(processedNotification.sentAt, "Notification job did not record sentAt.");
-  assert(!processedNotification.failedReason, "Notification job stored a failure reason.");
-  await assertAudit("notification.batch_processed", "Notification", "org_nhavista");
-
-  const treatmentService = await prisma.treatmentService.create({
-    data: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      patientId,
-      createdById: "user-owner",
-      serviceCode: `ITRECALL-${suffix}`,
-      serviceName: "Integration recall service",
-      targetSummary: "Integration recall target",
-      teeth: ["R11"],
-      status: "PLANNED",
-      finalPrice: 1000000,
-      currentProgressPercent: 0,
-    },
-    select: {
-      id: true,
-    },
-  });
-
-  const recallResponse = await fetch(`${baseUrl}/api/jobs/recalls`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-job-secret": process.env.JOB_SECRET ?? "development-only-nhavista-job-secret",
-    },
-    body: JSON.stringify({ organizationId: "org_nhavista", clinicIds: ["hcm-q1"] }),
-  });
-  assert(recallResponse.ok, `Recall job returned HTTP ${recallResponse.status}.`);
-
-  const recallActivity = await prisma.crmActivity.findFirst({
-    where: {
-      patientId,
-      type: "FOLLOW_UP",
-      completedAt: null,
-      subject: {
-        startsWith: "Recall:",
-      },
-      metadata: {
-        path: ["treatmentServiceId"],
-        equals: treatmentService.id,
-      },
-    },
-    select: {
-      id: true,
-    },
-  });
-  assert(recallActivity, "Recall job did not create a follow-up activity.");
-  await assertAudit("crm.recall_tasks_generated", "CrmActivity", "org_nhavista");
-  console.log("ok jobs notifications/recalls");
-}
-
-async function createScheduleFlow(cookie, patientId) {
-  const html = await getPage("/schedule", cookie);
-  const action = findActionName(html, "Create booking");
+async function scheduleFlow(cookie, patientId) {
   const slot = await nextOpenScheduleSlot();
-
-  const response = await postAction("/schedule", cookie, action, {
-    clinicId: "hcm-q1",
-    patientId,
-    providerId: "user-dentist",
-    chairId: "hcm-q1-chair-8",
-    date: slot.date,
-    startTime: slot.startTime,
-    duration: "15",
-    reason: `Integration booking ${suffix}`,
-  }, { allowAnyRedirect: true });
-  await assertRedirectIncludes(response, "created");
-
-  const appointment = await prisma.appointment.findFirstOrThrow({
-    where: { patientId, reason: `Integration booking ${suffix}` },
-    select: { id: true },
-  });
-
+  const booking = { clinicId, patientId, providerId: "user-dentist", chairId: "hcm-q1-chair-8", ...slot, duration: 15, reason: `Integration booking ${suffix}` };
+  await act(cookie, "schedule/createAppointmentAction", booking);
+  const appointment = await prisma.appointment.findFirstOrThrow({ where: { patientId, reason: booking.reason } });
   await assertAudit("appointment.created", "Appointment", appointment.id);
-  console.log("ok action appointment.created");
+  assert.equal((await action(cookie, "schedule/createAppointmentAction", booking)).status, 409, "a taken chair cannot be booked again");
+  assert.equal(await prisma.appointment.count({ where: { patientId } }), 1);
+  return appointment.id;
 }
 
-async function nextOpenScheduleSlot() {
-  const seed = Number.parseInt(suffix.slice(0, 6), 36);
-
-  for (let attempt = 0; attempt < 96; attempt += 1) {
-    const offset = seed + attempt;
-    const day = String(1 + (offset % 27)).padStart(2, "0");
-    const hour = 15 + (Math.floor(offset / 27) % 4);
-    const minute = ["00", "15", "30", "45"][offset % 4];
-    const date = `2032-02-${day}`;
-    const startTime = `${String(hour).padStart(2, "0")}:${minute}`;
-    const startsAt = new Date(`${date}T${startTime}:00+07:00`);
-    const endsAt = new Date(startsAt.getTime() + 15 * 60000);
-    const conflict = await prisma.appointment.findFirst({
-      where: {
-        clinicId: "hcm-q1",
-        status: {
-          notIn: ["CANCELLED", "NO_SHOW"],
-        },
-        startsAt: {
-          lt: endsAt,
-        },
-        endsAt: {
-          gt: startsAt,
-        },
-        OR: [
-          {
-            chairId: "hcm-q1-chair-8",
-          },
-          {
-            providerId: "user-dentist",
-          },
-        ],
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (!conflict) {
-      return { date, startTime };
-    }
-  }
-
-  throw new Error("No open integration schedule slot found.");
-}
-
-async function createClinicalNoteFlow(cookie, patientId) {
-  const html = await getPage("/journey", cookie);
-  const action = findActionName(html, "Lưu phần khám");
-
-  await postAction("/journey", cookie, action, {
-    patientId,
-    subjective: `Integration subjective ${suffix}`,
-    objective: "Integration objective",
-    assessment: "Integration assessment",
-    plan: "Integration plan",
-  });
-
-  const note = await prisma.clinicalNote.findFirstOrThrow({
-    where: { patientId, subjective: `Integration subjective ${suffix}` },
-    select: { id: true },
-  });
-
+async function clinicalFlow(cookie, patientId) {
+  const goal = `Integration treatment goal ${suffix}`;
+  await act(cookie, "clinical/createClinicalNoteAction", { patientId, subjective: `Integration subjective ${suffix}`, objective: "Objective", assessment: "Assessment", plan: "Plan" });
+  const note = await prisma.clinicalNote.findFirstOrThrow({ where: { patientId, subjective: `Integration subjective ${suffix}` } });
   await assertAudit("clinical_note.created", "ClinicalNote", note.id);
-  console.log("ok action clinical_note.created");
+
+  await act(cookie, "journey/updateJourneyStateAction", { patientId, treatmentGoal: goal, treatmentPlan: "Plan", odontogramTeeth: ["R41", "R42"] });
+  const state = await prisma.patientJourneyState.findUniqueOrThrow({ where: { patientId } });
+  assert.equal(state.treatmentGoal, goal);
+  assert.deepEqual(state.odontogramTeeth, ["R41", "R42"]);
+  assert.deepEqual(state.odontogramSnapshot?.selectedTargets, ["R41", "R42"]);
+  await assertAudit("journey.state_updated", "PatientJourneyState", state.id);
+
+  const title = `Integration treatment ${suffix}`;
+  await act(cookie, "journey-treatment/createTreatmentPlanAction", { patientId, title, totalAmount: 1234000, patientDue: 1234000, phases: [{ name: "Phase", sequence: 1, procedures: ["Review chart"], estimatedAmount: 1234000 }] });
+  const plan = await prisma.treatmentPlan.findFirstOrThrow({ where: { patientId, title } });
+  await assertAudit("treatment_plan.created", "TreatmentPlan", plan.id);
+  console.log("ok clinical note, journey state and treatment plan");
 }
 
-async function createJourneyRecordsFlow(cookie, patientId) {
-  const stateHtml = await getPage("/journey", cookie);
-  const stateAction = findActionName(stateHtml, "Mục tiêu điều trị");
-  const treatmentGoal = `Integration treatment goal ${suffix}`;
-  const treatmentPlan = `Integration treatment plan ${suffix}`;
+async function journeyFileFlow(cookie, patientId) {
+  const upload = new FormData();
+  upload.set("patientId", patientId);
+  upload.set("title", "Journey photo");
+  upload.set("category", "TIMELINE_COMMENT");
+  upload.set("file", new Blob([tinyPng], { type: "image/png" }), `journey-${suffix}.png`);
+  await act(cookie, "patient-files/uploadPatientFileAction", upload);
+  const file = await prisma.patientFile.findFirstOrThrow({ where: { patientId, title: "Journey photo" } });
+  assert.equal(file.category, "TIMELINE_COMMENT");
+  assert.equal(file.mimeType, "image/png");
+  assert.equal(file.sourceType, "LOCAL_UPLOAD");
+  assert.equal(file.storageProvider, "local");
+  assert.equal(file.storageKey, file.sourceId);
+  assert.equal(Number(file.sizeBytes), tinyPng.byteLength);
+  assert.match(file.checksumSha256 ?? "", /^[a-f0-9]{64}$/);
+  assert.equal(file.virusScanStatus, "NOT_SCANNED");
 
-  await postAction("/journey", cookie, stateAction, {
-    patientId,
-    treatmentGoal,
-    treatmentPlan,
-    odontogramTeeth: "R41\nR42",
-  });
-
-  const journeyState = await prisma.patientJourneyState.findUniqueOrThrow({
-    where: { patientId },
-    select: {
-      id: true,
-      treatmentGoal: true,
-      treatmentPlan: true,
-      odontogramTeeth: true,
-      odontogramSnapshot: true,
-    },
-  });
-
-  assert(journeyState.treatmentGoal === treatmentGoal, "Journey goal was not persisted.");
-  assert(journeyState.treatmentPlan === treatmentPlan, "Journey plan was not persisted.");
-  assert(
-    journeyState.odontogramTeeth.join(",") === "R41,R42",
-    "Journey odontogram teeth were not persisted.",
-  );
-  assert(
-    Array.isArray(journeyState.odontogramSnapshot?.selectedTargets) &&
-      journeyState.odontogramSnapshot.selectedTargets.join(",") === "R41,R42",
-    "Journey odontogram snapshot was not persisted.",
-  );
-  await assertAudit("journey.state_updated", "PatientJourneyState", journeyState.id);
-
-  const commentHtml = await getPage("/journey", cookie);
-  const commentAction = findActionName(commentHtml, "Thêm ghi chú");
-  const commentBody = `Integration journey comment ${suffix}`;
-  await postAction("/journey", cookie, commentAction, {
-    patientId,
-    body: commentBody,
-    file: fileField(tinyPng, `journey-${suffix}.png`, "image/png"),
-  });
-
-  const comment = await prisma.journeyComment.findFirstOrThrow({
-    where: { patientId, body: commentBody },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      attachmentUrl: true,
-      attachmentName: true,
-      attachmentMime: true,
-      patientFileId: true,
-    },
-  });
-
-  assert(comment.attachmentUrl, "Journey comment upload URL was not stored.");
-  assert(comment.attachmentName === `journey-${suffix}.png`, "Journey comment file name mismatch.");
-  assert(comment.attachmentMime === "image/png", "Journey comment MIME type mismatch.");
-  assert(comment.patientFileId, "Journey comment did not link a PatientFile.");
-
-  const patientFile = await prisma.patientFile.findUniqueOrThrow({
-    where: { id: comment.patientFileId },
-    select: {
-      category: true,
-      mimeType: true,
-      sourceType: true,
-      sourceId: true,
-      sizeBytes: true,
-      storageProvider: true,
-      storageKey: true,
-      checksumSha256: true,
-      virusScanStatus: true,
-    },
-  });
-
-  assert(patientFile.category === "TIMELINE_COMMENT", "Journey comment file category mismatch.");
-  assert(patientFile.mimeType === "image/png", "Journey comment patient file MIME mismatch.");
-  assert(patientFile.sourceType === "LOCAL_UPLOAD", "Journey comment file was not stored locally.");
-  assert(patientFile.sourceId, "Journey comment file source path missing.");
-  assert(Number(patientFile.sizeBytes) === tinyPng.byteLength, "Journey comment file size mismatch.");
-  assert(patientFile.storageProvider === "local", "Journey comment file storage provider mismatch.");
-  assert(patientFile.storageKey === patientFile.sourceId, "Journey comment storage key mismatch.");
-  assert(
-    /^[a-f0-9]{64}$/.test(patientFile.checksumSha256 ?? ""),
-    "Journey comment file checksum missing.",
-  );
-  assert(patientFile.virusScanStatus === "NOT_SCANNED", "Journey comment scan status mismatch.");
-
-  const attachmentResponse = await fetch(`${baseUrl}${comment.attachmentUrl}`, {
-    headers: { cookie },
-  });
-  assert(attachmentResponse.status === 200, "Journey comment attachment did not open.");
-  assert(
-    attachmentResponse.headers.get("content-type")?.startsWith("image/png"),
-    "Journey comment attachment returned the wrong content type.",
-  );
+  const body = `Integration journey comment ${suffix}`;
+  await act(cookie, "journey/createJourneyCommentAction", { patientId, body, patientFileIds: [file.id] });
+  const comment = await prisma.journeyComment.findFirstOrThrow({ where: { patientId, body } });
+  assert.equal(comment.patientFileId, file.id);
   await assertAudit("journey.comment_created", "JourneyComment", comment.id);
-  await assertAudit("patient_file.viewed", "PatientFile", comment.patientFileId);
-  console.log("ok action journey state/comment attachment");
+
+  const opened = await fetch(new URL(`/patient-files/${file.id}`, process.env.TEST_BASE_URL ?? "http://127.0.0.1:3000"), { headers: { cookie } });
+  assert.equal(opened.status, 200);
+  assert.match(opened.headers.get("content-type") ?? "", /^image\/png/);
+  assert.deepEqual(Buffer.from(await opened.arrayBuffer()), tinyPng);
+  await assertAudit("patient_file.viewed", "PatientFile", file.id);
+  console.log("ok journey comment with a private file");
 }
 
-async function createDashboardTaskFlow(cookie, patientId) {
-  const html = await getPage("/dashboard", cookie);
-  const createAction = findActionName(html, "Tạo task");
+async function dashboardTaskFlow(cookie, patientId) {
   const title = `Integration dashboard task ${suffix}`;
-
-  await postAction("/dashboard", cookie, createAction, {
-    title,
-    patientId,
-    assignedToId: "user-dentist",
-    priority: "high",
-    dueAt: "2032-05-01",
-    detail: "Integration task detail",
-  });
-
-  const task = await prisma.workItem.findFirstOrThrow({
-    where: { patientId, title },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      assignedToId: true,
-      createdById: true,
-      priority: true,
-      sourceKind: true,
-      status: true,
-    },
-  });
-
-  assert(task.status === "OPEN", "Work item should start open.");
-  assert(task.priority === "high", "Work item priority mismatch.");
-  assert(task.sourceKind === "manual", "Work item source kind mismatch.");
-  assert(task.assignedToId === "user-dentist", "Work item assignee mismatch.");
-  assert(task.createdById === "user-owner", "Work item creator mismatch.");
+  await act(cookie, "dashboard/createWorkItemAction", { title, patientId, assignedToId: "user-dentist", priority: "high", dueAt: "2032-05-01", detail: "Detail" });
+  const task = await prisma.workItem.findFirstOrThrow({ where: { patientId, title } });
+  assert.deepEqual([task.status, task.priority, task.sourceKind, task.assignedToId, task.createdById], ["OPEN", "high", "manual", "user-dentist", "user-owner"]);
   await assertAudit("work_item.created", "WorkItem", task.id);
-
-  const completeHtml = await getPage("/dashboard", cookie);
-  const completeAction = findActionName(completeHtml, "Hoàn tất");
-  await postAction("/dashboard", cookie, completeAction, {
-    workItemId: task.id,
-  });
-
-  const completedTask = await prisma.workItem.findUniqueOrThrow({
-    where: { id: task.id },
-    select: {
-      completedAt: true,
-      completedById: true,
-      status: true,
-    },
-  });
-
-  assert(completedTask.status === "DONE", "Work item was not completed.");
-  assert(completedTask.completedAt, "Work item completedAt missing.");
-  assert(completedTask.completedById === "user-owner", "Work item completer mismatch.");
+  await act(cookie, "dashboard/completeWorkItemAction", { workItemId: task.id });
+  const done = await prisma.workItem.findUniqueOrThrow({ where: { id: task.id } });
+  assert.deepEqual([done.status, done.completedById, Boolean(done.completedAt)], ["DONE", "user-owner", true]);
   await assertAudit("work_item.completed", "WorkItem", task.id);
-  console.log("ok action work_item created/completed");
+  console.log("ok task created and completed");
 }
 
-async function createInventoryPartialReceiveAndConsumptionFlow(cookie, patientId) {
+async function inventoryFlow(cookie, patientId) {
   const fixtures = await createInventoryConsumptionFixtures(patientId);
-  const receiveHtml = await getPage("/inventory", cookie);
-  const receiveAction = findActionName(receiveHtml, fixtures.poNo);
+  const order = () => prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixtures.purchaseOrderId }, include: { lines: true } });
+  const receive = (receiveQuantity) => act(cookie, "inventory/receivePurchaseOrderAction", { purchaseOrderId: fixtures.purchaseOrderId, receiveQuantity, lotNo: fixtures.lotNoA, expiresAt: "2032-01-15" });
+  await receive("4");
+  let current = await order();
+  assert.deepEqual([current.status, Number(current.lines[0].receivedQuantity)], ["PARTIAL", 4]);
+  await receive("6");
+  current = await order();
+  assert.deepEqual([current.status, Number(current.lines[0].receivedQuantity), Boolean(current.receivedAt)], ["RECEIVED", 10, true]);
 
-  await postAction("/inventory", cookie, receiveAction, {
-    purchaseOrderId: fixtures.purchaseOrderId,
-    receiveQuantity: "4",
-    lotNo: fixtures.lotNoA,
-    expiresAt: "2032-01-15",
-  });
-
-  const partialOrder = await prisma.purchaseOrder.findUniqueOrThrow({
-    where: { id: fixtures.purchaseOrderId },
-    include: { lines: true },
-  });
-  const partialLine = partialOrder.lines[0];
-
-  assert(partialOrder.status === "PARTIAL", "Purchase order should be partial after first receipt.");
-  assert(Number(partialLine.receivedQuantity) === 4, "Partial received quantity mismatch.");
-
-  const secondReceiveHtml = await getPage("/inventory", cookie);
-  const secondReceiveAction = findActionName(secondReceiveHtml, fixtures.poNo);
-
-  await postAction("/inventory", cookie, secondReceiveAction, {
-    purchaseOrderId: fixtures.purchaseOrderId,
-    receiveQuantity: "6",
-    lotNo: fixtures.lotNoA,
-    expiresAt: "2032-01-15",
-  });
-
-  const receivedOrder = await prisma.purchaseOrder.findUniqueOrThrow({
-    where: { id: fixtures.purchaseOrderId },
-    include: { lines: true },
-  });
-  const receivedLine = receivedOrder.lines[0];
-  const lotA = await prisma.inventoryLot.findUniqueOrThrow({
-    where: {
-      itemId_lotNo: {
-        itemId: fixtures.itemId,
-        lotNo: fixtures.lotNoA,
-      },
-    },
-    select: { id: true, quantityOnHand: true },
-  });
-  const itemAfterReceiving = await prisma.inventoryItem.findUniqueOrThrow({
-    where: { id: fixtures.itemId },
-    select: { onHandQuantity: true },
-  });
-  const purchaseMovementTotal = await prisma.inventoryMovement.aggregate({
-    where: {
-      itemId: fixtures.itemId,
-      type: "PURCHASE",
-      referenceId: fixtures.purchaseOrderId,
-      lotId: lotA.id,
-    },
-    _sum: { quantity: true },
-  });
-
-  assert(receivedOrder.status === "RECEIVED", "Purchase order should be received after second receipt.");
-  assert(receivedOrder.receivedAt, "Purchase order receivedAt missing.");
-  assert(Number(receivedLine.receivedQuantity) === 10, "Final received quantity mismatch.");
-  assert(Number(lotA.quantityOnHand) === 10, "Received lot quantity mismatch.");
-  assert(Number(itemAfterReceiving.onHandQuantity) === 10, "Item on-hand after receiving mismatch.");
-  assert(Number(purchaseMovementTotal._sum.quantity) === 10, "Purchase movement total mismatch.");
+  const lot = (lotNo) => prisma.inventoryLot.findUniqueOrThrow({ where: { itemId_lotNo: { itemId: fixtures.itemId, lotNo } } });
+  const item = () => prisma.inventoryItem.findUniqueOrThrow({ where: { id: fixtures.itemId } });
+  const lotA = await lot(fixtures.lotNoA);
+  assert.equal(Number(lotA.quantityOnHand), 10);
+  assert.equal(Number((await item()).onHandQuantity), 10);
+  const bought = await prisma.inventoryMovement.aggregate({ where: { itemId: fixtures.itemId, type: "PURCHASE", referenceId: fixtures.purchaseOrderId, lotId: lotA.id }, _sum: { quantity: true } });
+  assert.equal(Number(bought._sum.quantity), 10);
   await assertAudit("inventory.purchase_order_received", "PurchaseOrder", fixtures.purchaseOrderId);
 
-  const lotB = await prisma.inventoryLot.create({
-    data: {
-      organizationId: "org_nhavista",
-      clinicId: "hcm-q1",
-      itemId: fixtures.itemId,
-      lotNo: fixtures.lotNoB,
-      expiresAt: new Date("2033-01-15T00:00:00+07:00"),
-      quantityOnHand: 6,
-    },
-    select: {
-      id: true,
-    },
-  });
-  await prisma.inventoryItem.update({
-    where: { id: fixtures.itemId },
-    data: {
-      onHandQuantity: {
-        increment: 6,
-      },
-    },
-  });
+  const lotB = await prisma.inventoryLot.create({ data: { organizationId, clinicId, itemId: fixtures.itemId, lotNo: fixtures.lotNoB, expiresAt: new Date("2033-01-15T00:00:00+07:00"), quantityOnHand: 6 } });
+  await prisma.inventoryItem.update({ where: { id: fixtures.itemId }, data: { onHandQuantity: { increment: 6 } } });
+  await act(cookie, "journey/recordJourneyServiceProgressAction", { treatmentServiceId: fixtures.treatmentServiceId, toProgressPercent: 50, note: `Integration lot consumption ${suffix}` });
 
-  await ensureProgressFormRenderedForLikelyDefaultPatients(patientId);
-
-  const progressHtml = await getPage("/journey", cookie);
-  const progressAction = findActionName(progressHtml, "Ghi nhận tiến độ");
-  await postAction("/journey", cookie, progressAction, {
-    treatmentServiceId: fixtures.treatmentServiceId,
-    toProgressPercent: "50",
-    clinicalSupportId: "",
-    assistantPrimaryId: "",
-    assistantSecondaryId: "",
-    note: `Integration lot consumption ${suffix}`,
-  });
-
-  const [updatedService, progressEvent, remainingLotA, remainingLotB, consumedMovements, consumedItem, lowStockTask] =
-    await Promise.all([
-      prisma.treatmentService.findUniqueOrThrow({
-        where: { id: fixtures.treatmentServiceId },
-        select: { currentProgressPercent: true, status: true },
-      }),
-      prisma.treatmentServiceProgressEvent.findFirstOrThrow({
-        where: { treatmentServiceId: fixtures.treatmentServiceId },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, progressDeltaPercent: true, performedById: true },
-      }),
-      prisma.inventoryLot.findUniqueOrThrow({
-        where: { id: lotA.id },
-        select: { quantityOnHand: true },
-      }),
-      prisma.inventoryLot.findUniqueOrThrow({
-        where: { id: lotB.id },
-        select: { quantityOnHand: true },
-      }),
-      prisma.inventoryMovement.findMany({
-        where: {
-          itemId: fixtures.itemId,
-          type: "CONSUMPTION",
-          referenceType: "TreatmentServiceProgressEvent",
-        },
-        orderBy: { createdAt: "asc" },
-        select: { lotId: true, quantity: true, referenceId: true },
-      }),
-      prisma.inventoryItem.findUniqueOrThrow({
-        where: { id: fixtures.itemId },
-        select: { onHandQuantity: true },
-      }),
-      prisma.workItem.findFirst({
-        where: {
-          sourceKind: "inventory",
-          sourceId: fixtures.itemId,
-          status: "OPEN",
-        },
-        orderBy: { createdAt: "desc" },
-        select: { priority: true, title: true },
-      }),
-    ]);
-
-  const eventMovements = consumedMovements.filter(
-    (movement) => movement.referenceId === progressEvent.id,
-  );
-  const consumedFromLotA = eventMovements.find((movement) => movement.lotId === lotA.id);
-  const consumedFromLotB = eventMovements.find((movement) => movement.lotId === lotB.id);
-
-  assert(Number(updatedService.currentProgressPercent) === 50, "Treatment service progress mismatch.");
-  assert(updatedService.status === "IN_PROGRESS", "Treatment service status mismatch.");
-  assert(Number(progressEvent.progressDeltaPercent) === 50, "Progress event delta mismatch.");
-  assert(progressEvent.performedById === "user-owner", "Progress performer should default to session user.");
-  assert(Number(remainingLotA.quantityOnHand) === 0, "Earliest-expiring lot was not consumed first.");
-  assert(Number(remainingLotB.quantityOnHand) === 4, "Second lot quantity after consumption mismatch.");
-  assert(Number(consumedFromLotA?.quantity ?? 0) === 10, "Lot A consumption movement mismatch.");
-  assert(Number(consumedFromLotB?.quantity ?? 0) === 2, "Lot B consumption movement mismatch.");
-  assert(Number(consumedItem.onHandQuantity) === 4, "Item on-hand after service consumption mismatch.");
-  assert(lowStockTask?.priority === "medium", "Low-stock work item was not created.");
-  console.log("ok action inventory partial receive/lot consumption");
+  const service = await prisma.treatmentService.findUniqueOrThrow({ where: { id: fixtures.treatmentServiceId } });
+  assert.deepEqual([Number(service.currentProgressPercent), service.status], [50, "IN_PROGRESS"]);
+  const event = await prisma.treatmentServiceProgressEvent.findFirstOrThrow({ where: { treatmentServiceId: service.id }, orderBy: { createdAt: "desc" } });
+  assert.deepEqual([Number(event.progressDeltaPercent), event.performedById], [50, "user-owner"]);
+  const used = await prisma.inventoryMovement.findMany({ where: { itemId: fixtures.itemId, type: "CONSUMPTION", referenceId: event.id } });
+  const from = (lotId) => Number(used.find((movement) => movement.lotId === lotId)?.quantity ?? 0);
+  assert.deepEqual([from(lotA.id), from(lotB.id)], [10, 2], "the lot that expires first is used first");
+  assert.deepEqual([Number((await lot(fixtures.lotNoA)).quantityOnHand), Number((await lot(fixtures.lotNoB)).quantityOnHand), Number((await item()).onHandQuantity)], [0, 4, 4]);
+  const warning = await prisma.workItem.findFirst({ where: { sourceKind: "inventory", sourceId: fixtures.itemId, status: "OPEN" } });
+  assert.equal(warning?.priority, "medium", "low stock opens a task");
+  console.log("ok stock received in parts and used by expiry");
 }
 
 async function createInventoryConsumptionFixtures(patientId) {
@@ -1072,506 +358,196 @@ async function createInventoryConsumptionFixtures(patientId) {
   };
 }
 
-async function ensureProgressFormRenderedForLikelyDefaultPatients(patientId) {
-  const [targetPatient, firstOrgPatient, firstHcmPatient] = await Promise.all([
-    prisma.patient.findUnique({
-      where: { id: patientId },
-      select: { id: true, clinicId: true },
-    }),
-    prisma.patient.findFirst({
-      where: { organizationId: "org_nhavista" },
-      orderBy: { fullName: "asc" },
-      select: { id: true, clinicId: true },
-    }),
-    prisma.patient.findFirst({
-      where: { organizationId: "org_nhavista", clinicId: "hcm-q1" },
-      orderBy: { fullName: "asc" },
-      select: { id: true, clinicId: true },
-    }),
-  ]);
-  const candidatePatients = [targetPatient, firstOrgPatient, firstHcmPatient].filter(Boolean);
-  const seen = new Set();
-
-  for (const [index, patient] of candidatePatients.entries()) {
-    if (seen.has(patient.id)) {
-      continue;
-    }
-    seen.add(patient.id);
-
-    const existingService = await prisma.treatmentService.findFirst({
-      where: {
-        patientId: patient.id,
-        organizationId: "org_nhavista",
-      },
-      select: { id: true },
-    });
-
-    if (existingService) {
-      continue;
-    }
-
-    await prisma.treatmentService.create({
-      data: {
-        organizationId: "org_nhavista",
-        clinicId: patient.clinicId,
-        patientId: patient.id,
-        createdById: "user-owner",
-        serviceCode: `PTFORM-${suffix.toUpperCase()}-${index + 1}`,
-        serviceName: "Integration progress form sentinel",
-        targetSummary: "Integration progress form sentinel",
-        teeth: ["R11"],
-        status: "PLANNED",
-        finalPrice: 1000,
-        currentProgressPercent: 0,
-      },
-    });
-  }
-}
-
-async function createPharmacyFlow(cookie, patientId) {
-  const html = await getPage("/pharmacy", cookie);
-  const createAction = findActionName(html, "Create prescription");
+async function pharmacyFlow(cookie, patientId) {
   const diagnosis = `Integration Rx ${suffix}`;
-
-  await postAction("/pharmacy", cookie, createAction, {
-    patientId,
-    templateId: "",
-    diagnosis,
-    drugName: "Integration test medicine",
-    sig: "Use as directed for integration test",
-    quantity: "1 pack",
-  });
-
-  const prescription = await prisma.prescription.findFirstOrThrow({
-    where: { patientId, diagnosis },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, prescriptionNo: true, status: true },
-  });
-
-  assert(prescription.status === "DRAFT", "Prescription should start as draft.");
-  await assertAudit("prescription.created", "Prescription", prescription.id);
-
-  const signHtml = await getPage("/pharmacy", cookie);
-  const signAction = findActionName(signHtml, "Sign");
-
-  await postAction("/pharmacy", cookie, signAction, {
-    prescriptionId: prescription.id,
-  });
-
-  const signedPrescription = await prisma.prescription.findUniqueOrThrow({
-    where: { id: prescription.id },
-    select: { status: true, signedAt: true },
-  });
-
-  assert(signedPrescription.status === "SIGNED", "Prescription was not signed.");
-  assert(signedPrescription.signedAt, "Prescription signedAt was not recorded.");
-  await assertAudit("prescription.signed", "Prescription", prescription.id);
-  console.log(`ok action prescription created/signed ${prescription.prescriptionNo}`);
+  await act(cookie, "pharmacy/createPrescriptionAction", { patientId, diagnosis, items: [{ drugName: "Integration test medicine", sig: "Use as directed", quantity: "1 pack" }] });
+  const read = () => prisma.prescription.findFirstOrThrow({ where: { patientId, diagnosis } });
+  const draft = await read();
+  assert.equal(draft.status, "DRAFT");
+  await assertAudit("prescription.created", "Prescription", draft.id);
+  await act(cookie, "pharmacy/signPrescriptionAction", { prescriptionId: draft.id });
+  const signed = await read();
+  assert.deepEqual([signed.status, Boolean(signed.signedAt)], ["SIGNED", true]);
+  await assertAudit("prescription.signed", "Prescription", draft.id);
+  console.log("ok prescription created and signed");
 }
 
-async function createFormsFlow(cookie, patientId) {
-  const html = await getPage("/forms", cookie);
-  const template = await prisma.formTemplate.findFirstOrThrow({
-    where: {
-      organizationId: "org_nhavista",
-      active: true,
-    },
-    orderBy: { code: "asc" },
-    select: { id: true },
-  });
-  const assignAction = findActionName(html, "Send form");
-
-  await postAction("/forms", cookie, assignAction, {
-    patientId,
-    templateId: template.id,
-    expiresAt: "2027-03-20",
-  });
-
-  const patientForm = await prisma.patientForm.findFirstOrThrow({
-    where: { patientId, templateId: template.id },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, formNo: true, status: true },
-  });
-
-  assert(patientForm.status === "SENT", "Patient form should be sent.");
-  await assertAudit("patient_form.sent", "PatientForm", patientForm.id);
-
-  const completeHtml = await getPage("/forms", cookie);
-  const completeAction = findActionName(completeHtml, "Complete");
-
-  await postAction("/forms", cookie, completeAction, {
-    patientFormId: patientForm.id,
-    responses: `Integration form response ${suffix}`,
-    signatureUrl: "",
-  });
-
-  const completedForm = await prisma.patientForm.findUniqueOrThrow({
-    where: { id: patientForm.id },
-    select: { status: true, completedAt: true },
-  });
-
-  assert(completedForm.status === "COMPLETED", "Patient form was not completed.");
-  assert(completedForm.completedAt, "Patient form completedAt was not recorded.");
-  await assertAudit("patient_form.completed", "PatientForm", patientForm.id);
-  console.log(`ok action patient form sent/completed ${patientForm.formNo}`);
+async function formsFlow(cookie, patientId) {
+  const template = await prisma.formTemplate.create({ data: { organizationId, type: "INTAKE", code: `IT-${suffix}`, name: "Integration form", version: "1", body: "Body", schema: {} } });
+  await act(cookie, "forms/assignPatientFormAction", { patientId, templateId: template.id, expiresAt: "2032-03-20" });
+  const read = () => prisma.patientForm.findFirstOrThrow({ where: { patientId, templateId: template.id } });
+  const sent = await read();
+  assert.equal(sent.status, "SENT");
+  await assertAudit("patient_form.sent", "PatientForm", sent.id);
+  await act(cookie, "forms/completePatientFormAction", { patientFormId: sent.id, responses: { notes: `Response ${suffix}` } });
+  const completed = await read();
+  assert.deepEqual([completed.status, Boolean(completed.completedAt)], ["COMPLETED", true]);
+  await assertAudit("patient_form.completed", "PatientForm", sent.id);
+  console.log("ok form sent and completed");
 }
 
-async function createTreatmentFlow(cookie, patientId) {
-  const html = await getPage("/journey", cookie);
-  const action = findActionName(html, "Create plan");
-  const title = `Integration treatment ${suffix}`;
-
-  await postAction("/journey", cookie, action, {
-    patientId,
-    title,
-    phaseName: "Integration phase",
-    totalAmount: "1234000",
-    patientDue: "1234000",
-    procedures: "Review chart, confirm consent",
-  });
-
-  const plan = await prisma.treatmentPlan.findFirstOrThrow({
-    where: { patientId, title },
-    select: { id: true },
-  });
-
-  await assertAudit("treatment_plan.created", "TreatmentPlan", plan.id);
-  console.log("ok action treatment_plan.created");
-}
-
-async function createBillingAndPaymentFlow(cookie, patientId) {
-  const createHtml = await getPage("/billing", cookie);
-  const createAction = findActionName(createHtml, "Create invoice");
-
-  await postAction("/billing", cookie, createAction, {
-    patientId,
-    amount: "2345000",
-    dueDate: "2027-03-15",
-  });
-
-  const invoice = await prisma.invoice.findFirstOrThrow({
-    where: { patientId, amount: 2345000 },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, invoiceNo: true },
-  });
-
+async function billingFlow(cookie, patientId) {
+  await act(cookie, "billing/createInvoiceAction", { patientId, amount: "2345000", dueDate: "2032-03-15" });
+  const read = () => prisma.invoice.findFirstOrThrow({ where: { patientId, amount: 2345000 } });
+  const invoice = await read();
   await assertAudit("invoice.created", "Invoice", invoice.id);
-
-  const paymentHtml = await getPage("/billing", cookie);
-  const paymentAction = findActionName(paymentHtml, "Payment amount");
-
-  await postAction("/billing", cookie, paymentAction, {
-    invoiceNo: invoice.invoiceNo,
-    amount: "500000",
-    method: "cash",
-  });
-
-  const paidInvoice = await prisma.invoice.findUniqueOrThrow({
-    where: {
-      organizationId_invoiceNo: {
-        organizationId: "org_nhavista",
-        invoiceNo: invoice.invoiceNo,
-      },
-    },
-    select: { paidAmount: true, status: true },
-  });
-
-  assert(Number(paidInvoice.paidAmount) === 500000, "Payment amount was not recorded.");
-  assert(paidInvoice.status === "PARTIAL", "Invoice should be partial after payment.");
-  await assertAudit("invoice.payment_recorded", "Invoice", invoice.id);
-  console.log("ok action invoice.created/payment_recorded");
-
-  return invoice;
+  await act(cookie, "billing/recordPaymentAction", { invoiceNo: invoice.invoiceNo, amount: "500000", method: "cash" });
+  const paid = await read();
+  assert.deepEqual([Number(paid.paidAmount), paid.status], [500000, "PARTIAL"]);
+  const receipt = await prisma.receipt.findFirstOrThrow({ where: { patientId }, include: { allocations: true } });
+  await assertAudit("invoice.receipt_recorded", "Receipt", receipt.id);
+  assert.deepEqual([Number(receipt.amount), Number(receipt.allocatedAmount), receipt.allocations.length], [500000, 500000, 1]);
+  console.log("ok invoice and payment");
 }
 
-async function createPaymentPlanFlow(cookie, patientId) {
-  const html = await getPage("/billing", cookie);
-  const action = findActionName(html, "Số kỳ");
+async function paymentPlanFlow(cookie, patientId) {
   const note = `Integration payment plan ${suffix}`;
-
-  await postAction("/billing", cookie, action, {
-    patientId,
-    amount: "1200001",
-    firstDueAt: "2032-06-01",
-    installmentCount: "3",
-    intervalDays: "15",
-    note,
-  });
-
-  const paymentPlan = await prisma.paymentPlan.findFirstOrThrow({
-    where: { patientId, note },
-    orderBy: { createdAt: "desc" },
-    include: {
-      installments: {
-        orderBy: { sequence: "asc" },
-      },
-    },
-  });
-  const linkedNotificationIds = paymentPlan.installments
-    .map((installment) => installment.notificationId)
-    .filter(Boolean);
-  const notificationCount = await prisma.notification.count({
-    where: {
-      organizationId: "org_nhavista",
-      patientId,
-      id: {
-        in: linkedNotificationIds,
-      },
-      templateKey: "PAYMENT_REMINDER",
-    },
-  });
-
-  assert(paymentPlan.status === "ACTIVE", "Payment plan should be active.");
-  assert(Number(paymentPlan.totalAmount) === 1200001, "Payment plan total mismatch.");
-  assert(paymentPlan.installments.length === 3, "Payment plan installment count mismatch.");
-  assert(
-    paymentPlan.installments.map((installment) => Number(installment.amount)).join(",") ===
-      "400000,400000,400001",
-    "Payment plan installment amounts mismatch.",
-  );
-  assert(
-    paymentPlan.installments.map((installment) => installment.sequence).join(",") === "1,2,3",
-    "Payment plan installment sequence mismatch.",
-  );
-  assert(
-    paymentPlan.installments
-      .map((installment) => installment.dueAt.toISOString().slice(0, 10))
-      .join(",") === "2032-06-01,2032-06-16,2032-07-01",
-    "Payment plan installment due dates mismatch.",
-  );
-  assert(
-    paymentPlan.installments.every((installment) => installment.notificationId),
-    "Payment plan installments should link notifications.",
-  );
-  assert(notificationCount === 3, "Payment plan reminder notification count mismatch.");
-  await assertAudit("billing.payment_plan_created", "PaymentPlan", paymentPlan.id);
-  console.log(`ok action payment_plan.created ${paymentPlan.planNo}`);
+  await act(cookie, "billing/createPaymentPlanAction", { patientId, amount: "1200001", firstDueAt: "2032-06-01", installmentCount: 3, intervalDays: 15, note });
+  const plan = await prisma.paymentPlan.findFirstOrThrow({ where: { patientId, note }, include: { installments: { orderBy: { sequence: "asc" } } } });
+  assert.deepEqual([plan.status, Number(plan.totalAmount)], ["ACTIVE", 1200001]);
+  assert.deepEqual(plan.installments.map((row) => [row.sequence, Number(row.amount), row.dueAt.toISOString().slice(0, 10)]), [
+    [1, 400000, "2032-06-01"],
+    [2, 400000, "2032-06-16"],
+    [3, 400001, "2032-07-01"],
+  ]);
+  const reminders = await prisma.notification.count({ where: { organizationId, patientId, templateKey: "PAYMENT_REMINDER", id: { in: plan.installments.map((row) => row.notificationId ?? "") } } });
+  assert.equal(reminders, 3, "each installment has its reminder");
+  await assertAudit("billing.payment_plan_created", "PaymentPlan", plan.id);
+  console.log("ok payment plan");
 }
 
-async function createCommunityFlow(cookie) {
-  const html = await getPage("/community", cookie);
-  const createAction = findActionName(html, "Publish");
+async function communityFlow(cookie) {
   const title = `Integration post ${suffix}`;
-
-  await postAction("/community", cookie, createAction, {
-    type: "SHIFT_HANDOFF",
-    clinicId: "hcm-q1",
-    title,
-    body: "Integration community body",
-    tags: "integration, handoff",
-  });
-
-  const post = await prisma.communityPost.findFirstOrThrow({
-    where: { title },
-    select: { id: true },
-  });
-
+  await act(cookie, "community/createCommunityPostAction", { type: "SHIFT_HANDOFF", clinicId, title, body: "Body", tags: "integration, handoff" });
+  const post = await prisma.communityPost.findFirstOrThrow({ where: { title } });
   await assertAudit("community_post.created", "CommunityPost", post.id);
-
-  const commentHtml = await getPage("/community", cookie);
-  const commentAction = findActionName(commentHtml, "Reply");
-
-  await postAction("/community", cookie, commentAction, {
-    postId: post.id,
-    body: `Integration reply ${suffix}`,
-  });
-
-  const comment = await prisma.postComment.findFirstOrThrow({
-    where: { postId: post.id, body: `Integration reply ${suffix}` },
-    select: { id: true },
-  });
-
+  await act(cookie, "community/addCommunityCommentAction", { postId: post.id, body: `Integration reply ${suffix}` });
+  const comment = await prisma.postComment.findFirstOrThrow({ where: { postId: post.id } });
   await assertAudit("community_comment.created", "PostComment", comment.id);
-  console.log("ok action community post/comment");
+  console.log("ok community post and reply");
 }
 
-async function settingsFlow(cookie) {
-  const html = await getPage("/settings", cookie);
-  const createAction = findActionName(html, "Create staff");
+async function staffFlow(cookie) {
+  const email = `staff-${suffix}@example.test`;
+  const created = await act(cookie, "settings/createStaffAction", { fullName: `Integration Staff ${suffix}`, email, clinicId, assignmentRoles: ["FRONT_DESK"] });
+  assert.doesNotMatch(JSON.stringify(created), /token/i, "the setup token never reaches the screen");
+  const read = () => prisma.user.findUniqueOrThrow({ where: { email } });
+  const staff = await read();
+  assert.deepEqual([staff.role, staff.active, staff.mustChangePassword], ["FRONT_DESK", true, true]);
+  await assertAudit("staff.created", "User", staff.id);
+  assert.ok(await prisma.passwordResetToken.findFirst({ where: { userId: staff.id, usedAt: null, expiresAt: { gt: new Date() } } }));
+  const setup = await prisma.notification.findFirst({ where: { userId: staff.id, templateKey: "STAFF_PASSWORD_SETUP" } });
+  assert.doesNotMatch(setup?.body ?? "", /token=/, "the setup token is not stored in the notification");
 
-  const createResponse = await postAction("/settings", cookie, createAction, {
-    fullName: `Integration Staff ${suffix}`,
-    email: staffEmail,
-    role: "FRONT_DESK",
-    clinicId: "hcm-q1",
-  });
-  assert(
-    !extractQueryParam(createResponse, "setupToken"),
-    "Staff creation should not expose a password setup token in the UI redirect.",
-  );
+  const setupToken = randomBytes(32).toString("base64url");
+  await prisma.passwordResetToken.create({ data: { organizationId, userId: staff.id, tokenHash: createHash("sha256").update(setupToken).digest("hex"), purpose: "INTEGRATION_TEST", expiresAt: new Date(Date.now() + 3_600_000) } });
+  const password = `IntegrationPass-${suffix}`;
+  await act("", "reset-password/resetPasswordAction", { token: setupToken, password, confirmPassword: password });
+  const activated = await read();
+  assert.deepEqual([activated.mustChangePassword, Boolean(activated.passwordChangedAt)], [false, true]);
+  await assertAudit("staff.password_set", "User", staff.id);
+  const session = await login(email, password);
 
-  const staff = await prisma.user.findUniqueOrThrow({
-    where: { email: staffEmail },
-    select: {
-      id: true,
-      organizationId: true,
-      role: true,
-      active: true,
-      mustChangePassword: true,
-    },
-  });
-  const [pendingSetupToken, setupNotification] = await Promise.all([
-    prisma.passwordResetToken.findFirst({
+  await act(cookie, "settings/updateStaffRoleAction", { userId: staff.id, assignmentClinicId: clinicId, assignmentRoles: ["BILLING"] });
+  assert.equal((await read()).role, "BILLING");
+  await assertAudit("staff.role_updated", "User", staff.id);
+  await act(cookie, "settings/toggleStaffStatusAction", { userId: staff.id, active: "false" });
+  assert.equal((await read()).active, false);
+  await assertAudit("staff.deactivated", "User", staff.id);
+  assert.equal((await workspace(session, "patients")).status, 401, "deactivation ends open sessions");
+  assert.equal((await tryLogin(email, password)).cookie, "", "a deactivated person cannot sign in");
+  assert.ok((await tryLogin("owner@nhavista.vn", smokePassword)).cookie);
+  console.log("ok staff setup, role and status");
+}
+
+async function jobFlow(patientId) {
+  const run = (name, body) => call(`/api/v1/jobs/${name}`, { method: "POST", body, headers: { "x-job-secret": jobSecret } });
+  const notification = await prisma.notification.create({ data: { organizationId, clinicId, patientId, channel: "IN_APP", status: "SCHEDULED", templateKey: "INTEGRATION_JOB", recipient: "nobody@example.test", subject: suffix, body: "Body", scheduledAt: new Date(Date.now() - 60_000) } });
+  const sent = await run("notifications", { limit: 500 });
+  assert.equal(sent.status, 200, sent.text);
+  const processed = await prisma.notification.findUniqueOrThrow({ where: { id: notification.id } });
+  assert.deepEqual([processed.status, Boolean(processed.sentAt), processed.failedReason], ["SENT", true, null]);
+  await assertAudit("notification.batch_processed", "Notification", organizationId);
+
+  await prisma.treatmentService.create({ data: { organizationId, clinicId, patientId, createdById: "user-owner", serviceCode: `ITRECALL-${suffix}`, serviceName: "Recall service", targetSummary: "R11", teeth: ["R11"], status: "PLANNED", finalPrice: 1000000, currentProgressPercent: 0 } });
+  const recalls = await run("recalls", { organizationId, clinicIds: [clinicId] });
+  assert.equal(recalls.status, 200, recalls.text);
+  const activity = await prisma.crmActivity.findFirst({ where: { patientId, type: "FOLLOW_UP", completedAt: null } });
+  assert.match(activity?.subject ?? "", /^Recall:/);
+  await assertAudit("crm.recall_tasks_generated", "CrmActivity", organizationId);
+  console.log("ok notification and recall jobs");
+}
+
+async function patientPortalFlow(cookie, patientId, portalClinicId) {
+  const fixtures = await createPortalFixtures(patientId, portalClinicId);
+  await act(cookie, "patient-app/confirmPortalAppointmentAction", { appointmentId: fixtures.appointmentId });
+  assert.equal((await prisma.appointment.findUniqueOrThrow({ where: { id: fixtures.appointmentId } })).status, "CONFIRMED");
+  await assertAudit("patient_portal.appointment_confirmed", "Appointment", fixtures.appointmentId);
+
+  assert.equal((await action(cookie, "patient-app/payPortalInvoiceAction", { invoiceNo: fixtures.invoiceNo })).status, 403);
+  const invoice = await prisma.invoice.findUniqueOrThrow({ where: { organizationId_invoiceNo: { organizationId, invoiceNo: fixtures.invoiceNo } } });
+  assert.deepEqual([invoice.status, Number(invoice.paidAmount)], ["OPEN", 0], "a patient cannot settle an invoice from the portal");
+
+  await act(cookie, "patient-app/acceptPortalTreatmentAction", { planId: fixtures.planId });
+  assert.equal((await prisma.treatmentPlan.findUniqueOrThrow({ where: { id: fixtures.planId } })).status, "ACCEPTED");
+  await assertAudit("patient_portal.treatment_accepted", "TreatmentPlan", fixtures.planId);
+
+  const before = await prisma.patientConsent.count({ where: { patientId } });
+  await act(cookie, "patient-app/renewPortalConsentAction", { patientId });
+  assert.equal(await prisma.patientConsent.count({ where: { patientId } }), before + 1);
+
+  // Another person's appointment, plan and consent stay out of reach.
+  const stranger = await prisma.appointment.findFirstOrThrow({ where: { patientId: { not: patientId }, clinicId: portalClinicId } });
+  assert.ok((await action(cookie, "patient-app/confirmPortalAppointmentAction", { appointmentId: stranger.id })).status >= 403);
+  assert.ok((await action(cookie, "patient-app/renewPortalConsentAction", { patientId: stranger.patientId })).status >= 403);
+  assert.equal((await prisma.appointment.findUniqueOrThrow({ where: { id: stranger.id } })).updatedAt.getTime(), stranger.updatedAt.getTime());
+  console.log("ok patient portal");
+}
+
+async function nextOpenScheduleSlot() {
+  const seed = Number.parseInt(suffix.slice(0, 6), 36);
+
+  for (let attempt = 0; attempt < 96; attempt += 1) {
+    const offset = seed + attempt;
+    const day = String(1 + (offset % 27)).padStart(2, "0");
+    const hour = 15 + (Math.floor(offset / 27) % 4);
+    const minute = ["00", "15", "30", "45"][offset % 4];
+    const date = `2032-02-${day}`;
+    const startTime = `${String(hour).padStart(2, "0")}:${minute}`;
+    const startsAt = new Date(`${date}T${startTime}:00+07:00`);
+    const endsAt = new Date(startsAt.getTime() + 15 * 60000);
+    const conflict = await prisma.appointment.findFirst({
       where: {
-        userId: staff.id,
-        usedAt: null,
-        expiresAt: {
-          gt: new Date(),
+        clinicId: "hcm-q1",
+        status: {
+          notIn: ["CANCELLED", "NO_SHOW"],
         },
+        startsAt: {
+          lt: endsAt,
+        },
+        endsAt: {
+          gt: startsAt,
+        },
+        OR: [
+          {
+            chairId: "hcm-q1-chair-8",
+          },
+          {
+            providerId: "user-dentist",
+          },
+        ],
       },
       select: {
         id: true,
       },
-    }),
-    prisma.notification.findFirst({
-      where: {
-        userId: staff.id,
-        templateKey: "STAFF_PASSWORD_SETUP",
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
-      select: {
-        body: true,
-      },
-    }),
-  ]);
-  assert(staff.mustChangePassword, "New staff should require password setup.");
-  assert(pendingSetupToken, "New staff should have a pending password setup token.");
-  assert(
-    !setupNotification?.body.includes("token="),
-    "Staff password setup token must not be stored in the notification body.",
-  );
-  const setupToken = randomBytes(32).toString("base64url");
-  const now = new Date();
-  await prisma.passwordResetToken.updateMany({
-    where: {
-      userId: staff.id,
-      usedAt: null,
-    },
-    data: {
-      usedAt: now,
-    },
-  });
-  await prisma.passwordResetToken.create({
-    data: {
-      organizationId: staff.organizationId,
-      userId: staff.id,
-      tokenHash: createHash("sha256").update(setupToken).digest("hex"),
-      purpose: "INTEGRATION_TEST",
-      expiresAt: new Date(now.getTime() + 60 * 60 * 1000),
-    },
-  });
-  await assertAudit("staff.created", "User", staff.id);
+    });
 
-  const resetHtml = await fetchText(`/reset-password?token=${encodeURIComponent(setupToken)}`);
-  const resetAction = findActionName(resetHtml, "Save password");
-  const staffPassword = `IntegrationPass-${suffix}`;
-  await postPublicAction("/reset-password", resetAction, {
-    token: setupToken,
-    password: staffPassword,
-    confirmPassword: staffPassword,
-  });
+    if (!conflict) {
+      return { date, startTime };
+    }
+  }
 
-  const activatedStaff = await prisma.user.findUniqueOrThrow({
-    where: { id: staff.id },
-    select: { mustChangePassword: true, passwordChangedAt: true },
-  });
-  assert(!activatedStaff.mustChangePassword, "Password setup did not clear mustChangePassword.");
-  assert(activatedStaff.passwordChangedAt, "Password setup did not record passwordChangedAt.");
-  await assertAudit("staff.password_set", "User", staff.id);
-  await login(staffEmail, staffPassword);
-
-  const roleHtml = await getPage("/settings", cookie);
-  const roleAction = findActionName(roleHtml, "Save");
-
-  await postAction("/settings", cookie, roleAction, {
-    userId: staff.id,
-    role: "BILLING",
-  });
-
-  const updatedStaff = await prisma.user.findUniqueOrThrow({
-    where: { id: staff.id },
-    select: { role: true },
-  });
-
-  assert(updatedStaff.role === "BILLING", "Staff role was not updated.");
-  await assertAudit("staff.role_updated", "User", staff.id);
-
-  const statusHtml = await getPage("/settings", cookie);
-  const statusAction = findActionName(statusHtml, "Deactivate");
-
-  await postAction("/settings", cookie, statusAction, {
-    userId: staff.id,
-    active: "false",
-  });
-
-  const inactiveStaff = await prisma.user.findUniqueOrThrow({
-    where: { id: staff.id },
-    select: { active: true },
-  });
-
-  assert(inactiveStaff.active === false, "Staff status was not deactivated.");
-  await assertAudit("staff.deactivated", "User", staff.id);
-  console.log("ok action staff create/role/status");
-}
-
-async function patientPortalFlow(cookie, patientId, clinicId) {
-  const fixtures = await createPortalFixtures(patientId, clinicId);
-  const html = await getPage("/patient-app", cookie);
-
-  await postAction("/patient-app", cookie, findActionName(html, "Confirm"), {
-    appointmentId: fixtures.appointmentId,
-  });
-
-  const appointment = await prisma.appointment.findUniqueOrThrow({
-    where: { id: fixtures.appointmentId },
-    select: { status: true },
-  });
-
-  assert(appointment.status === "CONFIRMED", "Portal appointment was not confirmed.");
-  await assertAudit(
-    "patient_portal.appointment_confirmed",
-    "Appointment",
-    fixtures.appointmentId,
-  );
-
-  const invoice = await prisma.invoice.findUniqueOrThrow({
-    where: {
-      organizationId_invoiceNo: {
-        organizationId: "org_nhavista",
-        invoiceNo: fixtures.invoiceNo,
-      },
-    },
-    select: { status: true, paidAmount: true, amount: true, id: true },
-  });
-
-  assert(invoice.status === "OPEN", "Patient portal must not settle an invoice directly.");
-  assert(Number(invoice.paidAmount) === 0, "Patient portal changed the invoice balance.");
-  assert(!html.includes("patient_portal.invoice_paid"), "Patient portal exposed a direct payment action.");
-
-  await postAction("/patient-app", cookie, findActionName(html, "Accept plan"), {
-    planId: fixtures.planId,
-  });
-
-  const plan = await prisma.treatmentPlan.findUniqueOrThrow({
-    where: { id: fixtures.planId },
-    select: { status: true },
-  });
-
-  assert(plan.status === "ACCEPTED", "Portal treatment plan was not accepted.");
-  await assertAudit("patient_portal.treatment_accepted", "TreatmentPlan", fixtures.planId);
-
-  const consentBefore = await prisma.patientConsent.count({ where: { patientId } });
-
-  await postAction("/patient-app", cookie, findActionName(html, "Consent"), {
-    patientId,
-  });
-
-  const consentAfter = await prisma.patientConsent.count({ where: { patientId } });
-
-  assert(consentAfter === consentBefore + 1, "Portal consent was not renewed.");
-  console.log("ok action patient portal confirm/request-only payment/accept/consent");
+  throw new Error("No open integration schedule slot found.");
 }
 
 async function createPortalFixtures(patientId, clinicId) {
@@ -1631,289 +607,9 @@ async function createPortalFixtures(patientId, clinicId) {
   return { appointmentId, invoiceNo, planId };
 }
 
-async function assertPatientRouteRestrictions(patientCookie) {
-  for (const route of ["dashboard", "billing", "settings", "patients"]) {
-    const response = await fetch(`${baseUrl}/${route}`, {
-      headers: { cookie: patientCookie },
-      redirect: "manual",
-    });
-
-    assert(response.status !== 200, `Patient should not access /${route}.`);
-  }
-
-  const portalResponse = await fetch(`${baseUrl}/patient-app`, {
-    headers: { cookie: patientCookie },
-    redirect: "manual",
-  });
-
-  assert(portalResponse.status === 200, "Patient should access /patient-app.");
-  console.log("ok permission patient route restrictions");
+async function assertAudit(name, entityType, entityId) {
+  const entry = await prisma.auditLog.findFirst({ where: { action: name, entityType, entityId } });
+  assert.ok(entry, `Missing audit log ${name} for ${entityType} ${entityId}`);
 }
 
-async function directActionPermissionCheck({
-  actionCookie,
-  patientCookie,
-  patientId,
-}) {
-  await getPage("/billing", actionCookie);
-  // The invoice form mounts only after selecting its tab. Use this production
-  // build's actual reference rather than relying on the initial collection HTML.
-  const manifest = JSON.parse(await readFile(new URL("../.next/server/server-reference-manifest.json", import.meta.url), "utf8"));
-  const references = Object.entries(manifest.node).filter(([, entry]) =>
-    entry.exportedName === "createInvoiceAction" && entry.workers?.["app/(app)/billing/page"]);
-  assert(references.length === 1, "Expected one current billing createInvoiceAction reference.");
-  const billingAction = `$ACTION_ID_${references[0][0]}`;
-  const blockedAmount = 7654321;
-  const before = await prisma.invoice.count({
-    where: { patientId, amount: blockedAmount },
-  });
-
-  const denied = await postAction(
-    "/billing",
-    patientCookie,
-    billingAction,
-    {
-      patientId,
-      amount: String(blockedAmount),
-      dueDate: "2027-05-01",
-    },
-    { allowAnyRedirect: true },
-  );
-  assert([303, 307, 308].includes(denied.status) && denied.headers.get("location"),
-    `Patient billing request must be denied by redirect, received HTTP ${denied.status}.`);
-  const destination = new URL(denied.headers.get("location"), baseUrl);
-  assert(destination.origin === new URL(baseUrl).origin && destination.pathname === "/patient-app",
-    "Patient billing denial must return to the patient workspace, not login or billing validation.");
-
-  const after = await prisma.invoice.count({
-    where: { patientId, amount: blockedAmount },
-  });
-
-  assert(after === before, "Patient direct billing action created an invoice.");
-  console.log("ok permission patient route/action restrictions");
-}
-
-async function login(email, password) {
-  const html = await fetchText("/login");
-  const action = findActionName(html, "Sign in");
-  const form = new FormData();
-  form.set(action, "");
-  form.set("email", email);
-  form.set("password", password);
-
-  const response = await fetch(`${baseUrl}/login`, {
-    method: "POST",
-    body: form,
-    redirect: "manual",
-  });
-
-  assert([303, 200].includes(response.status), `Login failed for ${email}.`);
-
-  const cookie = cookieHeader(response);
-  assert(cookie, `Login did not set a cookie for ${email}.`);
-
-  return { cookie };
-}
-
-async function getPage(path, cookie) {
-  const response = await fetch(`${baseUrl}${path}`, {
-    headers: cookie ? { cookie } : undefined,
-    redirect: "manual",
-  });
-
-  assert(response.status === 200, `${path} returned HTTP ${response.status}.`);
-
-  const html = await response.text();
-  assert(!html.includes("Runtime Error"), `${path} rendered a runtime error.`);
-
-  return html;
-}
-
-async function fetchText(path) {
-  const response = await fetch(`${baseUrl}${path}`);
-
-  assert(response.ok, `${path} returned HTTP ${response.status}.`);
-
-  return response.text();
-}
-
-async function postAction(path, cookie, actionName, fields, options = {}) {
-  const form = new FormData();
-  form.set(actionName, "");
-
-  for (const [name, value] of Object.entries(fields)) {
-    setFormField(form, name, value);
-  }
-
-  const response = await fetch(`${baseUrl}${path}`, {
-    method: "POST",
-    body: form,
-    headers: { cookie },
-    redirect: "manual",
-  });
-
-  if (!options.allowAnyRedirect) {
-    assert(
-      [303, 200].includes(response.status),
-      `${path} action returned HTTP ${response.status}.`,
-    );
-  }
-
-  return response;
-}
-
-async function postPublicAction(path, actionName, fields, options = {}) {
-  const form = new FormData();
-  form.set(actionName, "");
-
-  for (const [name, value] of Object.entries(fields)) {
-    setFormField(form, name, value);
-  }
-
-  const response = await fetch(`${baseUrl}${path}`, {
-    method: "POST",
-    body: form,
-    redirect: "manual",
-  });
-
-  if (!options.allowAnyRedirect) {
-    assert(
-      [303, 200].includes(response.status),
-      `${path} public action returned HTTP ${response.status}.`,
-    );
-  }
-
-  return response;
-}
-
-function extractQueryParam(response, name) {
-  const redirectTarget =
-    response.headers.get("location") ?? response.headers.get("x-action-redirect") ?? "";
-
-  if (!redirectTarget) {
-    return "";
-  }
-
-  const parsed = new URL(redirectTarget, baseUrl);
-
-  return parsed.searchParams.get(name) ?? "";
-}
-
-function setFormField(form, name, value) {
-  if (value === undefined || value === null) {
-    return;
-  }
-
-  if (value && typeof value === "object" && value.kind === "file") {
-    form.set(name, value.value, value.filename);
-    return;
-  }
-
-  form.set(name, value);
-}
-
-function fileField(bytes, filename, mimeType) {
-  return {
-    kind: "file",
-    filename,
-    value: new Blob([bytes], { type: mimeType }),
-  };
-}
-
-const markerAliases = new Map([
-  ["Accept plan", ["Đồng ý kế hoạch"]],
-  ["Confirm", ["Xác nhận"]],
-  ["Consent", ["Đồng ý"]],
-  ["Complete", ["Hoàn tất"]],
-  ["Create booking", ["Tạo lịch hẹn"]],
-  ["Create invoice", ["Tạo hóa đơn"]],
-  ["Create patient", ["Tạo bệnh nhân"]],
-  ["Create prescription", ["Tạo đơn thuốc"]],
-  ["Create staff", ["Tạo nhân sự"]],
-  ["Create task", ["Tạo task"]],
-  ["Deactivate", ["Ngừng kích hoạt"]],
-  ["Pay", ["Thanh toán"]],
-  ["Payment amount", ["Số tiền trả"]],
-  ["Post comment", ["Thêm ghi chú"]],
-  ["Publish", ["SHIFT_HANDOFF"]],
-  ["Record", ["Ghi nhận"]],
-  ["Record progress", ["Ghi nhận tiến độ"]],
-  ["Reply", ["Trả lời"]],
-  ["Save", ["Lưu"]],
-  ["Send form", ["Gửi biểu mẫu"]],
-  ["Sign", ["Ký đơn"]],
-  ["Sign in", ["Đăng nhập"]],
-]);
-
-function findActionName(html, marker) {
-  const forms = html.match(/<form\b[\s\S]*?<\/form>/gi) ?? [];
-  const markers = [marker, ...(markerAliases.get(marker) ?? [])];
-  const form = forms.find((candidate) =>
-    markers.some((candidateMarker) => candidate.includes(candidateMarker)),
-  );
-
-  if (!form) {
-    throw new Error(`Could not find form containing "${markers.join('" or "')}".`);
-  }
-
-  const action = form.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-
-  if (!action) {
-    throw new Error(`Could not find server action field for "${markers.join('" or "')}".`);
-  }
-
-  return action;
-}
-
-function cookieHeader(response) {
-  const setCookie =
-    typeof response.headers.getSetCookie === "function"
-      ? response.headers.getSetCookie().join(",")
-      : response.headers.get("set-cookie");
-
-  return setCookie
-    ?.split(/,(?=\s*[^;=]+=[^;]+)/)
-    .map((cookie) => cookie.split(";")[0].trim())
-    .filter(Boolean)
-    .join("; ");
-}
-
-async function assertAudit(action, entityType, entityId) {
-  const audit = await prisma.auditLog.findFirst({
-    where: { action, entityType, entityId },
-    select: { id: true },
-  });
-
-  assert(audit, `Missing audit log ${action} for ${entityType}:${entityId}.`);
-}
-
-async function assertRedirectIncludes(response, notice) {
-  const redirectTarget =
-    response.headers.get("location") ?? response.headers.get("x-action-redirect") ?? "";
-
-  if (redirectTarget.includes(notice)) {
-    return;
-  }
-
-  const body = response.bodyUsed ? "" : await response.text();
-
-  assert(
-    body.includes(notice),
-    `Expected redirect or response body to include "${notice}", got HTTP ${response.status} and "${redirectTarget}".`,
-  );
-}
-
-function assert(condition, message) {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
-
-main()
-  .catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+main().finally(() => prisma.$disconnect());

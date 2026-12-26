@@ -14,13 +14,6 @@ use std::collections::{HashMap, HashSet};
 use time::macros::offset;
 use time::{Month, OffsetDateTime, PrimitiveDateTime, UtcOffset};
 
-const BILLING_WORKSPACE_VIEWS: &[ViewKey] = &[
-    ViewKey::Billing,
-    ViewKey::Journey,
-    ViewKey::Clinical,
-    ViewKey::Treatment,
-];
-
 const MUTABLE_BILLING_ROLES: &[AppRole] = &[
     AppRole::Owner,
     AppRole::AreaManager,
@@ -297,12 +290,7 @@ pub async fn billing_workspace(
     auth: AuthContext,
     Query(query): Query<BillingQuery>,
 ) -> Result<Json<BillingWorkspace>, ApiError> {
-    if !BILLING_WORKSPACE_VIEWS
-        .iter()
-        .any(|&view| auth.can_access_view(view))
-    {
-        return Err(ApiError::Forbidden);
-    }
+    auth.require_view(ViewKey::Billing)?;
 
     let patient_id = normalize_optional_id(query.patient_id.as_deref());
     let workspace = load_billing_workspace(&state, &auth, patient_id).await?;
@@ -314,12 +302,7 @@ pub async fn printable_invoice(
     auth: AuthContext,
     Path(invoice_no): Path<String>,
 ) -> Result<Json<PrintableInvoice>, ApiError> {
-    if !BILLING_WORKSPACE_VIEWS
-        .iter()
-        .any(|&view| auth.can_access_view(view))
-    {
-        return Err(ApiError::Forbidden);
-    }
+    auth.require_view(ViewKey::Billing)?;
 
     let invoice_no = invoice_no.trim();
     if invoice_no.is_empty() || invoice_no.len() > 128 {

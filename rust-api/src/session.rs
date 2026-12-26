@@ -3,7 +3,7 @@ use crate::db::to_utc_primitive;
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{
     ActionKey, AppRole, RoleAssignment, RoleContext, ViewKey, accessible_clinic_ids,
-    can_access_view, can_perform_action, can_use_all_clinics, effective_roles,
+    can_access_view, can_perform_action, can_use_all_clinics, default_clinic_id, effective_roles,
     normalize_role_assignments, primary_role_for_roles, roles_from_assignments,
 };
 use crate::security::{
@@ -366,7 +366,7 @@ pub async fn resolve_auth_context(headers: &HeaderMap, state: &AppState) -> ApiR
     } else {
         stored_active_clinic_id
             .filter(|id| clinic_ids.contains(id))
-            .or_else(|| clinic_ids.first().cloned())
+            .or_else(|| default_clinic_id(&role_assignments, &organization_id, &clinic_ids))
     };
 
     let workspace_expires_at = if is_demo {

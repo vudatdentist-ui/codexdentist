@@ -32,13 +32,6 @@ const MUTABLE_PHARMACY_ROLES: &[AppRole] = &[
     AppRole::Hygienist,
 ];
 
-const PHARMACY_WORKSPACE_VIEWS: &[ViewKey] = &[
-    ViewKey::Pharmacy,
-    ViewKey::Journey,
-    ViewKey::Clinical,
-    ViewKey::Treatment,
-];
-
 const APPOINTMENT_ACCESS_ROLES: &[AppRole] = &[AppRole::Dentist, AppRole::Hygienist];
 
 const MOVEMENT_TYPES: &[&str] = &[
@@ -2647,12 +2640,7 @@ pub async fn pharmacy_workspace(
     auth: AuthContext,
     Query(query): Query<PharmacyScopeQuery>,
 ) -> ApiResult<Json<PharmacyWorkspace>> {
-    if !PHARMACY_WORKSPACE_VIEWS
-        .iter()
-        .any(|&view| auth.can_access_view(view))
-    {
-        return Err(ApiError::Forbidden);
-    }
+    auth.require_view(ViewKey::Pharmacy)?;
 
     let org_id = &auth.session.organization_id;
     let clinic_ids = &auth.accessible_clinic_ids;

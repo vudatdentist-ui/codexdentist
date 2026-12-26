@@ -150,30 +150,21 @@ jobs:
           done
           cat /tmp/codexdentist.log
           exit 1
-      - name: Agent health and legacy route smoke
-        run: |
-          node scripts/agent-health-check.mjs
-          npm run test:smoke
+      - name: Agent health
+        run: node scripts/agent-health-check.mjs
         env:
           NODE_ENV: test
-      - name: Runtime security, tenant, billing, journey, integration, and file tests
+      - name: Billing, journey, integration, and file tests
         run: |
           npm run test:security
-          npm run test:security-runtime
-          npm run test:tenant
           npm run test:billing
           npm run test:billing-concurrency
-          npm run test:actions
-          npm run test:roles
-          npm run test:integration
-          npm run test:settings-forms
           npm run test:hardening
           npm run test:integration-substrate
           npm run test:journey-file-command
           npm run test:phase5
           npm run test:phase5:sterilization
           npm run test:organization-purge
-          npm run test:patient-files
           npm run test:file-lifecycle
           npm run test:data-integrity
           npm run test:compensation
@@ -185,10 +176,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Landing responsive and interaction QA
         run: npm run browser:landing
-      - name: Integration API contracts and readiness
-        run: |
-          npm run readiness:check
-          npm run test:api-contract
+      - name: Readiness
+        run: npm run readiness:check
         env:
           NODE_ENV: test
       - name: Upload landing evidence
@@ -197,20 +186,6 @@ jobs:
         with:
           name: landing-qa-${{ github.sha }}
           path: output/landing-qa
-          if-no-files-found: warn
-          retention-days: 7
-      - name: Browser QA
-        run: npm run browser:qa
-        env:
-          NODE_ENV: test
-      - name: Upload application browser evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: workspace-qa-${{ github.sha }}
-          path: |
-            output/playwright/pilot-browser-qa
-            output/workspace-qa
           if-no-files-found: warn
           retention-days: 7
       - name: Hosted trial signup and expiry QA

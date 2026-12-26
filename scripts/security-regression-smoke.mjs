@@ -1,28 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
+import { action, login, requireDisposableInstallation, workspace } from "./api-client.mjs";
 
-const baseUrl = process.env.SECURITY_SMOKE_BASE_URL ?? "http://127.0.0.1:3000";
-const managerEmail =
-  process.env.SECURITY_SMOKE_MANAGER_EMAIL ?? "manager@nhavista.vn";
-const managerPassword =
-  process.env.SECURITY_SMOKE_MANAGER_PASSWORD ?? "CodexSmoke2026!";
-const ownerEmail =
-  process.env.SECURITY_SMOKE_OWNER_EMAIL ?? "owner@nhavista.vn";
-const connectionString =
-  process.env.DATABASE_URL ??
-  "postgresql://postgres:postgres@localhost:5432/vietnam_dental_suite?schema=public";
+const ownerEmail = "owner@nhavista.vn";
 const prisma = new PrismaClient({
-  adapter: new PrismaPg({ connectionString }),
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
 });
 
 async function main() {
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("Refusing to run security regression smoke against production.");
-  }
-
-  const cookie = await login(managerEmail, managerPassword);
+  requireDisposableInstallation();
+  const cookie = await login("manager@nhavista.vn");
   const owner = await prisma.user.findUniqueOrThrow({
     where: {
       email: ownerEmail,
@@ -49,30 +37,19 @@ async function main() {
     },
   });
 
-  const [toggleAction, roleAction, setupAction] = await settingsActions([
-    "toggleStaffStatusAction",
-    "updateStaffRoleAction",
-    "createStaffPasswordSetupLinkAction",
-  ]);
   const tokenCountBefore = await prisma.passwordResetToken.count({
     where: {
       userId: owner.id,
     },
   });
 
-  const [toggleResponse, roleResponse, setupResponse] = await Promise.all([
-    postAction(cookie, toggleAction, {
+  const responses = await Promise.all([
+    action(cookie, "settings/toggleStaffStatusAction", { userId: owner.id, active: "false" }),
+    action(cookie, "settings/updateStaffRoleAction", {
       userId: owner.id,
-      active: "false",
+      assignmentRoles: ["FRONT_DESK"],
     }),
-    postAction(cookie, roleAction, {
-      userId: owner.id,
-      assignmentRole: ["FRONT_DESK"],
-      assignmentClinicId: "",
-    }),
-    postAction(cookie, setupAction, {
-      userId: owner.id,
-    }),
+    action(cookie, "settings/createStaffPasswordSetupLinkAction", { userId: owner.id }),
   ]);
   const ownerAfter = await prisma.user.findUniqueOrThrow({
     where: {
@@ -97,9 +74,9 @@ async function main() {
     },
   });
 
-  assertDenied(toggleResponse, "owner status change");
-  assertDenied(roleResponse, "owner role change");
-  assertDenied(setupResponse, "owner password setup");
+  if (responses.some(({ status }) => status !== 403)) {
+    throw new Error(`Owner changes were not all denied: ${responses.map(({ status }) => status)}`);
+  }
 
   if (
     !ownerAfter.active ||
@@ -126,10 +103,12 @@ async function main() {
   });
 
   try {
-    const dashboardHtml = await fetchText("/dashboard", cookie);
+    for (const view of ["dashboard", "task-inbox", "settings"]) {
+      const result = await workspace(cookie, view);
 
-    if (dashboardHtml.includes(marker)) {
-      throw new Error("A credential notification leaked into another user's inbox.");
+      if (result.status !== 200 || result.text.includes(marker)) {
+        throw new Error(`A credential notification leaked into another user's ${view}.`);
+      }
     }
   } finally {
     await prisma.notification.delete({
@@ -166,30 +145,23 @@ async function assertPasswordResetSingleUse(owner) {
   });
 
   try {
-    const html = await fetchText(`/reset-password?token=${encodeURIComponent(token)}`, "");
-    const action = html.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-
-    if (!action) {
-      throw new Error("Could not find reset password action.");
-    }
-
     const fields = {
       token,
       password: "ConcurrentReset2026!",
       confirmPassword: "ConcurrentReset2026!",
     };
     const responses = await Promise.all([
-      postAction("", action, fields, `/reset-password?token=${encodeURIComponent(token)}`),
-      postAction("", action, fields, `/reset-password?token=${encodeURIComponent(token)}`),
+      action("", "reset-password/resetPasswordAction", fields),
+      action("", "reset-password/resetPasswordAction", fields),
     ]);
-    const locations = responses.map((response) => response.headers.get("location") ?? "");
-    const successCount = locations.filter((location) => location === "/login?reset=success").length;
-    const expiredCount = locations.filter((location) => location.includes("error=expired")).length;
+    const outcomes = responses.map(({ status, json }) => `${status} ${json?.error ?? "ok"}`);
 
-    if (successCount !== 1 || expiredCount !== 1) {
-      throw new Error(
-        `Password reset token was not single-use (redirects: ${locations.join(", ")}).`,
-      );
+    if (outcomes.filter((outcome) => outcome === "200 ok").length !== 1 || outcomes.every((outcome) => outcome.startsWith("200"))) {
+      throw new Error(`Password reset token was not single-use (${outcomes.join(", ")}).`);
+    }
+    const replay = await action("", "reset-password/resetPasswordAction", fields);
+    if (replay.status < 400 || !/invalid or expired/.test(replay.json?.message ?? "")) {
+      throw new Error(`A used reset token was accepted or unexplained: HTTP ${replay.status} ${replay.text}`);
     }
   } finally {
     await prisma.user.update({
@@ -206,94 +178,6 @@ async function assertPasswordResetSingleUse(owner) {
   }
 
   console.log("ok atomic password reset token claim");
-}
-
-// The account dialog opens on demand, so its forms are not in the page. Address the
-// actions by name: a forged request does not need a form either.
-async function settingsActions(names) {
-  const manifest = JSON.parse(
-    await readFile(new URL("../.next/server/server-reference-manifest.json", import.meta.url), "utf8"),
-  );
-
-  return names.map((name) => {
-    const matches = Object.entries(manifest.node).filter(
-      ([, reference]) =>
-        reference.exportedName === name &&
-        reference.filename === "src/app/(app)/settings/actions.ts" &&
-        "app/(app)/settings/page" in reference.workers,
-    );
-
-    if (matches.length !== 1) {
-      throw new Error(`Could not find the expected staff management action ${name}.`);
-    }
-
-    return `$ACTION_ID_${matches[0][0]}`;
-  });
-}
-
-async function login(email, password) {
-  const html = await fetchText("/login", "");
-  const action = html.match(/name="(\$ACTION_ID_[^"]+)"/)?.[1];
-
-  if (!action) {
-    throw new Error("Could not find the login action.");
-  }
-
-  const response = await postAction("", action, { email, password }, "/login");
-  const cookie = response.headers.get("set-cookie")?.split(";")[0] ?? "";
-
-  if (!cookie) {
-    throw new Error("Security smoke manager login did not return a session.");
-  }
-
-  return cookie;
-}
-
-async function postAction(cookie, action, fields, path = "/settings") {
-  const form = new FormData();
-  form.set(action, "");
-
-  for (const [key, value] of Object.entries(fields)) {
-    if (Array.isArray(value)) {
-      value.forEach((item) => form.append(key, item));
-    } else {
-      form.set(key, value);
-    }
-  }
-
-  return fetch(`${baseUrl}${path}`, {
-    method: "POST",
-    body: form,
-    headers: {
-      cookie,
-      origin: baseUrl,
-    },
-    redirect: "manual",
-  });
-}
-
-async function fetchText(path, cookie) {
-  const response = await fetch(`${baseUrl}${path}`, {
-    headers: {
-      cookie,
-      origin: baseUrl,
-    },
-  });
-
-  if (!response.ok) {
-    throw new Error(`${path} returned HTTP ${response.status}.`);
-  }
-
-  return response.text();
-}
-
-function assertDenied(response, label) {
-  if (
-    response.status !== 303 ||
-    response.headers.get("location") !== "/settings?notice=settings-denied"
-  ) {
-    throw new Error(`${label} was not denied by the server action.`);
-  }
 }
 
 main()
