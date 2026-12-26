@@ -5,20 +5,14 @@
 .patient-edit-form select:disabled,
 .patient-edit-form input:disabled,
 .patient-edit-form textarea:disabled,
-.treatment-form select:disabled,
-.treatment-form input:disabled,
-.phase-form input:disabled,
 .billing-form select:disabled,
 .billing-form input:disabled,
-.clinical-form select:disabled,
-.clinical-form textarea:disabled,
 .community-form select:disabled,
 .community-form input:disabled,
 .community-form textarea:disabled,
 .staff-form select:disabled,
 .staff-form input:disabled,
-.staff-form textarea:disabled,
-.staff-row select:disabled {
+.staff-form textarea:disabled {
   color: var(--muted);
   background: #eef2f4;
 }
@@ -39,10 +33,6 @@
 .staff-form .form-check-row input {
   min-height: 0;
   width: auto;
-}
-
-.pharmacy-inline-forms {
-  display: none;
 }
 
 .pharmacy-group-list {
@@ -620,17 +610,6 @@
   align-items: end;
 }
 
-.treatment-form {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(140px, 1fr));
-  gap: 12px;
-  align-items: end;
-}
-
-.treatment-form .treatment-wide {
-  grid-column: span 2;
-}
-
 .treatment-actions {
   display: flex;
   flex-wrap: wrap;
@@ -649,36 +628,11 @@
   font-weight: 900;
 }
 
-.phase-form {
-  display: grid;
-  grid-template-columns: minmax(120px, 1fr) 120px minmax(160px, 1.4fr) auto;
-  gap: 8px;
-  align-items: end;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
 .billing-form {
   display: grid;
   grid-template-columns: minmax(220px, 1.2fr) minmax(140px, 0.8fr) minmax(150px, 0.8fr) auto;
   gap: 12px;
   align-items: end;
-}
-
-.clinical-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(180px, 1fr));
-  gap: 12px;
-  align-items: end;
-}
-
-.clinical-form .clinical-wide {
-  grid-column: 1 / -1;
-}
-
-.clinical-form textarea {
-  min-height: 96px;
-  padding: 10px;
 }
 
 .community-form {
@@ -750,28 +704,4 @@
   font-size: 12px;
   font-weight: 700;
   line-height: 1.4;
-}
-
-.staff-filter-bar {
-  align-items: end;
-  display: flex;
-  justify-content: flex-start;
-}
-
-.staff-filter-bar label {
-  color: var(--muted);
-  display: grid;
-  font-size: 12px;
-  font-weight: 900;
-  gap: 6px;
-  min-width: min(320px, 100%);
-}
-
-.staff-filter-bar select {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  min-height: 42px;
-  padding: 0 12px;
 }

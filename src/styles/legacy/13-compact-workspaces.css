@@ -11,14 +11,6 @@
     position: static;
   }
 
-  .nav-list {
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  }
-
-  .sidebar-card {
-    display: none;
-  }
-
   .topbar {
     margin-inline: -16px;
     padding-inline: 16px;
@@ -35,9 +27,7 @@
     position: static;
   }
 
-  .topbar-main,
-  .topbar-actions,
-  .toolbar {
+  .topbar-actions {
     align-items: stretch;
   }
 
@@ -46,28 +36,9 @@
   .topbar-actions button,
   .topbar-actions select,
   .search-field,
-  .select-field,
-  .user-chip,
-  .context-badge {
+  .select-field {
     max-width: none;
     width: 100%;
-  }
-
-  .topbar-actions .notification-bell-wrap,
-  .topbar-actions form:has(.topbar-signout-button) {
-    flex: 0 0 48px;
-    width: 48px;
-  }
-
-  .topbar-actions .notification-bell-button,
-  .topbar-actions form .topbar-signout-button {
-    min-width: 48px;
-    padding: 0;
-    width: 48px;
-  }
-
-  .topbar-signout-button span {
-    display: none;
   }
 
   .metric-card {

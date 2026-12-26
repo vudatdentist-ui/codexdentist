@@ -1,0 +1,38 @@
+/* Staff, stock, services, reports and settings. Loaded after the legacy sheets. */
+.app-shell .metric-grid { display: flex; flex-wrap: wrap; }
+.app-shell .metric-grid > * { flex: 1 1 130px; }
+.app-shell .metric-grid strong { white-space: nowrap; }
+.app-shell .panel:has(> .data-table) { display: grid; gap: 14px; align-content: start; }
+
+/* Staff month: counts that need reading stay; zeros and repeated words go. */
+.app-shell .staff-day-picker .staff-day-picker-button { min-height: 74px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; align-content: start; }
+.app-shell .staff-day-picker .staff-day-picker-button:hover { border-color: var(--teal); }
+.app-shell .staff-day-picker .rdp-selected .staff-day-picker-button { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.app-shell .staff-day-picker .rdp-outside .staff-day-picker-button { background: transparent; opacity: 0.55; }
+.app-shell .staff-day-picker-date { width: auto; height: auto; background: none; color: var(--ink); font-size: 13px; font-weight: 600; }
+.app-shell .staff-month-start-badge { background: none; color: var(--muted); font-size: 11px; font-weight: 500; }
+.app-shell .staff-day-picker-stats { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
+.app-shell .staff-day-picker-stats > span, .staff-calendar-legend > span::before { min-width: 22px; padding: 1px 6px; border: 0; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
+.app-shell .staff-day-picker-stats .work, .staff-calendar-legend .work::before { background: var(--surface-tint); color: var(--teal-strong); }
+.app-shell .staff-day-picker-stats .leave, .staff-calendar-legend .leave::before { background: #fdeccf; color: #85450b; }
+.app-shell .staff-day-picker-stats .pending, .staff-calendar-legend .pending::before { background: #e6e4f7; color: #443a92; }
+.staff-calendar-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.staff-calendar-legend > span { display: inline-flex; align-items: center; gap: 7px; }
+.staff-calendar-legend > span::before { content: ""; width: 14px; min-width: 14px; height: 14px; padding: 0; }
+
+.inventory-attention ul { display: grid; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.inventory-attention li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.inventory-attention li:last-child { border-bottom: 0; }
+.inventory-attention li span { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .app-shell .metric-grid > * { flex: 1 1 calc(50% - 14px); }
+  .app-shell .staff-day-picker .staff-day-picker-button { min-height: 58px; padding: 5px 3px; justify-items: center; }
+  .app-shell .staff-month-start-badge { display: none; }
+  .app-shell .staff-day-picker-stats { justify-content: center; gap: 2px; }
+  .app-shell .staff-day-picker-stats > span { min-width: 0; padding: 0 4px; font-size: 11px; line-height: 16px; }
+  .app-shell .settings-chair-row { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .settings-chair-row > * { min-width: 0; width: 100%; }
+  .app-shell .settings-permission-card { grid-template-columns: minmax(0, 1fr); }
+  .app-shell .settings-permission-card * { min-width: 0; white-space: normal; }
+}

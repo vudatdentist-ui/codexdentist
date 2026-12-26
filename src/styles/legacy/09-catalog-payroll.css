@@ -17,31 +17,6 @@
   justify-content: flex-start;
 }
 
-.service-catalog-toolbar {
-  align-items: end;
-  display: grid;
-  gap: 10px;
-  grid-template-columns: minmax(240px, 1fr) minmax(180px, 260px);
-}
-
-.service-catalog-toolbar label {
-  color: var(--muted);
-  display: grid;
-  font-size: 12px;
-  font-weight: 900;
-  gap: 6px;
-}
-
-.service-catalog-toolbar input,
-.service-catalog-toolbar select {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  min-height: 40px;
-  padding: 0 12px;
-}
-
 .service-section-tabs,
 .inventory-section-tabs,
 .crm-section-tabs,
@@ -163,10 +138,6 @@
   padding: 14px;
 }
 
-.service-library-card {
-  gap: 0;
-}
-
 .service-catalog-head,
 .payroll-accrual-card {
   align-items: start;
@@ -231,12 +202,6 @@
   display: flex;
   justify-content: flex-end;
   margin-top: 10px;
-}
-
-.service-danger-form .danger-button {
-  align-items: center;
-  display: inline-flex;
-  gap: 8px;
 }
 
 .service-step-edit-list {
@@ -306,37 +271,6 @@
 .billing-search-meta {
   justify-content: flex-start;
   text-align: left;
-}
-
-.billing-operational-filters {
-  align-items: end;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(160px, 220px) minmax(160px, 220px) minmax(180px, 240px) minmax(180px, 1fr);
-}
-
-.billing-operational-filters label {
-  color: var(--muted);
-  display: grid;
-  font-size: 12px;
-  font-weight: 900;
-  gap: 6px;
-}
-
-.billing-operational-filters select {
-  min-height: 38px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 10px;
-}
-
-.billing-operational-filters span {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 900;
-  padding-bottom: 10px;
 }
 
 .billing-rule-note {

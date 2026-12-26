@@ -67,10 +67,7 @@
 .workspace-account-menu span { color: var(--muted); }
 .workspace-account-menu form { margin-top: 8px; }
 .workspace-page-heading { grid-area: title; min-width: 0; }
-.workspace-chapter { margin: 0 0 12px; display: flex; align-items: baseline; gap: 10px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; line-height: 1.5; }
-.workspace-chapter > span { color: #725137; }
 .app-shell .workspace-page-heading h1 { margin: 0; color: var(--ink); font-family: var(--font-editorial), Georgia, serif; font-style: normal; font-size: 26px; font-weight: 400; line-height: 1.35; letter-spacing: -.5px; text-wrap: balance; }
-.workspace-purpose { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.7; max-width: 80ch; }
 .workspace-context-controls { grid-area: controls; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .workspace-context-controls:empty { display: none; }
 .workspace-context-controls .topbar-controls { width: auto; flex: 0 1 560px; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
@@ -78,7 +75,7 @@
 .workspace-context-controls .search-field { min-width: 0; }
 .workspace-context-controls :is(.topbar-clear-search, .journey-patient-menu-trigger) { flex: 0 0 auto; width: auto; }
 .workspace-context-controls .topbar-chain-field { max-width: 280px; }
-.app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented, .search-field, .select-field, .metric-card, .panel, .table-row, .clinic-row, .timeline-item, .invoice-row, .permission-row, .patient-summary div, .record-tile, .audit-box, .appointment-card, .journey-billing-item, .service-catalog-card, .inventory-category-card, .inventory-equipment-card, .pharmacy-medication-card, .staff-row, .mobile-card, .portal-row) { box-shadow: none; }
+.app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented, .search-field, .select-field, .metric-card, .panel, .table-row, .invoice-row, .permission-row, .record-tile, .journey-billing-item, .service-catalog-card, .pharmacy-medication-card, .mobile-card, .portal-row) { box-shadow: none; }
 .app-shell :is(.primary-button, .secondary-button), .workspace-dialog :is(.primary-button, .secondary-button) { min-height: 44px; font-size: 13px; font-weight: 600; padding: 10px 14px; text-decoration: none; }
 .app-shell .primary-button, .workspace-dialog .primary-button { background: var(--teal); color: white; border-color: var(--teal); }
 .app-shell .primary-button:hover, .workspace-dialog .primary-button:hover { background: var(--teal-strong); }
@@ -98,8 +95,8 @@
 .app-shell .metric-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: 12px 2px 20px; min-height: 0; }
 .app-shell .metric-card strong { color: var(--ink); font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .app-shell .metric-card span { color: var(--muted); }
-.app-shell :is(.table-row, .clinic-row, .invoice-row, .timeline-item, .permission-row) { border-radius: 0; border-width: 0 0 1px; border-color: var(--line); background: transparent; padding-block: 15px; }
-.app-shell :is(.table-row, .clinic-row, .invoice-row, .timeline-item, .permission-row):hover { box-shadow: none; background: var(--surface-muted); }
+.app-shell :is(.table-row, .invoice-row, .permission-row) { border-radius: 0; border-width: 0 0 1px; border-color: var(--line); background: transparent; padding-block: 15px; }
+.app-shell :is(.table-row, .invoice-row, .permission-row):hover { box-shadow: none; background: var(--surface-muted); }
 .app-shell .table-row.active { background: var(--surface-tint); border-left: 2px solid var(--teal); }
 .app-shell .empty-state { color: var(--muted); background: transparent; border: 0; padding: 26px 10px; text-align: left; font-size: 13px; line-height: 1.7; }
 .app-shell .status { border: 0; font-weight: 550; min-height: 24px; border-radius: 4px; }
@@ -161,7 +158,6 @@
 .day-work-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .day-section-heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; margin-bottom: 18px; }
 .day-section-heading h2 { font-family: var(--font-editorial), Georgia, serif; color: var(--ink); font-size: 25px; font-weight: 400; line-height: 1.25; }
-.day-section-heading .workspace-chapter { margin-bottom: 8px; }
 .day-appointment-list { list-style: none; padding: 0; margin: 0; }
 .day-appointment-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 5px 14px; padding: 18px 0; border-top: 1px solid var(--line); }
 .day-appointment-list time { color: var(--teal-strong); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -169,7 +165,7 @@
 .day-appointment-person strong { font-size: 14px; font-weight: 600; }
 .day-appointment-person span, .day-appointment-person small { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .day-appointment-list .status { grid-column: 2; justify-self: start; margin-top: 3px; }
-.day-preview-note, .day-scope-note { color: var(--muted); font-size: 11px; line-height: 1.65; }
+.day-preview-note { color: var(--muted); font-size: 11px; line-height: 1.65; }
 .day-task { padding: 18px 0; border-top: 1px solid var(--line); }
 .day-task strong { font-size: 14px; font-weight: 600; }
 .day-task p { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 6px 0; }
@@ -213,12 +209,6 @@
 .app-shell .mobile-card { background: var(--surface); }
 /* Login is the opening page of the same journal. */
 .login-shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 480px); align-items: center; gap: clamp(40px, 8vw, 150px); padding: 64px max(6vw, 24px); }
-.login-story { max-width: 600px; }
-.login-story h1 { font-family: var(--font-editorial), Georgia, serif; font-size: clamp(38px, 5vw, 64px); font-weight: 400; line-height: 1.15; color: var(--ink); margin: 48px 0 28px; }
-.login-story p { color: var(--muted); font-size: 15px; line-height: 1.85; max-width: 42ch; }
-.login-story ol { list-style: none; padding: 28px 0 0; margin: 30px 0 0; border-top: 1px solid var(--line-strong); }
-.login-story li { display: flex; gap: 16px; font-size: 13px; line-height: 1.7; padding: 10px 0; }
-.login-story li span { font-size: 11px; color: #725137; }
 .login-shell .login-panel { width: 100%; max-width: none; background: var(--surface); padding: 36px; border: 1px solid var(--line); border-radius: 6px; box-shadow: none; }
 .login-shell .login-panel h2 { font-family: var(--font-editorial), Georgia, serif; font-size: 30px; font-weight: 400; color: var(--ink); }
 .login-shell .login-brand { display: none; }
@@ -256,16 +246,12 @@
   .workspace-utility-bar .topbar-actions { gap: 4px; }
   .workspace-organization { font-size: 11px; }
   .login-shell { grid-template-columns: 1fr; padding: 32px 24px; gap: 32px; }
-  .login-story h1 { font-size: 36px; margin: 32px 0 14px; }
-  .login-story p { font-size: 13px; }
-  .login-story ol { display: none; }
   .login-shell .login-panel { max-width: 540px; padding: 26px; }
   .app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented button) { min-height: 44px; }
   .app-shell .language-switch button { min-width: 36px; }
 }
 @media (max-width: 480px) {
   .app-shell .workspace { padding: 0 16px calc(92px + env(safe-area-inset-bottom)); }
-  .workspace-purpose { font-size: 12px; }
   .workspace-context-controls .topbar-chain-field { width: 100%; max-width: none; }
   .workspace-context-controls .topbar-controls { flex-basis: 100%; }
   /* A selected patient adds a clear button; let it drop below instead of squeezing the name. */

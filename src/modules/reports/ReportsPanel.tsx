@@ -69,7 +69,7 @@ const reportsText = {
     providerDrilldown: "Bác sĩ",
     trend: "Xu hướng 7 ngày",
     to: "Đến ngày",
-    visits: "lượt hẹn",
+    visits: "Lượt hẹn",
     allClinics: "Tất cả phòng khám",
     clinicScope: "Phạm vi phòng khám",
     chainScope: "Phạm vi chuỗi",
@@ -478,7 +478,7 @@ export function ReportsPanel({
                 <div className="report-aging-row" key={bucket.label}>
                   <span>
                     <strong>{localizedReportLabel(bucket.label, language)}</strong>
-                    <small>{bucket.count} {text.count}</small>
+                    <small>{bucket.count} {language === "vi" ? "hóa đơn" : "invoices"}</small>
                   </span>
                   <div>
                     <i
@@ -512,7 +512,7 @@ export function ReportsPanel({
                   <span>
                     <strong>{item.label}</strong>
                     <small>
-                      {item.serviceCode ?? "-"} · {item.quantity} {text.count}
+                      {item.serviceCode ?? "-"} · {item.quantity} {language === "vi" ? "lượt" : "items"}
                     </small>
                   </span>
                   <div>

@@ -1,87 +1,3 @@
-.schedule-command-bar span {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.schedule-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(130px, 1fr));
-  gap: 10px;
-  min-width: min(100%, 320px);
-}
-
-.schedule-filters {
-  display: grid;
-  grid-template-columns:
-    minmax(180px, 1.15fr)
-    minmax(140px, 0.85fr)
-    minmax(140px, 0.85fr)
-    minmax(170px, 1fr)
-    minmax(160px, 0.95fr);
-  gap: 12px;
-  align-items: end;
-}
-
-.schedule-filters label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 900;
-}
-
-.schedule-filters input,
-.schedule-filters select {
-  min-height: 40px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 10px;
-}
-
-.schedule-range-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  grid-column: 1 / -1;
-}
-
-.schedule-range-presets button {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 850;
-  min-height: 32px;
-  padding: 0 10px;
-}
-
-.schedule-range-presets button.active {
-  background: #0f766e;
-  border-color: #0f766e;
-  color: #fff;
-}
-
-.schedule-dispatch-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(270px, 330px);
-  gap: 14px;
-  align-items: start;
-}
-
-.schedule-grid-dispatch {
-  overflow-x: auto;
-}
-
-.schedule-metrics.three {
-  grid-template-columns: repeat(3, minmax(110px, 1fr));
-}
-
 .schedule-ops-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
@@ -464,10 +380,7 @@
 .booking-form .booking-patient-search,
 .patient-form label,
 .patient-edit-form label,
-.treatment-form label,
-.phase-form label,
 .billing-form label,
-.clinical-form label,
 .community-form label,
 .staff-form label {
   display: grid;
@@ -490,12 +403,6 @@
 .booking-form .booking-patient-search .patient-search-combobox {
   min-width: 0;
   width: 100%;
-}
-
-.patient-detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .patient-secondary-details {
@@ -602,20 +509,14 @@
 .patient-edit-form select,
 .patient-edit-form input,
 .patient-edit-form textarea,
-.treatment-form select,
-.treatment-form input,
-.phase-form input,
 .billing-form select,
 .billing-form input,
-.clinical-form select,
-.clinical-form textarea,
 .community-form select,
 .community-form input,
 .community-form textarea,
 .staff-form select,
 .staff-form input,
-.staff-form textarea,
-.staff-row select {
+.staff-form textarea {
   min-height: 40px;
   border: 1px solid var(--line);
   border-radius: 8px;

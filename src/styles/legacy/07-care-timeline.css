@@ -1,14 +1,3 @@
-.patient-chart-title-picker {
-  justify-self: stretch;
-  width: 100%;
-}
-
-.patient-chart-toolbar-title .chart-search-meta {
-  grid-column: 1 / -1;
-  justify-content: flex-start;
-  text-align: left;
-}
-
 .patient-chart-paired-blocks {
   align-items: stretch;
   display: grid;
@@ -25,17 +14,6 @@
   grid-template-columns: 1fr;
   align-content: start;
   align-items: stretch;
-}
-
-.patient-chart-tools {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-}
-
-.patient-chart-search {
-  width: 100%;
 }
 
 .chart-search-meta {
@@ -65,32 +43,6 @@
   font-weight: 900;
 }
 
-.chart-section-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.chart-section-nav a {
-  min-height: 34px;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f9fbfb;
-  color: var(--ink);
-  padding: 0 10px;
-  font-size: 12px;
-  font-weight: 900;
-  text-decoration: none;
-}
-
-.chart-section-nav a:hover {
-  background: var(--teal-soft);
-  border-color: #99d8d0;
-  color: var(--teal);
-}
-
 .patient-chart-topline {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
@@ -98,7 +50,6 @@
   align-items: center;
 }
 
-.patient-chart-paired-blocks .patient-chart-tools,
 .patient-chart-paired-blocks .patient-chart-topline,
 .patient-chart-paired-blocks .patient-admin-list {
   grid-template-columns: 1fr;
@@ -126,8 +77,7 @@
 }
 
 .patient-chart-meta,
-.patient-safety-strip,
-.chart-actions-panel {
+.patient-safety-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -157,11 +107,6 @@
   padding: 4px 9px;
 }
 
-.patient-chart-picker {
-  justify-self: end;
-  width: min(100%, 360px);
-}
-
 .patient-chart-stats {
   grid-column: 1 / -1;
   display: grid;
@@ -180,8 +125,7 @@
   padding: 10px 12px;
 }
 
-.patient-chart-stats span,
-.chart-event-count {
+.patient-chart-stats span {
   color: var(--muted);
   font-size: 12px;
   font-weight: 800;
@@ -246,53 +190,6 @@
   padding: 0 10px;
   font-size: 12px;
   font-weight: 900;
-}
-
-.patient-chart-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 430px);
-  gap: 18px;
-  align-items: start;
-}
-
-.patient-chart-main,
-.patient-chart-side {
-  display: grid;
-  gap: 18px;
-  min-width: 0;
-}
-
-.patient-chart-side {
-  position: sticky;
-  top: 116px;
-  max-height: calc(100vh - 136px);
-  overflow: auto;
-  padding-right: 2px;
-}
-
-.chart-actions-panel {
-  align-items: center;
-}
-
-.chart-action-button {
-  min-height: 38px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 900;
-  text-decoration: none;
-}
-
-.chart-action-button:hover {
-  background: var(--teal-soft);
-  border-color: #99d8d0;
-  color: var(--teal);
 }
 
 .chart-filter-row {
@@ -534,25 +431,6 @@
 
 .patient-admin-list {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.patient-chart-side .odontogram-workbench,
-.patient-chart-side .vitals-grid,
-.patient-chart-side .treatment-form {
-  grid-template-columns: 1fr;
-}
-
-.patient-chart-side .odontogram-workbench > div:first-child,
-.patient-chart-side .treatment-form .treatment-wide {
-  grid-column: auto;
-}
-
-.patient-chart-side .treatment-form {
-  margin-top: 14px;
-}
-
-.patient-chart-side textarea {
-  min-height: 92px;
 }
 
 .clinical-intake-form,

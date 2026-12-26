@@ -54,7 +54,7 @@ async function main() {
       "notification.test_sent",
       "canWriteSettings",
     ]);
-    await assertSource("src/modules/staff/StaffPayrollPanel.tsx", [
+    await assertSource("src/modules/staff/PayrollRunSection.tsx", [
       "updatePayrollPolicyAction",
       "importPayrollPoliciesAction",
       "payrollPolicyDefaults",
