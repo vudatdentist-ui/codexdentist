@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useRef } from "react";
 
 /** Gives a native `<details>` popover the usual menu behaviour: Escape and outside clicks close it. */
