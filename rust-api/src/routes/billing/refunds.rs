@@ -1,9 +1,12 @@
+use super::ledger::{
+    Account, find_invoice, insert_payment, invoice_status, lock_invoice, lock_invoice_and_receipts,
+    set_invoice_paid,
+};
 use super::receipts::{MAX_REF_LEN, parse_external_payment_method};
 use super::refund_ledger::{RefundAttribution, RefundShareCents, load_receipt_refund_ledger};
 use crate::AppState;
 use crate::db::{
-    AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
-    write_audit_log,
+    AuditLogEntry, begin_serializable, database_actor_id, to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{MAX_ID_LEN, optional_text, required_text};
@@ -20,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use time::{OffsetDateTime, PrimitiveDateTime};
-use tokio_postgres::{IsolationLevel, Transaction};
+use tokio_postgres::Transaction;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,76 +84,16 @@ pub async fn record_invoice_refund(
     }
 
     let org_id = &auth.session.organization_id;
-    let accessible_clinics = &auth.accessible_clinic_ids;
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
     let now = to_utc_primitive(OffsetDateTime::now_utc());
 
     let mut db = state.pool.get().await?;
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
-    let lookup = tx
-        .query_opt(
-            r#"SELECT i."id", i."patientId"
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."invoiceNo" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2"#,
-            &[&invoice_no, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let invoice_id: String = lookup.get(0);
-    let patient_id: String = lookup.get(1);
-
-    let linked_receipt_rows = tx
-        .query(
-            r#"SELECT DISTINCT "receiptId"
-               FROM "ReceiptAllocation"
-               WHERE "invoiceId" = $1
-               ORDER BY "receiptId" ASC"#,
-            &[&invoice_id],
-        )
-        .await?;
-    let linked_receipt_ids: Vec<String> = linked_receipt_rows.iter().map(|r| r.get(0)).collect();
-
-    let mut lock_keys: Vec<(&str, &str)> = Vec::with_capacity(2 + linked_receipt_ids.len());
-    lock_keys.push(("patient", patient_id.as_str()));
-    lock_keys.push(("invoice", invoice_id.as_str()));
-    for receipt_id in &linked_receipt_ids {
-        lock_keys.push(("receipt", receipt_id.as_str()));
-    }
-    lock_resources_ordered(&tx, &lock_keys).await?;
-
-    let inv_row = tx
-        .query_opt(
-            r#"SELECT
-                i."clinicId",
-                round(i."amount" * 100)::bigint,
-                round(i."paidAmount" * 100)::bigint,
-                i."status"::text
-               FROM "Invoice" i
-               JOIN "Patient" p ON p."id" = i."patientId"
-               WHERE i."id" = $1
-                 AND i."organizationId" = $2
-                 AND i."clinicId" = ANY($3)
-                 AND p."organizationId" = $2
-               FOR UPDATE OF i"#,
-            &[&invoice_id, org_id, accessible_clinics],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let clinic_id: String = inv_row.get(0);
-    let inv_amount_cents: i64 = inv_row.get(1);
-    let inv_paid_cents: i64 = inv_row.get(2);
-    let inv_status: String = inv_row.get(3);
-
-    if inv_status == "VOID" {
+    let invoice = find_invoice(&tx, &auth, &invoice_no).await?;
+    lock_invoice_and_receipts(&tx, &invoice).await?;
+    let current = lock_invoice(&tx, &auth, &invoice.id).await?;
+    if current.status == "VOID" {
         return Err(ApiError::NotFound);
     }
 
@@ -159,134 +102,81 @@ pub async fn record_invoice_refund(
             r#"SELECT COALESCE(round(SUM("amount") * 100), 0)::bigint
                FROM "Payment"
                WHERE "invoiceId" = $1"#,
-            &[&invoice_id],
+            &[&invoice.id],
         )
         .await?
         .get(0);
-    if payment_net_cents != inv_paid_cents {
+    if payment_net_cents != current.paid_cents {
         return Err(ApiError::Conflict("Invoice ledger is unreconciled."));
     }
 
-    if let Some(replay_row) = tx
-        .query_opt(
-            r#"SELECT "metadata"
-               FROM "AuditLog"
-               WHERE "organizationId" = $1
-                 AND "entityType" = 'Invoice'
-                 AND "entityId" = $2
-                 AND "action" = 'invoice.refund_recorded'
-                 AND "metadata"->>'idempotencyKey' = $3
-               LIMIT 1"#,
-            &[org_id, &invoice_id, &idempotency_key],
-        )
-        .await?
+    if let Some(refunded_cents) = find_recorded_refund(
+        &tx,
+        org_id,
+        &invoice.id,
+        idempotency_key,
+        method,
+        requested_cents,
+    )
+    .await?
     {
-        let metadata: Option<Value> = replay_row.get(0);
-        let obj = metadata
-            .as_ref()
-            .and_then(Value::as_object)
-            .ok_or(ApiError::Conflict("Refund idempotency conflict."))?;
-        let prev_method = obj.get("method").and_then(Value::as_str);
-        let prev_requested = obj
-            .get("requestedAmount")
-            .and_then(json_value_to_cents)
-            .ok_or(ApiError::Conflict("Refund idempotency conflict."))?;
-        if prev_method != Some(method) || prev_requested != requested_cents {
-            return Err(ApiError::Conflict(
-                "Refund idempotency key was already used with different parameters.",
-            ));
-        }
-        let prev_amount_cents = obj
-            .get("amount")
-            .and_then(json_value_to_cents)
-            .ok_or(ApiError::Conflict("Refund idempotency conflict."))?;
         return Ok(Json(RecordInvoiceRefundResponse {
             ok: true,
             invoice_no,
-            patient_id,
-            refund_amount: cents_to_f64(prev_amount_cents),
+            patient_id: invoice.patient_id,
+            refund_amount: cents_to_f64(refunded_cents),
             idempotent_replay: true,
         }));
     }
 
-    let refund_cents = requested_cents.min(inv_paid_cents);
+    let refund_cents = requested_cents.min(current.paid_cents);
     if refund_cents <= 0 {
         return Err(ApiError::BadRequest(
             "No refundable paid balance remaining on this invoice.",
         ));
     }
+    let next_paid_cents = (current.paid_cents - refund_cents).max(0);
+    let next_status = invoice_status(next_paid_cents, current.amount_cents);
 
-    let next_paid_cents = (inv_paid_cents - refund_cents).max(0);
-    let next_status: &'static str = if next_paid_cents >= inv_amount_cents {
-        "PAID"
-    } else if next_paid_cents > 0 {
-        "PARTIAL"
-    } else {
-        "OPEN"
+    let account = Account {
+        organization_id: org_id,
+        clinic_id: &current.clinic_id,
+        patient_id: &invoice.patient_id,
     };
-
     let attribution = attribute_invoice_refund(
         &tx,
-        org_id,
-        &clinic_id,
-        &patient_id,
-        &invoice_id,
+        account,
+        &invoice.id,
         refund_cents,
-        inv_paid_cents,
+        current.paid_cents,
         now,
     )
     .await?;
 
-    let payment_id = generate_id("pay_")?;
-    let neg_refund_cents = refund_cents
-        .checked_neg()
-        .ok_or(ApiError::Conflict("Refund amount overflow."))?;
-    let refund_method = format!("refund:{method}");
-
-    tx.execute(
-        r#"INSERT INTO "Payment" ("id", "invoiceId", "amount", "method", "reference", "paidAt")
-           VALUES ($1, $2, $3::bigint / 100.0, $4, $5, $6)"#,
-        &[
-            &payment_id,
-            &invoice_id,
-            &neg_refund_cents,
-            &refund_method,
-            &reference,
-            &now,
-        ],
+    let payment_id = insert_payment(
+        &tx,
+        &invoice.id,
+        refund_cents
+            .checked_neg()
+            .ok_or(ApiError::Conflict("Refund amount overflow."))?,
+        &format!("refund:{method}"),
+        reference.as_deref(),
+        now,
     )
     .await?;
+    set_invoice_paid(&tx, &invoice.id, next_paid_cents, next_status, now).await?;
 
-    tx.execute(
-        r#"UPDATE "Invoice"
-           SET "paidAmount" = $1::bigint / 100.0,
-               "status" = $2::text::"InvoiceStatus",
-               "updatedAt" = $3
-           WHERE "id" = $4"#,
-        &[&next_paid_cents, &next_status, &now, &invoice_id],
-    )
-    .await?;
-
-    let refund_shares_json: Vec<Value> = attribution
-        .refund_shares
-        .iter()
-        .map(|s| {
-            json!({
-                "receiptId": s.receipt_id,
-                "amount": cents_to_f64(s.amount_cents),
+    let as_json = |shares: &[RefundShareCents]| -> Vec<Value> {
+        shares
+            .iter()
+            .map(|share| {
+                json!({
+                    "receiptId": share.receipt_id,
+                    "amount": cents_to_f64(share.amount_cents),
+                })
             })
-        })
-        .collect();
-    let gross_bases_json: Vec<Value> = attribution
-        .receipt_gross_bases
-        .iter()
-        .map(|b| {
-            json!({
-                "receiptId": b.receipt_id,
-                "amount": cents_to_f64(b.amount_cents),
-            })
-        })
-        .collect();
+            .collect()
+    };
 
     write_audit_log(
         &tx,
@@ -295,7 +185,7 @@ pub async fn record_invoice_refund(
             actor_id: database_actor_id(&auth.session.user_id),
             action: "invoice.refund_recorded",
             entity_type: "Invoice",
-            entity_id: Some(&invoice_id),
+            entity_id: Some(&invoice.id),
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
                 "invoiceNo": invoice_no,
@@ -304,8 +194,8 @@ pub async fn record_invoice_refund(
                 "reference": reference,
                 "refundLedgerVersion": 1,
                 "paymentId": payment_id,
-                "refundShares": refund_shares_json,
-                "receiptGrossBases": gross_bases_json,
+                "refundShares": as_json(&attribution.refund_shares),
+                "receiptGrossBases": as_json(&attribution.receipt_gross_bases),
                 "requestedAmount": cents_to_f64(requested_cents),
                 "idempotencyKey": idempotency_key,
             })),
@@ -318,23 +208,73 @@ pub async fn record_invoice_refund(
     Ok(Json(RecordInvoiceRefundResponse {
         ok: true,
         invoice_no,
-        patient_id,
+        patient_id: invoice.patient_id,
         refund_amount: cents_to_f64(refund_cents),
         idempotent_replay: false,
     }))
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn attribute_invoice_refund(
+/// The amount already given back under this key, so that a repeated request refunds only once.
+async fn find_recorded_refund(
     tx: &Transaction<'_>,
     org_id: &str,
-    clinic_id: &str,
-    patient_id: &str,
+    invoice_id: &str,
+    idempotency_key: &str,
+    method: &str,
+    requested_cents: i64,
+) -> ApiResult<Option<i64>> {
+    let Some(row) = tx
+        .query_opt(
+            r#"SELECT "metadata"
+               FROM "AuditLog"
+               WHERE "organizationId" = $1
+                 AND "entityType" = 'Invoice'
+                 AND "entityId" = $2
+                 AND "action" = 'invoice.refund_recorded'
+                 AND "metadata"->>'idempotencyKey' = $3
+               LIMIT 1"#,
+            &[&org_id, &invoice_id, &idempotency_key],
+        )
+        .await?
+    else {
+        return Ok(None);
+    };
+    let metadata: Option<Value> = row.get(0);
+    let obj = metadata
+        .as_ref()
+        .and_then(Value::as_object)
+        .ok_or(ApiError::Conflict("Refund idempotency conflict."))?;
+    let prev_method = obj.get("method").and_then(Value::as_str);
+    let prev_requested = obj
+        .get("requestedAmount")
+        .and_then(json_value_to_cents)
+        .ok_or(ApiError::Conflict("Refund idempotency conflict."))?;
+    if prev_method != Some(method) || prev_requested != requested_cents {
+        return Err(ApiError::Conflict(
+            "Refund idempotency key was already used with different parameters.",
+        ));
+    }
+    let prev_amount_cents = obj
+        .get("amount")
+        .and_then(json_value_to_cents)
+        .ok_or(ApiError::Conflict("Refund idempotency conflict."))?;
+    Ok(Some(prev_amount_cents))
+}
+
+/// Decides which receipts the money comes from and lowers the commissions made on them.
+async fn attribute_invoice_refund(
+    tx: &Transaction<'_>,
+    account: Account<'_>,
     invoice_id: &str,
     refund_cents: i64,
     paid_amount_cents: i64,
     now: PrimitiveDateTime,
 ) -> ApiResult<RefundAttribution> {
+    let Account {
+        organization_id: org_id,
+        clinic_id,
+        patient_id,
+    } = account;
     let alloc_rows = tx
         .query(
             r#"SELECT "receiptId", round("amount" * 100)::bigint, "treatmentServiceId"

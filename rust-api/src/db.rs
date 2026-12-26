@@ -192,6 +192,17 @@ pub fn generate_dated_code(prefix: &str, now: OffsetDateTime) -> ApiResult<Strin
     ))
 }
 
+/// A transaction that behaves as if it ran alone; money operations use it.
+pub async fn begin_serializable(
+    client: &mut deadpool_postgres::Client,
+) -> ApiResult<deadpool_postgres::Transaction<'_>> {
+    Ok(client
+        .build_transaction()
+        .isolation_level(tokio_postgres::IsolationLevel::Serializable)
+        .start()
+        .await?)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

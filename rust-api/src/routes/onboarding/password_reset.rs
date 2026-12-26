@@ -1,7 +1,7 @@
 use super::passwords::{MAX_PASSWORD_LEN, hash_password_async};
 use super::rate_limit::consume_persistent_rate_limit;
 use crate::AppState;
-use crate::db::{AuditLogEntry, to_utc_primitive, write_audit_log};
+use crate::db::{AuditLogEntry, begin_serializable, to_utc_primitive, write_audit_log};
 use crate::error::{ApiError, ApiResult};
 use crate::security::extract_client_ip;
 use axum::Json;
@@ -12,7 +12,6 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use time::{OffsetDateTime, PrimitiveDateTime};
-use tokio_postgres::IsolationLevel;
 use zeroize::Zeroizing;
 
 const MIN_RESET_PASSWORD_LEN: usize = 10;
@@ -122,11 +121,7 @@ pub async fn reset_password_action(
 
     let password_hash = hash_password_async(password).await?;
 
-    let tx = db
-        .build_transaction()
-        .isolation_level(IsolationLevel::Serializable)
-        .start()
-        .await?;
+    let tx = begin_serializable(&mut db).await?;
 
     let claimed = tx
         .execute(

@@ -625,7 +625,7 @@ pub fn build_router(state: AppState) -> Router {
         // Wave E (Part 1) — Staff, Employee App, Settings & CRM
         .route(
             "/actions/staff/createPayrollRunFromAccrualsAction",
-            post(routes::staff::payroll_runs::create_payroll_run_from_accruals),
+            post(routes::staff::payroll_creation::create_payroll_run_from_accruals),
         )
         .route(
             "/actions/staff/updatePayrollPolicyAction",
