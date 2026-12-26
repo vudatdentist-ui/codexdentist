@@ -151,7 +151,8 @@ const DEFAULT_ACCOUNTING_CATEGORIES: &[DefaultAccountingCategory] = &[
     },
 ];
 
-pub(super) async fn ensure_accounting_categories(
+/// Adds the default categories a clinic does not have yet.
+pub(crate) async fn ensure_accounting_categories(
     tx: &Transaction<'_>,
     org_id: &str,
     now: PrimitiveDateTime,

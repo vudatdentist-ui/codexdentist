@@ -296,6 +296,14 @@ pub fn optional_non_negative_int(input: Option<&FlexibleNumber>) -> Option<i32> 
     Some(val as i32)
 }
 
+/// A form sends one value as text and several as a list.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum StringOrList {
+    List(Vec<String>),
+    Text(String),
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

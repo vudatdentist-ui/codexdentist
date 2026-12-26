@@ -125,6 +125,21 @@ try {
     for (const status of ["APPROVED", "PAID"]) await act(cookie, "settings/updateSourceCommissionAccrualStatusAction", { accrualId: accrual.id, status });
     assert.ok((await refund(settled.invoiceNo, 10000)).status >= 400, "a paid commission blocks the refund instead of drifting");
     assert.deepEqual((await ledger(settled.id)).payments, [100000], "a refused refund leaves nothing behind");
+
+    // 17.83% of 3,465,000 is 617,809.5: half a đồng rounds up, and a refund agrees with it. One
+    // written by an older version, one đồng less, can still be refunded.
+    await act(cookie, "settings/createSourceCommissionPolicyAction", { source: "GOOGLE_ADS", name: `Half ${suffix}`, ratePercent: 17.83 });
+    for (const stored of [617810, 617809]) {
+      const { id: halfPatientId } = await prisma.patient.update({ where: { id: (await newPatient()).id }, data: { leadSource: "GOOGLE_ADS" } });
+      const half = await newInvoice(halfPatientId, 3465000);
+      await run("recordPayment", { invoiceNo: half.invoiceNo, amount: 3465000, method: "cash" });
+      await generate();
+      const [made] = await prisma.sourceCommissionAccrual.findMany({ where: { organizationId, patientId: halfPatientId } });
+      assert.equal(Number(made.commissionAmount), 617810, "half a đồng rounds up");
+      await prisma.sourceCommissionAccrual.update({ where: { id: made.id }, data: { commissionAmount: stored } });
+      assert.ok((await refund(half.invoiceNo, 1465000)).status < 300, `a commission of ${stored} does not block the refund`);
+      assert.equal(Number((await prisma.sourceCommissionAccrual.findUniqueOrThrow({ where: { id: made.id } })).commissionAmount), 356600);
+    }
     console.log("ok commission follows the money that was kept");
   }
 
