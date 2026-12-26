@@ -362,6 +362,12 @@ mod tests {
             receipt_commission_cents(100_000_000, 550, 5_000_000),
             10_500_000
         );
+        assert_eq!(
+            receipt_commission_cents(100_000_000, 500, 5_000_000),
+            10_000_000
+        );
+        // 3,465,000 at 17.83% is 617,809.5: floating point made it 617,809.
+        assert_eq!(receipt_commission_cents(346_500_000, 1783, 0), 61_781_000);
         assert_eq!(receipt_commission_cents(33_300, 1000, 0), 3_300);
         assert_eq!(receipt_commission_cents(33_500, 1000, 0), 3_400);
     }

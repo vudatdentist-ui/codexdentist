@@ -2,7 +2,9 @@ use super::access::{PharmacyMutationResponse, require_pharmacy_mutation};
 use crate::AppState;
 use crate::db::{AuditLogEntry, database_actor_id, generate_id, to_utc_primitive, write_audit_log};
 use crate::error::ApiResult;
-use crate::input::{MAX_CODE_LEN, MAX_DESCRIPTION_LEN, MAX_NAME_LEN, optional_text, required_text};
+use crate::input::{
+    MAX_CODE_LEN, MAX_DESCRIPTION_LEN, MAX_NAME_LEN, StringOrList, optional_text, required_text,
+};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use axum::Json;
@@ -11,13 +13,6 @@ use axum::http::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use serde_json::json;
 use time::OffsetDateTime;
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleStringList {
-    List(Vec<String>),
-    Text(String),
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,7 +27,7 @@ pub struct CreateMedicationRequest {
     pub route: Option<String>,
     pub frequency: Option<String>,
     #[serde(default)]
-    pub warnings: Option<FlexibleStringList>,
+    pub warnings: Option<StringOrList>,
 }
 
 /// 1. `createMedicationAction`
@@ -181,15 +176,15 @@ pub fn display_medication_name(
     format!("{generic}{strength_part}")
 }
 
-fn normalize_string_list(input: Option<FlexibleStringList>) -> Vec<String> {
+fn normalize_string_list(input: Option<StringOrList>) -> Vec<String> {
     match input {
         None => Vec::new(),
-        Some(FlexibleStringList::List(items)) => items
+        Some(StringOrList::List(items)) => items
             .into_iter()
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())
             .collect(),
-        Some(FlexibleStringList::Text(text)) => text
+        Some(StringOrList::Text(text)) => text
             .split(['\n', ','])
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())

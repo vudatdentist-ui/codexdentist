@@ -12,6 +12,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::input::{MAX_NAME_LEN, required_text};
 use crate::notification_delivery::deliver_credential_now;
 use crate::permissions::ViewKey;
+use crate::routes::accounting::categories::ensure_accounting_categories;
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use crate::tenant_slug::is_valid_tenant_slug;
@@ -20,156 +21,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use serde_json::json;
-use time::{OffsetDateTime, PrimitiveDateTime};
-use tokio_postgres::Transaction;
-
-struct DefaultAccountingCategory {
-    code: &'static str,
-    name: &'static str,
-    name_en: &'static str,
-    kind: &'static str,
-    target_percent: Option<&'static str>,
-    warning_percent: Option<&'static str>,
-    sort_order: i32,
-}
-
-const DEFAULT_ACCOUNTING_CATEGORIES: &[DefaultAccountingCategory] = &[
-    DefaultAccountingCategory {
-        code: "COLLECTIONS",
-        name: "Tiền thu bệnh nhân",
-        name_en: "Patient collections",
-        kind: "INCOME",
-        target_percent: None,
-        warning_percent: None,
-        sort_order: 10,
-    },
-    DefaultAccountingCategory {
-        code: "MANUAL_INCOME",
-        name: "Thu khác",
-        name_en: "Other income",
-        kind: "INCOME",
-        target_percent: None,
-        warning_percent: None,
-        sort_order: 20,
-    },
-    DefaultAccountingCategory {
-        code: "INTERNAL_TRANSFER",
-        name: "Chuyển khoản nội bộ",
-        name_en: "Internal transfer",
-        kind: "TRANSFER",
-        target_percent: None,
-        warning_percent: None,
-        sort_order: 30,
-    },
-    DefaultAccountingCategory {
-        code: "CLINICAL_PAYROLL",
-        name: "Lương chuyên môn",
-        name_en: "Clinical payroll",
-        kind: "EXPENSE",
-        target_percent: Some("22.00"),
-        warning_percent: Some("28.00"),
-        sort_order: 110,
-    },
-    DefaultAccountingCategory {
-        code: "OPS_PAYROLL",
-        name: "Lương vận hành",
-        name_en: "Operations payroll",
-        kind: "EXPENSE",
-        target_percent: Some("18.00"),
-        warning_percent: Some("23.00"),
-        sort_order: 120,
-    },
-    DefaultAccountingCategory {
-        code: "BENEFITS_TAX",
-        name: "BHXH, phúc lợi, thuế nhân sự",
-        name_en: "Benefits and payroll tax",
-        kind: "EXPENSE",
-        target_percent: Some("4.00"),
-        warning_percent: Some("6.00"),
-        sort_order: 130,
-    },
-    DefaultAccountingCategory {
-        code: "SUPPLIES",
-        name: "Vật tư tiêu hao",
-        name_en: "Dental supplies",
-        kind: "EXPENSE",
-        target_percent: Some("7.00"),
-        warning_percent: Some("9.00"),
-        sort_order: 210,
-    },
-    DefaultAccountingCategory {
-        code: "LAB",
-        name: "Lab / labo",
-        name_en: "Lab fees",
-        kind: "EXPENSE",
-        target_percent: Some("8.00"),
-        warning_percent: Some("12.00"),
-        sort_order: 220,
-    },
-    DefaultAccountingCategory {
-        code: "MARKETING",
-        name: "Marketing / nguồn khách",
-        name_en: "Marketing and acquisition",
-        kind: "EXPENSE",
-        target_percent: Some("6.00"),
-        warning_percent: Some("10.00"),
-        sort_order: 310,
-    },
-    DefaultAccountingCategory {
-        code: "FACILITY",
-        name: "Mặt bằng, điện nước",
-        name_en: "Facility and utilities",
-        kind: "EXPENSE",
-        target_percent: Some("9.00"),
-        warning_percent: Some("13.00"),
-        sort_order: 410,
-    },
-    DefaultAccountingCategory {
-        code: "EQUIPMENT",
-        name: "Thiết bị, bảo trì, khấu hao",
-        name_en: "Equipment and maintenance",
-        kind: "EXPENSE",
-        target_percent: Some("7.00"),
-        warning_percent: Some("10.00"),
-        sort_order: 420,
-    },
-    DefaultAccountingCategory {
-        code: "SOFTWARE_ADMIN",
-        name: "Phần mềm, kế toán, pháp lý",
-        name_en: "Software, admin, legal",
-        kind: "EXPENSE",
-        target_percent: Some("5.00"),
-        warning_percent: Some("7.00"),
-        sort_order: 510,
-    },
-    DefaultAccountingCategory {
-        code: "TRAINING_QA",
-        name: "Đào tạo, kiểm soát chất lượng",
-        name_en: "Training and quality",
-        kind: "EXPENSE",
-        target_percent: Some("2.00"),
-        warning_percent: Some("3.00"),
-        sort_order: 610,
-    },
-    DefaultAccountingCategory {
-        code: "RESERVE",
-        name: "Dự phòng hoàn tiền, bảo hành",
-        name_en: "Refund and warranty reserve",
-        kind: "EXPENSE",
-        target_percent: Some("2.00"),
-        warning_percent: Some("4.00"),
-        sort_order: 710,
-    },
-    DefaultAccountingCategory {
-        code: "OTHER_EXPENSE",
-        name: "Chi phí khác",
-        name_en: "Other expense",
-        kind: "EXPENSE",
-        target_percent: Some("2.00"),
-        warning_percent: Some("5.00"),
-        sort_order: 900,
-    },
-];
+use time::OffsetDateTime;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -288,7 +140,7 @@ pub async fn create_organization(
     )
     .await?;
 
-    seed_default_accounting_categories(&tx, &org_id, now_p).await?;
+    ensure_accounting_categories(&tx, &org_id, now_p).await?;
 
     write_audit_log(
         &tx,
@@ -325,40 +177,4 @@ pub async fn create_organization(
             created_count: None,
         }),
     ))
-}
-
-async fn seed_default_accounting_categories(
-    tx: &Transaction<'_>,
-    organization_id: &str,
-    now_p: PrimitiveDateTime,
-) -> ApiResult<()> {
-    for cat in DEFAULT_ACCOUNTING_CATEGORIES {
-        let id = generate_id("acat_")?;
-        tx.execute(
-            r#"INSERT INTO "AccountingCategory"
-                ("id", "organizationId", "code", "name", "nameEn", "kind",
-                 "targetPercent", "warningPercent", "sortOrder", "active",
-                 "createdAt", "updatedAt")
-               VALUES (
-                 $1, $2, $3, $4, $5, $6,
-                 $7::text::numeric, $8::text::numeric, $9, true,
-                 $10, $10
-               )
-               ON CONFLICT ("organizationId", "code") DO NOTHING"#,
-            &[
-                &id,
-                &organization_id,
-                &cat.code,
-                &cat.name,
-                &cat.name_en,
-                &cat.kind,
-                &cat.target_percent,
-                &cat.warning_percent,
-                &cat.sort_order,
-                &now_p,
-            ],
-        )
-        .await?;
-    }
-    Ok(())
 }

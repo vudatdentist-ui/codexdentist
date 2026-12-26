@@ -309,4 +309,25 @@ mod tests {
         assert_eq!(vietnam_datetime_short(dt), "09:07 5/4/26");
         assert_eq!(format_vnd(12_345_678.0), "12.345.678\u{00a0}₫");
     }
+
+    #[test]
+    fn date_and_time_formatters_match_node_intl() {
+        let jan = datetime!(2026-01-05 01:05:00 UTC);
+        assert_eq!(vietnam_date_key(jan), "2026-01-05");
+        assert_eq!(vietnam_datetime_english(jan), "5 Jan 2026, 08:05");
+        assert_eq!(vietnam_datetime_short(jan), "08:05 5/1/26");
+        assert_eq!(iso_utc(jan), "2026-01-05T01:05:00.000Z");
+
+        let sept = datetime!(2026-09-15 14:30:00 UTC);
+        assert_eq!(vietnam_datetime_english(sept), "15 Sept 2026, 21:30");
+        assert_eq!(vietnam_datetime_short(sept), "21:30 15/9/26");
+
+        let year_2005 = datetime!(2005-03-04 00:05:00 UTC);
+        assert_eq!(vietnam_datetime_short(year_2005), "07:05 4/3/05");
+
+        let rollover = datetime!(2026-12-31 17:00:00 UTC);
+        assert_eq!(vietnam_date_key(rollover), "2027-01-01");
+        assert_eq!(vietnam_datetime_english(rollover), "1 Jan 2027, 00:00");
+        assert_eq!(vietnam_datetime_short(rollover), "00:00 1/1/27");
+    }
 }

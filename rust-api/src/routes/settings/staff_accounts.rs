@@ -15,7 +15,9 @@ use crate::db::{
     to_utc_primitive, write_audit_log,
 };
 use crate::error::{ApiError, ApiResult};
-use crate::input::{FlexibleBool, MAX_ID_LEN, MAX_NAME_LEN, optional_text, required_text};
+use crate::input::{
+    FlexibleBool, MAX_ID_LEN, MAX_NAME_LEN, StringOrList, optional_text, required_text,
+};
 use crate::notification_delivery::deliver_credential_now;
 use crate::permissions::{ActionKey, AppRole, ViewKey, can_use_all_clinics};
 use crate::security::extract_client_ip;
@@ -29,13 +31,6 @@ use std::collections::HashSet;
 use time::OffsetDateTime;
 use tokio_postgres::Transaction;
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(untagged)]
-pub enum FlexibleStringList {
-    List(Vec<String>),
-    Single(String),
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateStaffRequest {
@@ -44,7 +39,7 @@ pub struct CreateStaffRequest {
     pub title: Option<String>,
     pub clinic_id: String,
     #[serde(alias = "assignmentRole")]
-    pub assignment_roles: FlexibleStringList,
+    pub assignment_roles: StringOrList,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,7 +54,7 @@ pub struct UpdateStaffRoleRequest {
     pub user_id: String,
     pub assignment_clinic_id: Option<String>,
     #[serde(alias = "assignmentRole")]
-    pub assignment_roles: FlexibleStringList,
+    pub assignment_roles: StringOrList,
 }
 
 #[derive(Debug, Deserialize)]
@@ -735,10 +730,10 @@ fn role_label(role: AppRole) -> &'static str {
     }
 }
 
-fn parse_staff_profile_roles(input: &FlexibleStringList) -> ApiResult<Vec<AppRole>> {
+fn parse_staff_profile_roles(input: &StringOrList) -> ApiResult<Vec<AppRole>> {
     let raw_items: Vec<&str> = match input {
-        FlexibleStringList::List(items) => items.iter().map(String::as_str).collect(),
-        FlexibleStringList::Single(single) => vec![single.as_str()],
+        StringOrList::List(items) => items.iter().map(String::as_str).collect(),
+        StringOrList::Text(single) => vec![single.as_str()],
     };
     let mut seen = HashSet::new();
     let mut roles = Vec::new();

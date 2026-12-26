@@ -5,6 +5,7 @@ use crate::dates::iso_utc;
 use crate::db::{AuditLogEntry, generate_id, to_utc_primitive, write_audit_log};
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{AppRole, RoleAssignment};
+use crate::routes::accounting::categories::ensure_accounting_categories;
 use crate::security::extract_hostname;
 use crate::session::{
     AppSession, AppSessionClinic, SESSION_TTL_SECONDS, format_session_set_cookie,
@@ -402,128 +403,7 @@ async fn seed_bootstrap_defaults_tx(
         .await?;
     }
 
-    type AccountingCategorySeed = (
-        &'static str,
-        &'static str,
-        &'static str,
-        &'static str,
-        Option<f64>,
-        Option<f64>,
-        i32,
-    );
-    let accounting_categories: &[AccountingCategorySeed] = &[
-        (
-            "COLLECTIONS",
-            "Tiền thu bệnh nhân",
-            "Patient collections",
-            "INCOME",
-            None,
-            None,
-            10,
-        ),
-        (
-            "MANUAL_INCOME",
-            "Thu khác",
-            "Other income",
-            "INCOME",
-            None,
-            None,
-            20,
-        ),
-        (
-            "INTERNAL_TRANSFER",
-            "Chuyển khoản nội bộ",
-            "Internal transfer",
-            "TRANSFER",
-            None,
-            None,
-            30,
-        ),
-        (
-            "CLINICAL_PAYROLL",
-            "Lương chuyên môn",
-            "Clinical payroll",
-            "EXPENSE",
-            Some(22.0),
-            Some(28.0),
-            110,
-        ),
-        (
-            "OPS_PAYROLL",
-            "Lương vận hành",
-            "Operations payroll",
-            "EXPENSE",
-            Some(18.0),
-            Some(23.0),
-            120,
-        ),
-        (
-            "SUPPLIES",
-            "Vật tư tiêu hao",
-            "Dental supplies",
-            "EXPENSE",
-            Some(7.0),
-            Some(9.0),
-            210,
-        ),
-        (
-            "LAB",
-            "Lab / labo",
-            "Lab fees",
-            "EXPENSE",
-            Some(8.0),
-            Some(12.0),
-            220,
-        ),
-        (
-            "FACILITY",
-            "Mặt bằng, điện nước",
-            "Facility and utilities",
-            "EXPENSE",
-            Some(9.0),
-            Some(13.0),
-            410,
-        ),
-        (
-            "OTHER_EXPENSE",
-            "Chi phí khác",
-            "Other expense",
-            "EXPENSE",
-            Some(2.0),
-            Some(5.0),
-            900,
-        ),
-    ];
-
-    for &(code, name, name_en, kind, target_pct, warn_pct, sort_order) in accounting_categories {
-        let id = generate_id("acat_")?;
-        tx.execute(
-            r#"INSERT INTO "AccountingCategory" (
-                   "id", "organizationId", "code", "name", "nameEn", "kind",
-                   "targetPercent", "warningPercent", "sortOrder", "active",
-                   "createdAt", "updatedAt"
-               )
-               VALUES (
-                   $1, $2, $3, $4, $5, $6,
-                   $7::float8::numeric(5, 2), $8::float8::numeric(5, 2), $9, true,
-                   $10, $10
-               )
-               ON CONFLICT ("organizationId", "code") DO NOTHING"#,
-            &[
-                &id,
-                &org_id,
-                &code,
-                &name,
-                &name_en,
-                &kind,
-                &target_pct,
-                &warn_pct,
-                &sort_order,
-                &now_p,
-            ],
-        )
-        .await?;
-    }
+    ensure_accounting_categories(tx, org_id, now_p).await?;
 
     Ok(())
 }

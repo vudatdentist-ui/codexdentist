@@ -10,6 +10,7 @@ use crate::input::{
     optional_text, required_text,
 };
 use crate::permissions::{AppRole, ViewKey, can_use_all_clinics, has_any_role};
+use crate::routes::patients::lead_source::PATIENT_LEAD_SOURCES;
 use crate::routes::settings::responses::ActionMutationResponse;
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
@@ -38,21 +39,6 @@ const LEAD_STATUSES: &[&str] = &[
     "CONVERTED",
     "LOST",
     "RECALL",
-];
-
-const PATIENT_LEAD_SOURCES: &[&str] = &[
-    "WALK_IN",
-    "FACEBOOK_ADS",
-    "GOOGLE_ADS",
-    "TIKTOK",
-    "SOCIAL",
-    "TELESALE",
-    "WEBSITE",
-    "ZALO",
-    "PATIENT_REFERRAL",
-    "STAFF_REFERRAL",
-    "PARTNER",
-    "OTHER",
 ];
 
 #[derive(Debug, Deserialize)]
@@ -600,7 +586,6 @@ fn crm_lead_source_to_patient_source(source: Option<&str>) -> &'static str {
 mod tests {
     use super::*;
     use crate::permissions::RoleAssignment;
-    use crate::routes::settings::source_commission::receipt_commission;
     use crate::routes::settings::staff_accounts::is_org_scoped_role;
     use crate::session::{AppSession, AppSessionClinic};
 
@@ -668,7 +653,5 @@ mod tests {
             "FACEBOOK_ADS"
         );
         assert_eq!(crm_lead_source_to_patient_source(Some("unknown")), "OTHER");
-        assert_eq!(receipt_commission(1_000_000.0, 5.0, 50_000.0), 100_000.0);
-        assert_eq!(receipt_commission(0.0, 5.0, 50_000.0), 0.0);
     }
 }

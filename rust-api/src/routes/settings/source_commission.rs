@@ -6,21 +6,23 @@ use crate::db::{
 };
 use crate::error::{ApiError, ApiResult};
 use crate::input::{
-    FlexibleBool, MAX_ID_LEN, MAX_NAME_LEN, MAX_NOTE_LEN, decimal_text, optional_text,
-    required_text,
+    FlexibleBool, MAX_ID_LEN, MAX_NAME_LEN, MAX_NOTE_LEN, optional_text, required_text,
 };
-use crate::money::{FlexibleDecimal, cents_to_f64, parse_optional_decimal};
+use crate::money::{
+    FlexibleDecimal, cents_to_f64, parse_optional_decimal, receipt_commission_cents,
+};
 use crate::permissions::{ActionKey, ViewKey};
+use crate::routes::billing::refund_ledger::load_receipt_refund_ledger;
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::Deserialize;
-use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use serde_json::json;
+use std::collections::HashMap;
 use time::{OffsetDateTime, PrimitiveDateTime};
-use tokio_postgres::{IsolationLevel, Transaction};
+use tokio_postgres::IsolationLevel;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -265,8 +267,8 @@ pub async fn generate_source_commission_accruals(
 
     struct PolicyEntry {
         id: String,
-        rate_percent: f64,
-        fixed_amount: f64,
+        rate_bp: i64,
+        fixed_cents: i64,
     }
     let mut policy_by_source: HashMap<String, PolicyEntry> = HashMap::new();
     let mut active_sources: Vec<String> = Vec::new();
@@ -277,8 +279,8 @@ pub async fn generate_source_commission_accruals(
             src,
             PolicyEntry {
                 id: r.get(0),
-                rate_percent: cents_to_f64(r.get::<_, i64>(2)),
-                fixed_amount: cents_to_f64(r.get::<_, i64>(3)),
+                rate_bp: r.get(2),
+                fixed_cents: r.get(3),
             },
         );
     }
@@ -307,8 +309,20 @@ pub async fn generate_source_commission_accruals(
         .await?;
 
     let receipt_ids: Vec<String> = receipt_rows.iter().map(|r| r.get(0)).collect();
-    let (refunded_by_receipt, gross_bases) =
-        load_receipt_refund_ledger(&tx, org_id, &receipt_ids).await?;
+    let invoice_ids: Vec<String> = tx
+        .query(
+            r#"SELECT DISTINCT "invoiceId"
+               FROM "ReceiptAllocation"
+               WHERE "organizationId" = $1
+                 AND "receiptId" = ANY($2)
+                 AND "invoiceId" IS NOT NULL"#,
+            &[org_id, &receipt_ids],
+        )
+        .await?
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    let refunds = load_receipt_refund_ledger(&tx, org_id, &receipt_ids, &invoice_ids).await?;
 
     let mut created = 0usize;
     for r in receipt_rows {
@@ -323,24 +337,20 @@ pub async fn generate_source_commission_accruals(
             continue;
         };
 
-        let gross_cents = gross_bases
+        let gross_cents = refunds
+            .gross_bases
             .get(&receipt_id)
             .copied()
             .unwrap_or(allocated_cents);
-        let refunded_cents = refunded_by_receipt.get(&receipt_id).copied().unwrap_or(0);
-        let base_amount = cents_to_f64((gross_cents - refunded_cents).max(0));
-        let commission_amount =
-            receipt_commission(base_amount, policy.rate_percent, policy.fixed_amount);
-        if commission_amount <= 0.0 {
+        let refunded_cents = refunds.by_receipt.get(&receipt_id).copied().unwrap_or(0);
+        let base_cents = (gross_cents - refunded_cents).max(0);
+        let commission_cents =
+            receipt_commission_cents(base_cents, policy.rate_bp, policy.fixed_cents);
+        if commission_cents <= 0 {
             continue;
         }
 
         let new_id = generate_id("sca_")?;
-        let base_str = decimal_text(base_amount);
-        let rate_str = decimal_text(policy.rate_percent);
-        let fixed_str = decimal_text(policy.fixed_amount);
-        let comm_str = decimal_text(commission_amount);
-
         let accrual_row = tx
             .query_one(
                 r#"INSERT INTO "SourceCommissionAccrual"
@@ -349,8 +359,8 @@ pub async fn generate_source_commission_accruals(
                      "commissionAmount", "status", "earnedAt", "createdAt", "updatedAt")
                    VALUES (
                      $1, $2, $3, $4, $5,
-                     $6, $7, $8::text::numeric, $9::text::numeric, $10::text::numeric,
-                     $11::text::numeric, 'EARNED', $12, $13, $13
+                     $6, $7, $8::bigint / 100.0, $9::bigint / 100.0, $10::bigint / 100.0,
+                     $11::bigint / 100.0, 'EARNED', $12, $13, $13
                    )
                    ON CONFLICT ("receiptId", "policyId")
                    DO UPDATE SET "updatedAt" = EXCLUDED."updatedAt"
@@ -363,10 +373,10 @@ pub async fn generate_source_commission_accruals(
                     &receipt_id,
                     &policy.id,
                     &source,
-                    &base_str,
-                    &rate_str,
-                    &fixed_str,
-                    &comm_str,
+                    &base_cents,
+                    &policy.rate_bp,
+                    &policy.fixed_cents,
+                    &commission_cents,
                     &received_at,
                     &now_p,
                 ],
@@ -555,163 +565,4 @@ pub async fn update_source_commission_accrual_status(
             created_count: None,
         }),
     ))
-}
-
-async fn load_receipt_refund_ledger(
-    tx: &Transaction<'_>,
-    organization_id: &str,
-    receipt_ids: &[String],
-) -> ApiResult<(HashMap<String, i64>, HashMap<String, i64>)> {
-    if receipt_ids.is_empty() {
-        return Ok((HashMap::new(), HashMap::new()));
-    }
-
-    let receipt_set: HashSet<&str> = receipt_ids.iter().map(String::as_str).collect();
-    let alloc_rows = tx
-        .query(
-            r#"SELECT DISTINCT "invoiceId"
-               FROM "ReceiptAllocation"
-               WHERE "organizationId" = $1
-                 AND "receiptId" = ANY($2)
-                 AND "invoiceId" IS NOT NULL"#,
-            &[&organization_id, &receipt_ids],
-        )
-        .await?;
-
-    let mut invoice_ids: HashSet<String> = alloc_rows
-        .into_iter()
-        .filter_map(|r| r.get::<_, Option<String>>(0))
-        .collect();
-
-    let audit_seed_rows = tx
-        .query(
-            r#"SELECT "entityId", "metadata"
-               FROM "AuditLog"
-               WHERE "organizationId" = $1
-                 AND "action" = 'invoice.refund_recorded'
-                 AND "entityType" = 'Invoice'"#,
-            &[&organization_id],
-        )
-        .await?;
-
-    let mut audits_by_invoice: HashMap<String, Vec<Value>> = HashMap::new();
-    for row in audit_seed_rows {
-        let Some(inv_id) = row.get::<_, Option<String>>(0) else {
-            continue;
-        };
-        let Some(meta) = row.get::<_, Option<Value>>(1) else {
-            continue;
-        };
-        let touches_receipt = meta
-            .get("refundShares")
-            .and_then(Value::as_array)
-            .is_some_and(|shares| {
-                shares.iter().any(|s| {
-                    s.get("receiptId")
-                        .and_then(Value::as_str)
-                        .is_some_and(|rid| receipt_set.contains(rid))
-                })
-            });
-        if touches_receipt || invoice_ids.contains(&inv_id) {
-            invoice_ids.insert(inv_id.clone());
-            audits_by_invoice.entry(inv_id).or_default().push(meta);
-        }
-    }
-
-    if invoice_ids.is_empty() {
-        return Ok((HashMap::new(), HashMap::new()));
-    }
-
-    let inv_vec: Vec<String> = invoice_ids.into_iter().collect();
-    let refund_payments = tx
-        .query(
-            r#"SELECT p."id", p."invoiceId", round(p."amount" * 100)::bigint
-               FROM "Payment" p
-               JOIN "Invoice" i ON i."id" = p."invoiceId"
-               WHERE i."organizationId" = $1
-                 AND p."invoiceId" = ANY($2)
-                 AND p."amount" < 0
-                 AND p."method" LIKE 'refund:%'"#,
-            &[&organization_id, &inv_vec],
-        )
-        .await?;
-
-    let mut by_receipt: HashMap<String, i64> = HashMap::new();
-    let mut gross_bases: HashMap<String, i64> = HashMap::new();
-
-    for prow in refund_payments {
-        let payment_id: String = prow.get(0);
-        let invoice_id: String = prow.get(1);
-        let amount_cents: i64 = prow.get(2);
-
-        let matching: Vec<&Value> = audits_by_invoice
-            .get(&invoice_id)
-            .into_iter()
-            .flatten()
-            .filter(|m| m.get("paymentId").and_then(Value::as_str) == Some(payment_id.as_str()))
-            .collect();
-        if matching.len() != 1 {
-            return Err(ApiError::Conflict("Refund ledger history is unreconciled."));
-        }
-        let meta = matching[0];
-        let version_ok = meta.get("refundLedgerVersion").and_then(Value::as_i64) == Some(1);
-        let (Some(shares), Some(bases)) = (
-            meta.get("refundShares").and_then(Value::as_array),
-            meta.get("receiptGrossBases").and_then(Value::as_array),
-        ) else {
-            return Err(ApiError::Conflict("Refund ledger history is unreconciled."));
-        };
-        if !version_ok {
-            return Err(ApiError::Conflict("Refund ledger history is unreconciled."));
-        }
-
-        let mut total_cents = 0i64;
-        for share in shares {
-            let Some(rid) = share.get("receiptId").and_then(Value::as_str) else {
-                return Err(ApiError::Conflict("Refund ledger history is unreconciled."));
-            };
-            let cents = value_to_cents(share.get("amount"))
-                .ok_or(ApiError::Conflict("Refund ledger history is unreconciled."))?;
-            if cents <= 0 {
-                return Err(ApiError::Conflict("Refund ledger history is unreconciled."));
-            }
-            let base_cents = bases
-                .iter()
-                .find(|b| b.get("receiptId").and_then(Value::as_str) == Some(rid))
-                .and_then(|b| value_to_cents(b.get("amount")))
-                .ok_or(ApiError::Conflict("Refund ledger history is unreconciled."))?;
-            gross_bases.insert(rid.to_owned(), base_cents);
-            *by_receipt.entry(rid.to_owned()).or_insert(0) += cents;
-            total_cents += cents;
-        }
-
-        if total_cents != -amount_cents {
-            return Err(ApiError::Conflict("Refund ledger history is unreconciled."));
-        }
-    }
-
-    Ok((by_receipt, gross_bases))
-}
-
-pub(crate) fn receipt_commission(base_amount: f64, rate_percent: f64, fixed_amount: f64) -> f64 {
-    if base_amount > 0.0 {
-        ((base_amount * rate_percent) / 100.0 + fixed_amount)
-            .round()
-            .max(0.0)
-    } else {
-        0.0
-    }
-}
-
-fn value_to_cents(val: Option<&Value>) -> Option<i64> {
-    let f = match val? {
-        Value::Number(n) => n.as_f64()?,
-        Value::String(s) => s.trim().parse::<f64>().ok()?,
-        _ => return None,
-    };
-    if !f.is_finite() {
-        return None;
-    }
-    #[allow(clippy::cast_possible_truncation)]
-    Some((f * 100.0).round() as i64)
 }

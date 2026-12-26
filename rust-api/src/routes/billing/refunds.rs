@@ -522,7 +522,9 @@ async fn attribute_invoice_refund(
             .ok_or(ApiError::Conflict("Refund share missing for commission."))?;
         let next_base_cents = base_cents - refunded_cents;
         let expected_existing_comm = receipt_commission_cents(base_cents, rate_bp, fixed_cents);
-        if next_base_cents < 0 || commission_cents != expected_existing_comm {
+        // Older commissions were rounded in floating point, which can be one đồng off.
+        let agrees = matches!((commission_cents - expected_existing_comm).abs(), 0 | 100);
+        if next_base_cents < 0 || !agrees {
             return Err(ApiError::Conflict(
                 "Commission accrual is unreconciled with refund.",
             ));

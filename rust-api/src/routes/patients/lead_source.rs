@@ -18,7 +18,7 @@ use tokio_postgres::IsolationLevel;
 const PATIENT_LEAD_SOURCE_ROLES: &[AppRole] =
     &[AppRole::Owner, AppRole::AreaManager, AppRole::ClinicManager];
 
-const VALID_LEAD_SOURCES: &[&str] = &[
+pub(crate) const PATIENT_LEAD_SOURCES: &[&str] = &[
     "WALK_IN",
     "FACEBOOK_ADS",
     "GOOGLE_ADS",
@@ -166,7 +166,7 @@ pub(super) fn parse_lead_source(raw: Option<&str>, allow_default: bool) -> ApiRe
         };
     }
     let upper = trimmed.to_ascii_uppercase();
-    VALID_LEAD_SOURCES
+    PATIENT_LEAD_SOURCES
         .iter()
         .copied()
         .find(|&candidate| candidate == upper)

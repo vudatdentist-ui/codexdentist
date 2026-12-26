@@ -66,4 +66,15 @@ mod tests {
         assert_eq!(invoice_status_label("OPEN", future, now), "Open");
         assert_eq!(invoice_status_label("DRAFT", future, now), "Draft");
     }
+
+    #[test]
+    fn treatment_status_labels_match_ts() {
+        assert_eq!(treatment_status_label("DRAFT"), "Draft");
+        assert_eq!(treatment_status_label("PRESENTED"), "Presented");
+        assert_eq!(treatment_status_label("ACCEPTED"), "Accepted");
+        assert_eq!(treatment_status_label("IN_PROGRESS"), "In progress");
+        assert_eq!(treatment_status_label("COMPLETED"), "Completed");
+        assert_eq!(treatment_status_label("DECLINED"), "Declined");
+        assert_eq!(treatment_status_label("UNKNOWN"), "Draft");
+    }
 }

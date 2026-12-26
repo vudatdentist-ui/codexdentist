@@ -12,6 +12,7 @@ pub mod migrate;
 pub mod money;
 pub mod notification_delivery;
 pub mod object_storage;
+pub mod odontogram;
 pub mod permissions;
 pub mod private_tls;
 pub mod retry;
@@ -122,15 +123,15 @@ pub fn build_router(state: AppState) -> Router {
         // Wave B — Clinical, Treatment, Journey, Forms & Patient Files (Read)
         .route(
             "/workspaces/clinical",
-            get(routes::clinical_ws::clinical_workspace),
+            get(routes::clinical::workspace::clinical_workspace),
         )
         .route(
             "/workspaces/treatment",
-            get(routes::clinical_ws::treatment_workspace),
+            get(routes::treatment::workspace::treatment_workspace),
         )
         .route(
             "/workspaces/journey",
-            get(routes::clinical_ws::journey_records_workspace),
+            get(routes::journey::workspace::journey_records_workspace),
         )
         .route(
             "/workspaces/forms",
@@ -184,67 +185,67 @@ pub fn build_router(state: AppState) -> Router {
         // Wave B — Clinical, Odontogram, Treatment & Journey Actions
         .route(
             "/actions/clinical/createClinicalNoteAction",
-            post(routes::clinical_actions::create_clinical_note),
+            post(routes::clinical::notes::create_clinical_note),
         )
         .route(
             "/actions/clinical/lockClinicalNoteAction",
-            post(routes::clinical_actions::lock_clinical_note),
+            post(routes::clinical::notes::lock_clinical_note),
         )
         .route(
             "/actions/clinical/amendClinicalNoteAction",
-            post(routes::clinical_actions::amend_clinical_note),
+            post(routes::clinical::notes::amend_clinical_note),
         )
         .route(
             "/actions/journey-odontogram/savePatientOdontogramAction",
-            post(routes::clinical_actions::save_patient_odontogram),
+            post(routes::journey::odontogram::save_patient_odontogram),
         )
         .route(
             "/actions/journey-odontogram/resetPatientOdontogramStagesAction",
-            post(routes::clinical_actions::reset_patient_odontogram_stages),
+            post(routes::journey::odontogram::reset_patient_odontogram_stages),
         )
         .route(
             "/actions/journey-treatment/createTreatmentPlanAction",
-            post(routes::clinical_actions::create_treatment_plan),
+            post(routes::treatment::plans::create_treatment_plan),
         )
         .route(
             "/actions/journey-treatment/acceptTreatmentPlanAction",
-            post(routes::clinical_actions::accept_treatment_plan),
+            post(routes::treatment::plans::accept_treatment_plan),
         )
         .route(
             "/actions/journey-treatment/createJourneyTreatmentServicesAction",
-            post(routes::clinical_actions::create_journey_treatment_services),
+            post(routes::treatment::services::create_journey_treatment_services),
         )
         .route(
             "/actions/journey-treatment/updateJourneyTreatmentServiceDiscountAction",
-            post(routes::clinical_actions::update_journey_treatment_service_discount),
+            post(routes::treatment::services::update_journey_treatment_service_discount),
         )
         .route(
             "/actions/journey-treatment/deleteJourneyTreatmentServiceAction",
-            post(routes::clinical_actions::delete_journey_treatment_service),
+            post(routes::treatment::services::delete_journey_treatment_service),
         )
         .route(
             "/actions/journey-treatment/recordJourneyServiceProgressAction",
-            post(routes::clinical_actions::record_journey_service_progress),
+            post(routes::treatment::progress::record_journey_service_progress),
         )
         .route(
             "/actions/journey/createJourneyTreatmentServicesAction",
-            post(routes::clinical_actions::create_journey_treatment_services),
+            post(routes::treatment::services::create_journey_treatment_services),
         )
         .route(
             "/actions/journey/updateJourneyTreatmentServiceDiscountAction",
-            post(routes::clinical_actions::update_journey_treatment_service_discount),
+            post(routes::treatment::services::update_journey_treatment_service_discount),
         )
         .route(
             "/actions/journey/deleteJourneyTreatmentServiceAction",
-            post(routes::clinical_actions::delete_journey_treatment_service),
+            post(routes::treatment::services::delete_journey_treatment_service),
         )
         .route(
             "/actions/journey/recordJourneyServiceProgressAction",
-            post(routes::clinical_actions::record_journey_service_progress),
+            post(routes::treatment::progress::record_journey_service_progress),
         )
         .route(
             "/actions/journey/updateJourneyStateAction",
-            post(routes::clinical_actions::update_journey_state),
+            post(routes::journey::state::update_journey_state),
         )
         // Wave B — Forms & Patient Files Actions + Binary Download
         .route(
@@ -798,7 +799,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/actions/journey/createJourneyCommentAction",
-            post(routes::clinical_actions::create_journey_comment),
+            post(routes::journey::comments::create_journey_comment),
         )
         .route(
             "/actions/accounting/createAccountingEntryAction",

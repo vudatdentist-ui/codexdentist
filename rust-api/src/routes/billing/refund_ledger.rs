@@ -17,10 +17,10 @@ pub(super) struct RefundAttribution {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct RefundLedger {
-    pub(super) by_invoice: HashMap<String, HashMap<String, i64>>,
-    pub(super) by_receipt: HashMap<String, i64>,
-    pub(super) gross_bases: HashMap<String, i64>,
+pub(crate) struct RefundLedger {
+    pub(crate) by_invoice: HashMap<String, HashMap<String, i64>>,
+    pub(crate) by_receipt: HashMap<String, i64>,
+    pub(crate) gross_bases: HashMap<String, i64>,
 }
 
 pub(super) async fn load_commission_basis_snapshots(
@@ -108,7 +108,9 @@ pub(super) async fn load_commission_basis_snapshots(
     Ok(result)
 }
 
-pub(super) async fn load_receipt_refund_ledger(
+/// What was given back of each receipt. The refunds of the receipts and of the related invoices
+/// must add up to the payments, or nothing is answered.
+pub(crate) async fn load_receipt_refund_ledger(
     tx: &Transaction<'_>,
     org_id: &str,
     receipt_ids: &[String],
