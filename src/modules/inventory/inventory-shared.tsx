@@ -21,7 +21,7 @@ export function workspaceMessageText(message: string | null | undefined, languag
   return viMessages[message] ?? message;
 }
 
-export function noticeText(notice: string | null, language: Language) {
+function noticeText(notice: string | null, language: Language) {
   const notices: Record<string, Record<Language, string>> = {
     "inventory-supplier-saved": { vi: "\u0110\u00e3 l\u01b0u nh\u00e0 cung c\u1ea5p.", en: "Supplier saved." },
     "inventory-item-saved": { vi: "\u0110\u00e3 l\u01b0u v\u1eadt t\u01b0.", en: "Inventory item saved." },
@@ -92,7 +92,7 @@ export function inventorySectionFromParam(value: string | null): InventorySectio
     : "stock";
 }
 
-export function normalizedInventoryCategory(value: string) {
+function normalizedInventoryCategory(value: string) {
   return value
     .toLowerCase()
     .normalize("NFD")

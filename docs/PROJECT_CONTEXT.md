@@ -1,6 +1,6 @@
 # Codexdentist Canonical Product Context
 
-Last updated: 2026-11-12
+Last updated: 2026-12-26
 Status: ACTIVE / CANONICAL
 
 > This file replaces every previous product direction, refactor queue, migration-route plan, and architecture context. Git history is an archive, not an active instruction source. Do not revive an older plan merely because it appears in a previous commit, chat, issue, or deleted document.
@@ -134,6 +134,17 @@ the financial ledger; commission validation covers all accruals rather than a
 ## 4. Architecture Target
 
 Codexdentist stays a modular monolith for its canonical dental core. Do not split Patient, Journey, Billing, Scheduling, or core Operations into network microservices merely to achieve modularity.
+
+### Runtime
+
+Production is one Rust binary (`rust-api`, Axum) that owns every business rule, permission check and
+database write, runs the SQL migrations and serves the React SPA built from `src/spa` into `dist/`.
+The Next.js application (`src/app`, server code in `src/lib`, `src/infrastructure`, `src/integrations`) is
+the former server. It is being removed: do not add behavior to it, and change it only when the shared UI
+or a test that has not moved yet requires it. A business rule lives in Rust; TypeScript may only format,
+validate input early and present it. `contracts/` describes the HTTP surface between the two.
+
+The layers below describe the TypeScript source.
 
 Target source layers:
 

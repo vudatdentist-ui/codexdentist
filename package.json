@@ -75,6 +75,7 @@
     "pilot:prepare": "node scripts/prepare-pilot.mjs",
     "pilot:qa": "node scripts/pilot-qa.mjs",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
@@ -127,9 +128,12 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "playwright": "1.65.1",
     "prisma": "7.10.1",
     "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
     "vite": "^8.4.4"
   },
   "overrides": {

@@ -209,9 +209,9 @@ export function useDentalSuiteModel({ activeView, staffDirectory = [], accountin
         ? availableClinics
         : availableClinics.filter((clinic) => clinic.chainId === chainScopeId), [availableClinics, chainScopeId]);
     const visibleClinicIds = useMemo(() => new Set(visibleClinics.map((clinic) => clinic.id)), [visibleClinics]);
-    const appointmentSource = scheduleWorkspace?.appointments ?? [];
+    const appointmentSource = useMemo(() => scheduleWorkspace?.appointments ?? [], [scheduleWorkspace?.appointments]);
     const visibleAppointments = useMemo(() => appointmentSource.filter((appointment) => visibleClinicIds.has(appointment.clinicId)), [appointmentSource, visibleClinicIds]);
-    const patientSource = patientWorkspace?.patients ?? clinicalWorkspace?.patients ?? [];
+    const patientSource = useMemo(() => patientWorkspace?.patients ?? clinicalWorkspace?.patients ?? [], [patientWorkspace?.patients, clinicalWorkspace?.patients]);
     const visiblePatients = useMemo(() => patientWorkspace || clinicalWorkspace
         ? patientSource
         : patientSource.filter((patient) => visibleClinicIds.has(patient.clinicId)), [clinicalWorkspace, patientSource, patientWorkspace, visibleClinicIds]);
@@ -272,11 +272,11 @@ export function useDentalSuiteModel({ activeView, staffDirectory = [], accountin
     const selectedSharedPatient = patientFilterId === "all"
         ? undefined
         : visiblePatients.find((patient) => patient.id === patientFilterId);
-    const treatmentSource = treatmentWorkspace?.plans ?? [];
+    const treatmentSource = useMemo(() => treatmentWorkspace?.plans ?? [], [treatmentWorkspace?.plans]);
     const visiblePlans = useMemo(() => treatmentWorkspace
         ? treatmentSource
         : treatmentSource.filter((plan) => visibleClinicIds.has(plan.clinicId)), [treatmentSource, treatmentWorkspace, visibleClinicIds]);
-    const invoiceSource = billingWorkspace?.invoices ?? [];
+    const invoiceSource = useMemo(() => billingWorkspace?.invoices ?? [], [billingWorkspace?.invoices]);
     const visibleInvoices = useMemo(() => invoiceSource.filter((invoice) => visibleClinicIds.has(invoice.clinicId)), [invoiceSource, visibleClinicIds]);
     const patientScopedPatients = exactPatientFilter
         ? visiblePatients.filter((patient) => patient.id === exactPatientFilter)

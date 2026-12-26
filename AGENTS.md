@@ -53,6 +53,7 @@ cargo clippy --manifest-path rust-api/Cargo.toml --all-targets -- -D warnings
 ./rust-api/target/release/codexdentist-api --migrate --migrations-dir ./prisma/migrations
 npm run encoding:check
 npm run typecheck
+npm run lint
 npm run contracts:verify
 node scripts/verify-rust-coverage.mjs
 ```

@@ -13,7 +13,7 @@ export function workspaceMessageText(message: string | null | undefined, _langua
   return message;
 }
 
-export function noticeText(notice: string | null, language: Language) {
+function noticeText(notice: string | null, language: Language) {
   const notices: Record<string, Record<Language, string>> = {
     "pharmacy-medication-saved": { vi: "Đã lưu thuốc vào thư viện.", en: "Medication catalog item saved." },
     "pharmacy-template-saved": { vi: "Đã lưu mẫu đơn thuốc.", en: "Prescription template saved." },
@@ -40,7 +40,7 @@ export function useNoticeText(notice: string | null) {
   return noticeText(notice, language);
 }
 
-export function displayStatus(status: string, language: Language) {
+function displayStatus(status: string, language: Language) {
   const viStatus: Record<string, string> = {
     DRAFT: "Nháp",
     SIGNED: "Đã ký",
