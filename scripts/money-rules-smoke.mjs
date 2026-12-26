@@ -1,0 +1,178 @@
+// The money rules a clinic relies on, exercised through the production server: every
+// test drives the public actions and then reads the ledger they left behind.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { act, action, call } from "./api-client.mjs";
+import { createTestClinic, openTestDatabase } from "./test-clinic.mjs";
+
+const prisma = await openTestDatabase();
+
+const sum = (rows, field = "amount") => rows.reduce((total, row) => total + Math.round(Number(row[field]) * 100), 0) / 100;
+const together = (count, run) => Promise.all(Array.from({ length: count }, (_, index) => run(index)));
+
+try {
+  const { suffix, organizationId, clinicId, owner, addPatient } = await createTestClinic(prisma, "money");
+  const { cookie } = owner;
+  const run = (name, body) => act(cookie, `billing/${name}Action`, body);
+  const refused = async (name, body, why) => {
+    const result = await action(cookie, `billing/${name}Action`, body);
+    assert.ok(result.status >= 400 && result.status < 500, `${why}: got HTTP ${result.status} ${result.text}`);
+  };
+  let sequence = 0;
+  const newPatient = () => addPatient({ leadSource: "FACEBOOK_ADS" });
+  const newService = (patientId, finalPrice) => prisma.treatmentService.create({ data: { organizationId, clinicId, patientId, createdById: owner.id, serviceCode: `MR-${suffix}-${++sequence}`, serviceName: "Service", targetSummary: "R11", teeth: ["R11"], finalPrice, currentProgressPercent: 50, status: "IN_PROGRESS" } });
+  const newInvoice = async (patientId, amount) => {
+    await run("createInvoice", { patientId, amount, dueDate: "2033-01-01" });
+    return prisma.invoice.findFirstOrThrow({ where: { patientId }, orderBy: { createdAt: "desc" } });
+  };
+  const ledger = async (invoiceId) => {
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id: invoiceId }, include: { items: true, payments: true } });
+    return { status: invoice.status, amount: Number(invoice.amount), paid: Number(invoice.paidAmount), items: sum(invoice.items), payments: invoice.payments.map((payment) => Number(payment.amount)).sort((a, b) => a - b) };
+  };
+  const credit = async (patientId) => Number((await prisma.patientCreditBalance.findUnique({ where: { patientId } }))?.amount ?? 0);
+
+  // Voiding returns only what was collected, once.
+  {
+    const { id: patientId } = await newPatient();
+    const invoice = await newInvoice(patientId, 100000);
+    await run("recordPayment", { invoiceNo: invoice.invoiceNo, amount: 50000, method: "bank_transfer" });
+    const attempts = await together(4, () => action(cookie, "billing/voidInvoiceAction", { invoiceNo: invoice.invoiceNo, reason: "Void" }));
+    assert.ok(attempts.some((attempt) => attempt.status === 200), attempts[0].text);
+    await action(cookie, "billing/voidInvoiceAction", { invoiceNo: invoice.invoiceNo, reason: "Again" });
+    const after = await ledger(invoice.id);
+    assert.deepEqual([after.status, after.paid, after.payments], ["VOID", 0, [-50000, 50000]]);
+    assert.equal(await credit(patientId), 50000);
+    await refused("recordPayment", { invoiceNo: invoice.invoiceNo, amount: 1000, method: "cash" }, "a void invoice takes no money");
+    console.log("ok voiding releases the collected money exactly once");
+  }
+
+  // Refunds: one intent, one refund; never more than was paid; no void afterwards.
+  {
+    const { id: patientId } = await newPatient();
+    const invoice = await newInvoice(patientId, 200000);
+    await run("recordPayment", { invoiceNo: invoice.invoiceNo, amount: 200000, method: "cash" });
+    const refund = (idempotencyKey, amount = 50000) => action(cookie, "billing/recordInvoiceRefundAction", { invoiceNo: invoice.invoiceNo, amount, method: "cash", idempotencyKey });
+    const key = randomUUID();
+    const replies = await together(5, () => refund(key));
+    assert.ok(replies.some((reply) => reply.status < 300), replies[0].text);
+    assert.deepEqual((await ledger(invoice.id)).payments, [-50000, 200000], "five clicks are one refund");
+    assert.ok((await refund(key, 60000)).status >= 400, "the same intent cannot change its amount");
+    assert.ok((await refund(randomUUID())).status < 300);
+    assert.deepEqual([(await ledger(invoice.id)).paid, (await ledger(invoice.id)).payments], [100000, [-50000, -50000, 200000]]);
+    await refund(randomUUID(), 100001);
+    assert.deepEqual([(await ledger(invoice.id)).paid, sum((await ledger(invoice.id)).payments.map((amount) => ({ amount })))], [0, 0], "a refund stops at what is left");
+    assert.ok((await refund(randomUUID(), 1)).status >= 400, "nothing is left to refund");
+    assert.ok((await action(cookie, "billing/recordInvoiceRefundAction", { invoiceNo: invoice.invoiceNo, amount: 1000, method: "credit", idempotencyKey: randomUUID() })).status >= 400);
+    await refused("voidInvoice", { invoiceNo: invoice.invoiceNo, reason: "Void" }, "refunded money cannot be released again");
+    assert.equal(await credit(patientId), 0);
+    console.log("ok refunds are counted once and stay within what was paid");
+  }
+
+  // Changing an amount is for an untouched single-line invoice only.
+  {
+    const { id: patientId } = await newPatient();
+    const open = await newInvoice(patientId, 100000);
+    await run("adjustInvoiceAmount", { invoiceNo: open.invoiceNo, amount: "123456.78", reason: "Adjust" });
+    const adjusted = await ledger(open.id);
+    assert.deepEqual([adjusted.amount, adjusted.items], [123456.78, 123456.78], "header and line move together");
+    await run("recordPayment", { invoiceNo: open.invoiceNo, amount: 1000, method: "cash" });
+    await refused("adjustInvoiceAmount", { invoiceNo: open.invoiceNo, amount: 90000, reason: "Adjust" }, "a paid invoice keeps its amount");
+    await refused("recordPayment", { invoiceNo: open.invoiceNo, amount: 9999999, method: "bad\u0000" }, "an invalid method");
+    const large = await newInvoice(patientId, "9876543210.55");
+    await run("recordPayment", { invoiceNo: large.invoiceNo, amount: "9876543210.55", method: "cash" });
+    assert.equal((await ledger(large.id)).status, "PAID", "large amounts keep every cent");
+    console.log("ok amounts change only while nothing was collected, to the cent");
+  }
+
+  // Money collected for a treatment stays with it, whatever happens to its invoice.
+  {
+    const { id: patientId } = await newPatient();
+    const service = await newService(patientId, 650000);
+    await run("recordServiceReceipt", { treatmentServiceId: service.id, amount: 300000, method: "cash" });
+    await run("issueServiceInvoice", { treatmentServiceId: service.id });
+    const invoice = await prisma.invoice.findFirstOrThrow({ where: { patientId } });
+    await run("voidInvoice", { invoiceNo: invoice.invoiceNo, reason: "Void" });
+    assert.equal(await credit(patientId), 0, "service money is not turned into free credit");
+    const kept = await prisma.receiptAllocation.findMany({ where: { treatmentServiceId: service.id } });
+    assert.equal(sum(kept), 300000);
+    await run("recordServiceReceipt", { treatmentServiceId: service.id, amount: 350001, method: "cash" });
+    assert.equal(sum(await prisma.receiptAllocation.findMany({ where: { treatmentServiceId: service.id } })), 650000, "a treatment never takes more than its price");
+    assert.equal(await credit(patientId), 1, "the surplus is the patient's credit");
+    console.log("ok treatment money stays with the treatment");
+  }
+
+  // Referral commission follows the money that was kept.
+  {
+    await act(cookie, "settings/createSourceCommissionPolicyAction", { source: "FACEBOOK_ADS", name: `Policy ${suffix}`, ratePercent: 10 });
+    const generate = () => action(cookie, "settings/generateSourceCommissionAccrualsAction", {});
+    const { id: patientId } = await newPatient();
+    const first = await newInvoice(patientId, 100000);
+    await run("recordPayment", { invoiceNo: first.invoiceNo, amount: 100000, method: "cash" });
+    await together(3, generate);
+    const accruals = () => prisma.sourceCommissionAccrual.findMany({ where: { organizationId, patientId } });
+    assert.deepEqual((await accruals()).map((row) => [Number(row.baseAmount), Number(row.commissionAmount)]), [[100000, 10000]], "simultaneous runs create one commission");
+    const refund = (invoiceNo, amount) => action(cookie, "billing/recordInvoiceRefundAction", { invoiceNo, amount, method: "cash", idempotencyKey: randomUUID() });
+    await Promise.all([refund(first.invoiceNo, 40000), generate(), generate()]);
+    await generate();
+    assert.equal((await ledger(first.id)).paid, 60000);
+    assert.deepEqual((await accruals()).map((row) => [Number(row.baseAmount), Number(row.commissionAmount)]), [[60000, 6000]], "a refund lowers the commission");
+
+    const { id: paidPatientId } = await newPatient();
+    const settled = await newInvoice(paidPatientId, 100000);
+    await run("recordPayment", { invoiceNo: settled.invoiceNo, amount: 100000, method: "cash" });
+    await generate();
+    const [accrual] = await prisma.sourceCommissionAccrual.findMany({ where: { organizationId, patientId: paidPatientId } });
+    for (const status of ["APPROVED", "PAID"]) await act(cookie, "settings/updateSourceCommissionAccrualStatusAction", { accrualId: accrual.id, status });
+    assert.ok((await refund(settled.invoiceNo, 10000)).status >= 400, "a paid commission blocks the refund instead of drifting");
+    assert.deepEqual((await ledger(settled.id)).payments, [100000], "a refused refund leaves nothing behind");
+    console.log("ok commission follows the money that was kept");
+  }
+
+  // Simultaneous work on one patient neither loses nor invents money.
+  {
+    const { id: patientId } = await newPatient();
+    const results = await together(8, () => action(cookie, "billing/recordPatientReceiptAction", { patientId, amount: 10000, method: "cash" }));
+    const accepted = results.filter((result) => result.status < 300).length;
+    const receipts = await prisma.receipt.findMany({ where: { patientId } });
+    assert.ok(accepted > 0 && receipts.length === accepted, "every accepted payment has one receipt");
+    assert.equal(new Set(receipts.map((receipt) => receipt.receiptNo)).size, receipts.length);
+    assert.equal(await credit(patientId), accepted * 10000);
+    const invoice = await newInvoice(patientId, 100000);
+    await together(4, () => action(cookie, "billing/recordPaymentAction", { invoiceNo: invoice.invoiceNo, amount: 60000, method: "cash" }));
+    const after = await ledger(invoice.id);
+    assert.ok(after.paid <= 100000 && sum(after.payments.map((amount) => ({ amount }))) === after.paid, "an invoice is never overpaid");
+    console.log("ok simultaneous payments add up");
+  }
+
+  // The dashboard and the reports tell the same story, on Vietnamese days.
+  {
+    const { id: patientId } = await newPatient();
+    const read = async (path) => {
+      const result = await call(path, { cookie });
+      assert.equal(result.status, 200, result.text);
+      return result.json;
+    };
+    const production = (value) => (value.clinicReports ?? value.clinicSummaries).reduce((total, clinic) => total + clinic.production, 0);
+    await prisma.invoice.createMany({ data: [
+      ["2031-02-28T16:59:59.999Z", 7000], // the last moment of February in Vietnam
+      ["2031-01-31T17:00:00.000Z", 5000], // the first moment of February in Vietnam
+      ["2031-02-28T17:00:00.000Z", 90000], // already March
+      ["2031-01-31T16:59:59.999Z", 80000], // still January
+    ].map(([createdAt, amount], index) => ({ organizationId, clinicId, patientId, invoiceNo: `MR-${suffix}-${index}`, status: "OPEN", amount, paidAmount: 0, dueDate: new Date("2033-01-01"), createdAt: new Date(createdAt) })) });
+    const february = await read("/api/v1/workspaces/reports?from=2031-02-01&to=2031-02-28");
+    assert.equal(production(february), 12000, "a month holds exactly its own days");
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+    const reports = await read(`/api/v1/workspaces/reports?from=${today.slice(0, 8)}01&to=${today}`);
+    const dashboard = await read("/api/v1/workspaces/dashboard");
+    assert.ok(production(reports) > 0);
+    assert.equal(production(dashboard), production(reports), "dashboard and reports agree on this month");
+    console.log("ok dashboard and reports agree, on Vietnamese days");
+  }
+
+  const drift = await prisma.$queryRaw`SELECT i."invoiceNo" FROM "Invoice" i LEFT JOIN "Payment" p ON p."invoiceId" = i.id
+    WHERE i."organizationId" = ${organizationId} GROUP BY i.id HAVING COALESCE(SUM(p.amount), 0) <> i."paidAmount"`;
+  assert.deepEqual(drift, [], "every invoice equals its payments");
+  console.log("ok money rules");
+} finally {
+  await prisma.$disconnect();
+}

@@ -370,13 +370,21 @@ jobs:
           npm run test:settings-forms
           npm run test:patient-files
           npm run test:api-contract
+          npm run test:money-rules
+          npm run test:clinic-rules
         env:
           NODE_ENV: test
 
       - name: Browser QA against the production server
-        run: npm run browser:qa
+        run: |
+          npm run browser:qa
+          npm run browser:landing
+          npm run browser:bank-transfer
+          npm run browser:durable-files
+          npm run browser:owned-mail
         env:
           NODE_ENV: test
+          LANDING_QA_BASE_URL: http://127.0.0.1:8080
 
       - name: Trial sign-up and expiry on the shared address
         run: |
@@ -401,5 +409,7 @@ jobs:
           path: |
             output/playwright/pilot-browser-qa
             output/workspace-qa
+            output/landing-qa
+            output/bank-transfer-qa
           if-no-files-found: warn
           retention-days: 7

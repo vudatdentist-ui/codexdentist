@@ -4,6 +4,8 @@ import { runFormAction } from "../api";
 const refused = {
   400: "learning-missing",
   403: "learning-denied",
+  413: "files-too-large",
+  415: "files-unsupported",
 };
 
 export async function createLearningContentAction(formData: FormData) {

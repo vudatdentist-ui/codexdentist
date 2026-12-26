@@ -11,6 +11,7 @@ use crate::permissions::{
 };
 use crate::security::{extract_client_ip, hash_password};
 use crate::session::AuthContext;
+use crate::uploads::{StoredFile, Submission, ensure_uploads_allowed, storage_root};
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -88,6 +89,8 @@ const CRM_ACTIVITY_TYPES: &[&str] = &[
 
 const NOTIFICATION_CHANNELS: &[&str] = &["EMAIL", "SMS", "ZALO", "PUSH", "IN_APP", "PHONE"];
 const TEST_NOTIFICATION_CHANNELS: &[&str] = &["EMAIL", "SMS", "ZALO"];
+const MAX_AVATAR_BYTES: usize = 5 * 1024 * 1024;
+
 const PATIENT_LEAD_SOURCES: &[&str] = &[
     "WALK_IN",
     "FACEBOOK_ADS",
@@ -3047,10 +3050,21 @@ pub async fn update_staff_profile(
     State(state): State<AppState>,
     auth: AuthContext,
     headers: HeaderMap,
-    Json(payload): Json<UpdateStaffProfileRequest>,
+    submission: Submission<UpdateStaffProfileRequest>,
 ) -> ApiResult<(StatusCode, Json<ActionMutationResponse>)> {
     auth.require_view(ViewKey::Settings)?;
     auth.require_action(ActionKey::SettingsManage)?;
+    let Submission {
+        data: payload,
+        mut files,
+    } = submission;
+    if files.len() > 1 {
+        return Err(ApiError::BadRequest("Choose one profile photo."));
+    }
+    let avatar = files.pop();
+    if let Some(ref file) = avatar {
+        file.require_image(MAX_AVATAR_BYTES)?;
+    }
 
     let user_id = require_trimmed(&payload.user_id, MAX_ID_LEN, "userId is required.")?;
     let full_name = require_trimmed(&payload.full_name, MAX_NAME_LEN, "fullName is required.")?;
@@ -3220,6 +3234,32 @@ pub async fn update_staff_profile(
         )
     })?;
 
+    let mut stored = match avatar {
+        Some(file) => {
+            ensure_uploads_allowed(&tx, &auth).await?;
+            let root = storage_root(&state)?;
+            let stored = StoredFile::write(&root, "staff-profile", org_id, &user_id, file).await?;
+            tx.execute(
+                r#"UPDATE "StaffProfile"
+                   SET "avatarFileName" = $1, "avatarMimeType" = $2, "avatarSizeBytes" = $3,
+                       "avatarStorageProvider" = 'local', "avatarStorageKey" = $4,
+                       "avatarThumbnailMimeType" = NULL, "avatarThumbnailStorageKey" = NULL
+                   WHERE "userId" = $5 AND "organizationId" = $6"#,
+                &[
+                    &stored.file_name,
+                    &stored.mime_type,
+                    &stored.size_bytes,
+                    &stored.storage_key,
+                    &user_id,
+                    org_id,
+                ],
+            )
+            .await?;
+            Some(stored)
+        }
+        None => None,
+    };
+
     write_audit_log(
         &tx,
         AuditLogEntry {
@@ -3231,12 +3271,15 @@ pub async fn update_staff_profile(
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
                 "employeeCode": employee_code,
-                "avatarUploaded": false,
+                "avatarUploaded": stored.is_some(),
             })),
         },
     )
     .await?;
 
+    if let Some(ref mut file) = stored {
+        file.keep();
+    }
     tx.commit().await?;
 
     Ok((
