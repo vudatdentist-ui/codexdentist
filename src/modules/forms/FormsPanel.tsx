@@ -1,4 +1,3 @@
-"use client";
 import { PatientSearchCombobox } from "@/components/PatientSearchCombobox";
 import { normalizeSearchText } from "@/shared/search";
 
@@ -8,15 +7,15 @@ import { patientCodeFor } from "@/lib/patient-presentation";
 import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { FileText, LockKeyhole, Printer, ShieldCheck, X } from "lucide-react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import Link from "@/shared/navigation/Link";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useMemo, useState } from "react";
 import {
   assignPatientFormAction,
   completePatientFormAction,
   createFormTemplateAction,
   voidPatientFormAction,
-} from "@/app/(app)/forms/actions";
+} from "@/spa/actions/forms";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Patient } from "@/lib/data";

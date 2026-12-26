@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-const { load } = createRequire(import.meta.url)('./audit-source-loader.cjs');
+const { load } = createRequire(import.meta.url)('./source-loader.cjs');
 const plain = value => JSON.parse(JSON.stringify(value));
 const model = load('src/modules/schedule/schedule-grid-model.ts');
 const dates = load('src/modules/schedule/schedule-dates.ts');

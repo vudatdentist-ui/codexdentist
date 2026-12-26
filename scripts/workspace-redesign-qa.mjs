@@ -129,7 +129,7 @@ try {
       const trigger = page.locator(route === 'accounting'
         ? '.accounting-budget-summary button:not(:disabled)'
         : route === 'forms' ? '.toolbar-actions > button.secondary-button:not(:disabled)' : selector).first();
-      assert.ok(await trigger.count(), `${route}: expected a create or assign control`);
+      await trigger.waitFor({ timeout: 10_000 }).catch(() => assert.fail(`${route}: expected a create or assign control`));
       await trigger.click(); const dialog = page.locator('dialog.operational-dialog[open]');
       await dialog.waitFor({ state: 'visible' });
       assert.ok(await dialog.evaluate(node => node.matches(':modal')), 'Must be in the browser top layer, not a painted overlay');

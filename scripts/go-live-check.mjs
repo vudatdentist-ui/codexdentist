@@ -3,8 +3,7 @@ import { createHash, pbkdf2Sync, timingSafeEqual } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { notificationConfigurationErrors } from "./lib/notification-readiness.mjs";
-import { migrationChecksumMatches } from "../src/infrastructure/migrations/checksums.ts";
-import { verifyDurableLocalRoot } from "../src/infrastructure/patient-files/durable-root.ts";
+import { migrationChecksumMatches } from "./lib/migration-checksums.mjs";
 
 loadDotEnv();
 
@@ -87,19 +86,22 @@ async function checkEnvironment() {
     errors.push("DATABASE_URL points to localhost; use managed production PostgreSQL for go-live.");
   }
 
-  const driver = env("PATIENT_FILE_STORAGE_DRIVER");
-  if (driver === "local" || env("PATIENT_FILE_LOCAL_DURABLE") === "true") {
-    try { await verifyDurableLocalRoot({ probeWrite: true }); }
-    catch { errors.push("Local patient files require a private writable durable volume mounted outside the application as its unprivileged runtime user."); }
+  // The running server itself answers for the mounted private file folder and its migrations.
+  if (isHttps(appBaseUrl)) {
+    try {
+      const response = await fetch(new URL("/api/v1/readiness", appBaseUrl), { signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) errors.push(`The running server is not ready (${response.status}): ${(await response.text()).slice(0, 500)}`);
+    } catch {
+      errors.push("The running server did not answer /api/v1/readiness at APP_BASE_URL.");
+    }
   }
-  if (driver === "r2") {
+  // Older records may still be kept in R2; then every part of its configuration is needed.
+  if (["R2_ACCOUNT_ID", "R2_ENDPOINT", ...requiredR2Env].some((name) => env(name))) {
     if (!env("R2_ACCOUNT_ID") && !env("R2_ENDPOINT")) errors.push("Set R2_ACCOUNT_ID or R2_ENDPOINT.");
     for (const name of requiredR2Env) {
       if (!env(name)) errors.push(`Set ${name}.`);
     }
     if (env("R2_ENDPOINT") && !isHttps(env("R2_ENDPOINT"))) errors.push("R2_ENDPOINT must be HTTPS.");
-  } else if (driver !== "local") {
-    errors.push("Set PATIENT_FILE_STORAGE_DRIVER to r2 or verified durable local storage.");
   }
 
   errors.push(...notificationConfigurationErrors(process.env));
@@ -215,7 +217,6 @@ function checkScripts() {
     "scripts/pg-restore.ps1",
     "scripts/monitor-health.mjs",
     "scripts/billing-edge-smoke.mjs",
-    "scripts/source-commission-smoke.mjs",
   ]) {
     if (!existsSync(path)) {
       errors.push(`Missing operational script: ${path}`);

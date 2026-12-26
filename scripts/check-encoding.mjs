@@ -16,7 +16,6 @@ const checkedExtensions = new Set([
 ]);
 const ignoredDirectories = new Set([
   ".git",
-  ".next",
   "node_modules",
   "output",
   "storage",

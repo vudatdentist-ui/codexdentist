@@ -1,5 +1,3 @@
-"use client";
-
 import { useLayoutEffect, useRef, type HTMLAttributes } from "react";
 import { nextTabIndex } from "./tab-navigation";
 

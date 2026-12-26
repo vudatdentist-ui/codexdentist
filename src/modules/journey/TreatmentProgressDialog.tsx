@@ -1,7 +1,6 @@
-"use client";
 import { Button, OperationalDialog } from "@/shared/ui";
 import { ClipboardList, } from "lucide-react";
-import { recordJourneyServiceProgressAction } from "@/app/(app)/journey/actions";
+import { recordJourneyServiceProgressAction } from "@/spa/actions/journey";
 import { StatusPill, serviceProgressLabelFromPercent, } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
 export function TreatmentProgressDialog(model: Pick<PatientJourneyPanelModel, "jt" | "setPendingProgressUpdate" | "pendingProgressUpdate" | "selectedPatient" | "language" | "progressParticipants" | "session">) {

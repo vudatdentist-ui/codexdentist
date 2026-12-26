@@ -1,11 +1,10 @@
-"use client";
 import { StaffDirectorySection } from "./StaffDirectorySection";
 import { BankTransferSettingsPanel } from "@/workspaces/integrations/BankTransferSettingsPanel";
 import { OrganizationSettingsSection } from "./OrganizationSettingsSection";
 import { StaffAccountDialog } from "./StaffAccountDialog";
 import { Button, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, WorkspaceTabs } from "@/shared/ui";
 import { Activity, CheckCircle2, ShieldCheck, UsersRound, X } from "lucide-react";
-import { createStaffAction, } from "@/app/(app)/settings/actions";
+import { createStaffAction, } from "@/spa/actions/settings";
 import { workspaceMessageText } from "./settings-shared";
 import type { SettingsPanelModel } from "./settings-model";
 export function SettingsPanelView(model: SettingsPanelModel) {

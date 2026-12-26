@@ -6,10 +6,10 @@ import { formatVnd } from '../src/lib/data.ts';
 
 const root = new URL('../', import.meta.url);
 const text = path => readFileSync(new URL(path, root), 'utf8');
-function sources(directory) {
+function sources(directory, pattern = /\.tsx$/) {
   return readdirSync(new URL(directory, root), { withFileTypes: true }).flatMap(entry => {
     const path = `${directory}/${entry.name}`;
-    return entry.isDirectory() ? sources(path) : path.endsWith('.tsx') ? [path] : [];
+    return entry.isDirectory() ? sources(path, pattern) : pattern.test(path) ? [path] : [];
   });
 }
 test('tab arrows wrap; Home and End reach boundaries; other keys keep native behavior', () => {
@@ -32,17 +32,23 @@ test('operational modals cannot regress to unfocused div backdrops', () => {
   assert.equal(native, 35);
   assert.match(text('src/modules/schedule/AppointmentControls.tsx'), /<OperationalDialog label=\{title\}[^>]*[\s\S]*?action=\{rescheduleAppointmentAction\}/);
 });
+test('screens never speak about the machinery behind them, nor show broken Vietnamese', () => {
+  const machinery = /PostgreSQL|Prisma|Database is connected|Database live|Demo mode|server console|Workspace error|Dữ liệu thật|"Ch\?|\?\?\?|\uFFFD/i;
+  // The installation guide is written for the person who runs the server.
+  for (const path of sources('src', /\.tsx?$/).filter(path => !path.startsWith('src/spa/public/'))) {
+    assert.deepEqual(text(path).split('\n').filter(line => machinery.test(line)), [], path);
+  }
+});
 test('font families use checksum-pinned complete self-hosted Vietnamese faces', () => {
   const assets = text('scripts/fetch-font-assets.mjs');
-  const manifest = text('src/app/globals.css');
-  const globals = [...manifest.matchAll(/@import "([^"]+)";/g)].map(([, file]) => readFileSync(new URL(file, new URL('src/app/globals.css', root)), 'utf8')).join('\n');
+  const manifest = text('src/styles/legacy/index.css');
+  const globals = [...manifest.matchAll(/@import "([^"]+)";/g)].map(([, file]) => readFileSync(new URL(file, new URL('src/styles/legacy/index.css', root)), 'utf8')).join('\n');
   const packageJson = JSON.parse(text('package.json'));
   assert.equal([...assets.matchAll(/sha256: "[0-9a-f]{64}"/g)].length, 5);
   assert.equal([...globals.matchAll(/@font-face/g)].length, 5);
   assert.match(globals, /--font-body: "Be Vietnam Pro"/);
   assert.match(globals, /--font-editorial: "Noto Serif"/);
-  assert.match(packageJson.scripts.build, /npm run fonts:assets/);
-  assert.doesNotMatch(text('src/app/layout.tsx'), /next\/font|bodyFont\.variable|editorialFont\.variable/);
+  assert.match(packageJson.scripts['build:spa'], /npm run fonts:assets/);
   assert.match(text('src/styles/workspace.css'), /font-synthesis: none/);
 });
 test('navigation has no stale second grouping or icon registry in the application composer', () => {
@@ -50,7 +56,7 @@ test('navigation has no stale second grouping or icon registry in the applicatio
   assert.doesNotMatch(text('src/components/AppShell.tsx'), /AppShellNavGroup/);
 });
 test('the workspace has one component set: no parallel library and no hand-rolled styled buttons', () => {
-  const files = sources('src').filter(path => !path.startsWith('src/shared/ui/') && !path.startsWith('src/app/_landing/'));
+  const files = sources('src').filter(path => !path.startsWith('src/shared/ui/') && !path.startsWith('src/spa/public/landing/'));
   assert.ok(files.length > 50);
   for (const path of files) {
     const source = text(path);

@@ -1,6 +1,5 @@
-"use client";
 import { FileText, Stethoscope, UsersRound } from "lucide-react";
-import { createClinicalNoteAction } from "@/app/(app)/clinical/actions";
+import { createClinicalNoteAction } from "@/spa/actions/clinical";
 import { Button, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { displayStatus, patientCodeFor, patientClassCodeFor, patientInitials } from "./journey-shared";

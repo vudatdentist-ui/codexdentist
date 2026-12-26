@@ -291,7 +291,8 @@ function restore(restoreArgs) {
     "-c",
     "find /data/patient-files -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && tar -xzf /tmp/patient-files.tar.gz -C /data",
   ]);
-  compose(["start", "app"]);
+  // Not `start`: an older backup has to be brought up to this version first.
+  compose(["up", "-d", "app"]);
   console.log(`Đã khôi phục backup: ${basename(backupDir)}`);
 }
 
@@ -300,7 +301,7 @@ function update() {
 
   if (image && image !== "codexdentist:local") {
     compose(["pull", "app"]);
-    compose(["up", "-d", "--no-deps", "app"]);
+    compose(["up", "-d", "app"]);
   } else {
     compose(["up", "-d", "--build", "app"]);
   }

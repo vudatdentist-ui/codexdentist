@@ -8,7 +8,7 @@ import { prescriptionGenderLabel as genderLabel } from "@/lib/patient-presentati
 import type { PatientWorkspace } from "@/lib/patient-types";
 import type { AppSession } from "@/lib/session";
 import { fetchRustJson, SpaApiError } from "../api";
-import { navigateTo, useSearchParams } from "../shims/next-navigation";
+import { navigateTo, useSearchParams } from "@/shared/navigation/router";
 
 type PrintableInvoice = {
   id: string;

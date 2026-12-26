@@ -1,7 +1,5 @@
-"use client";
-
 import { Activity, useEffect, useRef, type ReactNode } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "@/shared/navigation/router";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { resolvePatientSelection } from "./patient-selection-state";
 import { Button } from "@/shared/ui";

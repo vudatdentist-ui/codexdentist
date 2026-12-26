@@ -1,5 +1,3 @@
-"use client";
-
 import { FilterBar, WorkspaceTabs } from "@/shared/ui";
 import { StaffOverviewSection } from "./StaffOverviewSection";
 import { PendingLeaveSection } from "./PendingLeaveSection";

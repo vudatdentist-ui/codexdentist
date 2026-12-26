@@ -1,5 +1,3 @@
-"use client";
-
 import { ClipboardList, Printer, Settings } from "lucide-react";
 import { EmptyState, IconButton, PanelHeader } from "@/shared/ui";
 import type { PharmacyModel } from "./pharmacy-model";

@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useId, useRef, type ReactNode, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { IconButton } from "./Button";

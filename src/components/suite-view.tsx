@@ -1,4 +1,3 @@
-"use client";
 import { AiNativeAssistant } from "@/modules/dashboard/AiNativeAssistant";
 import { PanelRightOpen } from "lucide-react";
 import { LanguageContext } from "@/components/AppLanguage";

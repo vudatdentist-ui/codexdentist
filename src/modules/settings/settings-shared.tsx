@@ -1,4 +1,3 @@
-"use client";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { StatusPill as BaseStatusPill } from "@/shared/ui";
 import { roleLabels, type AppRole } from "@/lib/permissions";

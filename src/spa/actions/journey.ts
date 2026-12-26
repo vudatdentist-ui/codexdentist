@@ -1,14 +1,5 @@
 import { runFormAction, withNotice } from "../api";
 
-export async function updateJourneyStateAction(formData: FormData) {
-  const patientId = String(formData.get("patientId") ?? "");
-  await runFormAction("/actions/journey/updateJourneyStateAction", formData, {
-    splitFields: ["odontogramTeeth"],
-    successRedirect: () => withNotice("/journey", "journey-state-saved", { patientId }),
-    errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
-  });
-}
-
 const commentRefused: Partial<Record<number, string>> = {
   403: "journey-denied",
   413: "files-too-large",

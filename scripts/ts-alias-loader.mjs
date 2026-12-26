@@ -3,15 +3,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const sourceRoot = path.resolve(process.cwd(), "src");
-const serverOnlyStub = pathToFileURL(
-  path.resolve(process.cwd(), "scripts", "server-only-stub.mjs"),
-).href;
 
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier === "server-only") {
-    return { url: serverOnlyStub, shortCircuit: true };
-  }
-
   if (specifier.startsWith("@/")) {
     const basePath = path.resolve(sourceRoot, specifier.slice(2));
     if (!basePath.startsWith(`${sourceRoot}${path.sep}`)) {

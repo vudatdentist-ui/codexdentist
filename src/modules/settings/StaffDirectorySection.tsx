@@ -1,5 +1,3 @@
-"use client";
-
 import { UsersRound } from "lucide-react";
 import type { AppRole } from "@/lib/permissions";
 import type { StaffMember } from "@/lib/settings-types";

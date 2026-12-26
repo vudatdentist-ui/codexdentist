@@ -1,7 +1,6 @@
-"use client";
 import { Button, IconButton, OperationalDialog, WorkspaceTabs } from "@/shared/ui";
 import { LockKeyhole, X } from "lucide-react";
-import { createStaffPasswordSetupLinkAction, toggleStaffStatusAction, updateStaffProfileAction, updateStaffRoleAction } from "@/app/(app)/settings/actions";
+import { createStaffPasswordSetupLinkAction, toggleStaffStatusAction, updateStaffProfileAction, updateStaffRoleAction } from "@/spa/actions/settings";
 import type { SettingsPanelModel } from "./settings-model";
 export function StaffAccountDialog(model: Pick<SettingsPanelModel, "language" | "accountLabels" | "setSettingsModal" | "setSelectedStaffId" | "selectedStaff" | "text" | "selectedStaffIsPatient" | "staffConfigTab" | "setStaffConfigTab" | "formReady" | "selectedStaffClinicOptions" | "selectedStaffAssignmentClinicId" | "activeFormClinics" | "staffAccountRoleOptions" | "selectedStaffAssignmentRoles" | "organizationWideRoleValues" | "confirmText">) {
     const { language, accountLabels, setSettingsModal, setSelectedStaffId, selectedStaff, text, selectedStaffIsPatient, staffConfigTab, setStaffConfigTab, formReady, selectedStaffClinicOptions, selectedStaffAssignmentClinicId, activeFormClinics, staffAccountRoleOptions, selectedStaffAssignmentRoles, organizationWideRoleValues, confirmText } = model;

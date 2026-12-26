@@ -1,4 +1,3 @@
-"use client";
 import { journeyServiceCatalogCode } from "@/lib/billing-presentation";
 
 
@@ -89,7 +88,7 @@ export function workspaceMessageText(message: string | null | undefined, languag
     };
     return viMessages[message] ?? message;
 }
-export function noticeText(notice: string | null, language: Language) {
+function noticeText(notice: string | null, language: Language) {
     const notices: Record<string, Record<Language, string>> = {
         "billing-created": { vi: "Đã tạo hóa đơn.", en: "Invoice created." },
         "billing-payment-recorded": { vi: "Đã ghi nhận thanh toán.", en: "Payment recorded." },

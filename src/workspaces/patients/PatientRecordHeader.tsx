@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { formatVnd, type Patient } from "@/lib/data";

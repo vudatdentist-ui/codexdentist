@@ -1,7 +1,5 @@
-"use client";
-
 import { Trash2, WalletCards } from "lucide-react";
-import { deleteCompensationPolicyAction } from "@/app/(app)/services/actions";
+import { deleteCompensationPolicyAction } from "@/spa/actions/services";
 import { EmptyState, IconButton, PanelHeader } from "@/shared/ui";
 import { StatusPill, servicePolicyShareWarning } from "./services-shared";
 import type { ServicesModel } from "./services-model";

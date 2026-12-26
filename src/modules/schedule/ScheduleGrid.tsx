@@ -1,5 +1,3 @@
-"use client";
-
 import { Plus } from "lucide-react";
 import type { CSSProperties } from "react";
 import type { Language } from "@/components/AppLanguage";

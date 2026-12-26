@@ -1,8 +1,6 @@
-"use client";
-
 import { Building2, WalletCards } from "lucide-react";
-import Link from "next/link";
-import { createPayrollRunFromAccrualsAction, importPayrollPoliciesAction, updatePayrollPolicyAction } from "@/app/(app)/staff/actions";
+import Link from "@/shared/navigation/Link";
+import { createPayrollRunFromAccrualsAction, importPayrollPoliciesAction, updatePayrollPolicyAction } from "@/spa/actions/staff";
 import { MoneyInput } from "@/components/MoneyInput";
 import { formatVnd } from "@/lib/data";
 import { Button, DataTable, MetricCard, PanelHeader } from "@/shared/ui";

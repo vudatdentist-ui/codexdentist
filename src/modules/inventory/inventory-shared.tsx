@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import type { InventoryWorkspace } from "@/lib/inventory-types";

@@ -1,15 +1,13 @@
-"use client";
-
 import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { Activity, ClipboardList, FileText, UsersRound, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useMemo, useState } from "react";
 import {
   assignLearningContentAction,
   createLearningContentAction,
   updateLearningEnrollmentStatusAction,
-} from "@/app/(app)/learning/actions";
+} from "@/spa/actions/learning";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Clinic } from "@/lib/data";

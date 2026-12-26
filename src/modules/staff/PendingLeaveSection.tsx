@@ -1,7 +1,5 @@
-"use client";
-
 import { FileText } from "lucide-react";
-import { updateLeaveRequestStatusAction } from "@/app/(app)/staff/actions";
+import { updateLeaveRequestStatusAction } from "@/spa/actions/staff";
 import { EmptyState, PanelHeader } from "@/shared/ui";
 import { uiText } from "./staff-payroll-shared";
 import type { StaffPayrollModel } from "./staff-payroll-model";

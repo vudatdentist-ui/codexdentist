@@ -1,5 +1,3 @@
-"use client";
-
 import { useDentalSuiteModel } from "./suite-model";
 import { DentalSuiteView } from "./suite-view";
 

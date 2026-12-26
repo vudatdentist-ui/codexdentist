@@ -46,11 +46,10 @@ jobs:
       - name: Install Node dependencies for Prisma migrations and seed
         run: npm ci --include=dev --no-audit --no-fund
 
-      - name: Verify API contracts, 100% Rust route coverage, and frontend adapter
+      - name: Verify API contracts and Rust route coverage
         run: |
           npm run contracts:verify
           node scripts/verify-rust-coverage.mjs
-          npm run test:rust-adapter
 
       - name: Deploy Prisma migrations and seed PostgreSQL 17
         run: |
@@ -78,137 +77,6 @@ jobs:
       - name: Audit Rust dependencies
         working-directory: rust-api
         run: cargo audit
-
-  g5-shadow-e2e:
-    needs: rust-api
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: codexdentist
-          POSTGRES_PASSWORD: codexdentist
-          POSTGRES_DB: codexdentist
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U codexdentist -d codexdentist"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql://codexdentist:codexdentist@127.0.0.1:5432/codexdentist?schema=public
-      APP_BASE_URL: http://127.0.0.1:3000
-      AUTH_SECRET: ci-only-auth-secret-with-at-least-32-characters
-      JOB_SECRET: ci-only-job-secret-with-at-least-32-characters
-      DEPLOYMENT_MODE: self-hosted
-      PATIENT_FILE_STORAGE_DRIVER: local
-      SESSION_COOKIE_SECURE: "false"
-      TRUSTED_PROXY_PROVIDER: reverse-proxy
-      TRIAL_SIGNUP_ENABLED: "true"
-      CARGO_NET_RETRY: "5"
-      CARGO_TERM_COLOR: always
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install Node dependencies and Playwright Chromium
-        run: |
-          npm ci --include=dev --no-audit --no-fund
-          npx playwright install --with-deps chromium
-
-      - name: Deploy Prisma migrations and seed PostgreSQL 17
-        run: |
-          npx prisma migrate deploy
-          npx prisma db seed
-          node scripts/seed-operational-libraries.mjs
-        env:
-          NODE_ENV: test
-
-      - name: Install Rust stable and build release binary
-        run: |
-          rustup update stable --no-self-update
-          rustup default stable
-          cargo build --manifest-path rust-api/Cargo.toml --release
-
-      - name: Build Next.js production bundle
-        run: npm run build
-        env:
-          NODE_ENV: production
-
-      - name: G5 Shadow Verification (Differential Parity + Full Playwright E2E on Rust + Perf/RAM + Rollback Drill)
-        shell: bash
-        env:
-          NODE_ENV: test
-        run: |
-          set -euo pipefail
-          ./rust-api/target/release/codexdentist-api > /tmp/rust-api.log 2>&1 &
-          RUST_PID=$!
-          trap 'kill $RUST_PID ${NEXT_PID:-} 2>/dev/null || true' EXIT
-
-          for i in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:8080/api/v1/health > /dev/null; then
-              break
-            fi
-            sleep 1
-          done
-          curl --fail --silent http://127.0.0.1:8080/api/v1/readiness
-
-          echo "=== 1. Differential Parity (26 workspace checks: Next.js/Prisma vs Rust API) ==="
-          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
-            --experimental-transform-types \
-            --experimental-loader ./scripts/ts-alias-loader.mjs \
-            scripts/g5-differential-parity.mjs
-
-          echo "=== 2. Boot Next.js UI backed 100% by Rust API (CODEX_RUST_API_MODULES=all) ==="
-          CODEX_RUST_API_URL=http://127.0.0.1:8080 \
-          CODEX_RUST_API_MODULES=all \
-          NODE_ENV=production \
-          node server.cjs > /tmp/next-app.log 2>&1 &
-          NEXT_PID=$!
-
-          for i in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:3000/api/health > /dev/null; then
-              break
-            fi
-            sleep 1
-          done
-
-          echo "=== 3. Performance & RAM Benchmark (Node.js vs Rust release binary) ==="
-          RUST_PID=$RUST_PID NEXT_PID=$NEXT_PID node scripts/g5-perf-benchmark.mjs
-
-          echo "=== 4. Full Playwright Browser QA Suite (UI powered by Rust API) ==="
-          npm run test:seed-users
-
-          echo "=== 5. G6 Cutover Script Syntax & Ledger Reconciliation Check ==="
-          bash -n deploy/vps/cutover.sh
-          bash -n deploy/vps/rollback.sh
-          RUST_API_URL=http://127.0.0.1:8080 node scripts/g6-reconcile-check.mjs
-
-          echo "=== 6. Rollback Drill (Write via Rust -> Stop Rust -> Reboot Next.js pure Node) ==="
-          G5_PASSWORD=CodexSmoke2026! node scripts/g5-rollback-drill.mjs write-via-rust
-          kill $RUST_PID || true
-          wait $RUST_PID 2>/dev/null || true
-          kill $NEXT_PID || true
-          wait $NEXT_PID 2>/dev/null || true
-
-          CODEX_RUST_API_MODULES="" \
-          NODE_ENV=production \
-          node server.cjs > /tmp/next-rollback.log 2>&1 &
-          NEXT_PID=$!
-          for i in $(seq 1 40); do
-            if curl --fail --silent http://127.0.0.1:3000/api/health > /dev/null; then
-              break
-            fi
-            sleep 1
-          done
-          G5_PASSWORD=CodexSmoke2026! node scripts/g5-rollback-drill.mjs verify-rollback
 
   g7-standalone-e2e:
     needs: rust-api
@@ -422,15 +290,25 @@ jobs:
       - name: Build and start the production image
         run: |
           docker build -f deploy/Dockerfile.rust-standalone -t codexdentist-standalone:ci .
-          docker run --detach --name standalone --network host --user 10001 --read-only --cap-drop ALL \
-            --tmpfs /data/patient-files:uid=10001,gid=10001,mode=0700 \
-            --env DATABASE_URL --env AUTH_SECRET --env JOB_SECRET --env SESSION_COOKIE_SECURE \
-            --env DEPLOYMENT_MODE --env TRUSTED_PROXY_PROVIDER --env PATIENT_FILE_STORAGE_DRIVER \
-            --env APP_BASE_URL=https://codexdentist.test --env BIND_ADDR=127.0.0.1:8082 codexdentist-standalone:ci
-          for attempt in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:8082/api/v1/readiness && break; sleep 1; done
+          # Hosted: patient files must be on a kept, private volume of the service's own.
+          docker volume create files
+          docker run --rm --user 0 --volume files:/data/patient-files --entrypoint sh codexdentist-standalone:ci \
+            -c 'chown 10001:10001 /data/patient-files && chmod 0700 /data/patient-files'
+          start() {
+            docker run --detach --name standalone --network host --user 10001 --read-only --cap-drop ALL "$@" \
+              --env DATABASE_URL --env AUTH_SECRET --env JOB_SECRET --env TRUSTED_PROXY_PROVIDER \
+              --env DEPLOYMENT_MODE=hosted --env APP_BASE_URL=https://codexdentist.test --env BIND_ADDR=127.0.0.1:8082 codexdentist-standalone:ci
+            for attempt in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:8082/api/v1/health && return; sleep 1; done
+            docker logs standalone; return 1
+          }
+          start --volume files:/data/patient-files
           curl -fsS http://127.0.0.1:8082/api/v1/readiness
           curl -fsS http://127.0.0.1:8082/docs | grep -q '<h1'
           curl -fsS http://127.0.0.1:8082/login | grep -q '/assets/index-'
+          docker rm --force standalone
+          start --tmpfs /data/patient-files:uid=10001,gid=10001,mode=0700
+          test "$(curl -s -o /tmp/refused.json -w '%{http_code}' http://127.0.0.1:8082/api/v1/readiness)" = 503
+          jq -e '.checks[] | select(.name == "private-files" and .status != "ok")' /tmp/refused.json
           docker rm --force standalone
 
       - name: Server log

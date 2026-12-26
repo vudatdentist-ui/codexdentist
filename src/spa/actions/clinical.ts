@@ -18,11 +18,3 @@ export async function lockClinicalNoteAction(formData: FormData) {
     errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
   });
 }
-
-export async function amendClinicalNoteAction(formData: FormData) {
-  const patientId = String(formData.get("patientId") ?? "");
-  await runFormAction("/actions/clinical/amendClinicalNoteAction", formData, {
-    successRedirect: () => withNotice("/journey", "clinical-note-amended", { patientId }),
-    errorRedirect: () => withNotice("/journey", "journey-database", { patientId }),
-  });
-}

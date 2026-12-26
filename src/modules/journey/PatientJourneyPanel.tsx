@@ -1,4 +1,3 @@
-"use client";
 import { PatientSelectionBoundary } from "@/workspaces/patients/PatientSelectionBoundary";
 import { usePatientJourneyPanelModel } from "./journey-model";
 import { PatientJourneyPanelView } from "./journey-view";

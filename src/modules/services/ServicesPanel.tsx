@@ -1,5 +1,3 @@
-"use client";
-
 import { ClipboardList, WalletCards } from "lucide-react";
 import { Button, FilterBar, MetricCard, WorkspaceTabs } from "@/shared/ui";
 import { ServiceCreateDialog } from "./ServiceCreateDialog";

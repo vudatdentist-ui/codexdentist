@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import type { Clinic, Patient } from "@/lib/data";
 import { PatientRecordHeader } from "@/workspaces/patients/PatientRecordHeader";

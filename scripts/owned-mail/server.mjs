@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import { openMailStore } from './store.mjs';
 import { createOwnedMailService } from './service.mjs';
 import { safeEmailAddress } from './protocol.mjs';
+import { hasDurableMount } from './durable-mount.mjs';
 
 process.umask(0o077);
 function privateFile(name){
@@ -16,7 +17,6 @@ try {
   if(!root||!path.isAbsolute(root)||process.platform!=='linux'||!process.getuid?.()||realpathSync(root)!==root)throw Error('mail-volume-invalid');
   const info=lstatSync(root);
   if(!info.isDirectory()||info.uid!==process.getuid()||(info.mode&0o777)!==0o700)throw Error('mail-volume-invalid');
-  const {hasDurableMount}=await import('../../src/infrastructure/patient-files/durable-root.ts');
   if(!hasDurableMount(root,readFileSync('/proc/self/mountinfo','utf8')))throw Error('mail-volume-invalid');
   const secret=privateFile('OWNED_MAIL_SIGNING_SECRET_FILE').toString('utf8').trim();
   const encryptionKey=Buffer.from(privateFile('OWNED_MAIL_ENCRYPTION_KEY_FILE').toString('utf8').trim(),'base64');

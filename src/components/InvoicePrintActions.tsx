@@ -1,7 +1,5 @@
-"use client";
-
 import { ArrowLeft, Download, Printer } from "lucide-react";
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { Button } from "@/shared/ui";
 
 export function InvoicePrintActions() {

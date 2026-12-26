@@ -448,6 +448,42 @@ mod tests {
     }
 
     #[test]
+    fn the_published_permission_table_is_the_one_enforced() {
+        let table = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts/permissions.csv"),
+        )
+        .unwrap();
+        let mut lines = table
+            .lines()
+            .map(|line| line.split(',').collect::<Vec<_>>());
+        let roles: Vec<AppRole> = lines.next().unwrap()[2..]
+            .iter()
+            .map(|role| AppRole::from_db_str(role).unwrap())
+            .collect();
+        assert_eq!(roles.len(), ALL_ROLES.len());
+
+        let key = |name: String| name.replace(['.', '-'], "").to_lowercase();
+        let mut enforced: std::collections::BTreeMap<_, _> = ALL_VIEWS
+            .iter()
+            .map(|view| (("view", key(format!("{view:?}"))), view.allowed_roles()))
+            .chain(
+                ALL_ACTIONS
+                    .iter()
+                    .map(|act| (("action", key(format!("{act:?}"))), act.allowed_roles())),
+            )
+            .collect();
+        for line in lines {
+            let allowed = enforced
+                .remove(&(line[0], key(line[1].to_owned())))
+                .unwrap_or_else(|| panic!("the server has no {} {}", line[0], line[1]));
+            for (role, cell) in roles.iter().zip(&line[2..]) {
+                assert_eq!(*cell == "1", allowed.contains(role), "{} {role:?}", line[1]);
+            }
+        }
+        assert!(enforced.is_empty(), "missing from the table: {enforced:?}");
+    }
+
+    #[test]
     fn exhaustive_view_matrix_matches_spec() {
         assert_eq!(ALL_ROLES.len(), 8);
         assert_eq!(ALL_VIEWS.len(), 22);

@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { useAppLanguage } from "@/components/AppLanguage";
 
 const labels = {

@@ -1,7 +1,5 @@
-"use client";
-
 import { X } from "lucide-react";
-import { createInventoryItemAction, createInventoryItemGroupAction, createInventorySupplierAction, createInventoryTagAction, createPurchaseOrderAction, receivePurchaseOrderAction, recordInventoryMovementAction, updateEquipmentAssetAction, updateInventoryItemAction } from "@/app/(app)/inventory/actions";
+import { createInventoryItemAction, createInventoryItemGroupAction, createInventorySupplierAction, createInventoryTagAction, createPurchaseOrderAction, receivePurchaseOrderAction, recordInventoryMovementAction, updateEquipmentAssetAction, updateInventoryItemAction } from "@/spa/actions/inventory";
 import { MoneyInput } from "@/components/MoneyInput";
 import { formatVnd } from "@/lib/data";
 import { Button, IconButton, OperationalDialog } from "@/shared/ui";

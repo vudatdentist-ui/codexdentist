@@ -1,16 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { request } from 'node:https';
 import { ownedMailFixture } from './owned-mail-fixture.mjs';
+import * as client from './owned-mail-client.mjs';
 import { mailSignature } from './owned-mail/protocol.mjs';
-const {load}=createRequire(import.meta.url)('./audit-source-loader.cjs');
 
 test('actual TLS gateway/SMTP confirms one recipient, detects lost acknowledgements and never replays uncertain mail',async()=>{
   const fixture=await ownedMailFixture();
   try{
-    const client=load('src/integrations/owned-mail/client.ts',{}, {fetch:fixture.trustedFetch});
-    const config={baseUrl:fixture.baseUrl,secret:fixture.secret,from:fixture.from};
+    const config={fetch:fixture.trustedFetch,baseUrl:fixture.baseUrl,secret:fixture.secret,from:fixture.from};
     const input={id:'synthetic',organizationId:'org',recipient:'recipient@example.test',subject:'Khôi phục tài khoản',
       body:'Synthetic one-time link: https://codexdentist.test/reset-password?token=PRIVATE-SYNTHETIC',templateKey:'PASSWORD_RESET',expiresAt:Date.now()+60_000};
     const outcomes=await Promise.all([client.deliverOwnedMail(config,input),client.deliverOwnedMail(config,input)]);

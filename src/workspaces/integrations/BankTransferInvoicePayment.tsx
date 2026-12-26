@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useId, useRef, useState } from "react";
 import type { BankTransferInstructions } from "@/features/integrations/bank-transfer";
 import { MAX_BANK_TRANSFER_VND } from "@/domains/revenue/bank-transfer";

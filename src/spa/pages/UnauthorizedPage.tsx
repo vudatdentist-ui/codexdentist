@@ -4,7 +4,7 @@ import { permittedHomeView } from "@/lib/permissions";
 import type { AppSession } from "@/lib/session";
 import { fetchRustJson, SpaApiError } from "../api";
 import { getCachedSession, setCachedSession } from "../session-cache";
-import { navigateTo } from "../shims/next-navigation";
+import { navigateTo } from "@/shared/navigation/router";
 
 export function SpaUnauthorizedPage() {
   const [session, setSession] = useState(getCachedSession);

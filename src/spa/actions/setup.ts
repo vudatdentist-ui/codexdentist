@@ -1,5 +1,5 @@
 import { formDataToPayload, postRustAction } from "../api";
-import { navigateTo } from "../shims/next-navigation";
+import { navigateTo } from "@/shared/navigation/router";
 
 export async function completeFirstRunSetupAction(formData: FormData) {
   const payload = formDataToPayload(formData);

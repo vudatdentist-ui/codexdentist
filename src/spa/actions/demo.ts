@@ -1,5 +1,5 @@
 import { postRustAction } from "../api";
-import { navigateTo } from "../shims/next-navigation";
+import { navigateTo } from "@/shared/navigation/router";
 
 export async function startDemoWorkspaceAction() {
   const result = await postRustAction<{ redirectUrl?: string }>(

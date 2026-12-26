@@ -1,8 +1,6 @@
-"use client";
-
 import { FileText, WalletCards } from "lucide-react";
-import Link from "next/link";
-import { approvePayrollRunAction, markPayrollRunPaidAction, voidPayrollRunAction } from "@/app/(app)/staff/actions";
+import Link from "@/shared/navigation/Link";
+import { approvePayrollRunAction, markPayrollRunPaidAction, voidPayrollRunAction } from "@/spa/actions/staff";
 import { formatVnd } from "@/lib/data";
 import { EmptyState, PanelHeader } from "@/shared/ui";
 import { StatusPill, displayStatus, formatServiceInstanceCode, uiText } from "./staff-payroll-shared";

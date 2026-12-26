@@ -39,7 +39,7 @@ const admin=new Client({connectionString:source.toString()});let created=false,d
  const form=page.locator('#chart-comment');await form.waitFor();
  await form.locator('textarea').fill('Synthetic private file acceptance');
  const pdf=Buffer.from('%PDF-1.7\nSynthetic private file acceptance\n%%EOF\n');
- const png=await require('sharp')({create:{width:320,height:160,channels:3,background:'#327f73'}}).png().toBuffer();
+ const png=await require('node:fs/promises').readFile('public/icons/codexmed-192.png');
  await form.locator('input[type=file]').setInputFiles([{name:'synthetic-private.pdf',mimeType:'application/pdf',buffer:pdf},{name:'synthetic-image.png',mimeType:'image/png',buffer:png}]);
  await form.locator('button[type=submit]').click();await page.waitForURL(/notice=journey-comment-created/);
  const files=await db.patientFile.findMany({where:{organizationId:primary.org.id}});assert.equal(files.length,2);

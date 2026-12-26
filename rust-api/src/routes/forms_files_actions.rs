@@ -2043,6 +2043,36 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_link_inside_the_private_folder_cannot_redirect_a_read_or_a_write() {
+        use std::os::unix::fs::symlink;
+        let base = std::env::temp_dir().join(generate_id("test_link_").unwrap());
+        let (root, outside) = (base.join("private"), base.join("outside"));
+        fs::create_dir_all(root.join("org_1")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("untouched.txt"), "synthetic").unwrap();
+        symlink(&outside, root.join("org_1/linked")).unwrap();
+        symlink(outside.join("untouched.txt"), root.join("org_1/file.txt")).unwrap();
+
+        for key in [
+            "org_1/linked/injected.pdf",
+            "org_1/linked",
+            "org_1/file.txt",
+        ] {
+            assert!(write_private_local_file(&root, key, b"%PDF-1.7").is_err());
+        }
+        for key in ["org_1/linked/untouched.txt", "org_1/file.txt"] {
+            assert!(read_private_local_file(&root, key).is_err());
+        }
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
+        assert_eq!(
+            fs::read(outside.join("untouched.txt")).unwrap(),
+            b"synthetic"
+        );
+        fs::remove_dir_all(&base).unwrap();
+    }
+
     #[test]
     fn virus_scan_policy_blocks_quarantined_and_unscanned_for_non_admins() {
         let dentist = auth_for_role(AppRole::Dentist);

@@ -1,5 +1,3 @@
-"use client";
-
 import { useSettingsPanelModel } from "./settings-model";
 import { SettingsPanelView } from "./settings-view";
 

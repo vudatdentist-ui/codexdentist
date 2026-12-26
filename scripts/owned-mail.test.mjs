@@ -8,6 +8,7 @@ import { Worker } from 'node:worker_threads';
 import { DatabaseSync } from 'node:sqlite';
 import { openMailStore } from './owned-mail/store.mjs';
 import { authenticateMailRequest, mailSignature, parseMailEnvelope, fingerprint } from './owned-mail/protocol.mjs';
+import { hasDurableMount } from './owned-mail/durable-mount.mjs';
 
 const now=Date.now(),sender='no-reply@example.test',secret='synthetic-owned-mail-signing-key-at-least-32-characters';
 const envelope=(id='notification')=>({id,organizationId:'org',channel:'EMAIL',from:sender,recipient:'recipient@example.test',subject:'Kiểm tra miễn phí',
@@ -100,3 +101,12 @@ test('expired reservations cannot send and damaged encrypted payloads become unc
   assert.equal(observer.prepare('SELECT count(*) AS n FROM mail_jobs WHERE sealed_payload IS NOT NULL').get().n,0);
  }finally{observer.close();}
 }));
+
+test('the mail volume must be mounted exactly there on a filesystem that is kept',()=>{
+  const row=type=>`12 1 8:1 /vol /data/mail rw - ${type} /dev/disk rw`;
+  assert.equal(hasDurableMount('/data/mail',row('ext4')),true);
+  for(const type of ['overlay','tmpfs','ramfs','squashfs'])assert.equal(hasDurableMount('/data/mail',row(type)),false);
+  assert.equal(hasDurableMount('/data/mail','12 1 8:1 / /data rw - ext4 /dev/disk rw'),false);
+  assert.equal(hasDurableMount('/data/mail','malformed'),false);
+  assert.equal(hasDurableMount('/data/private mail','12 1 8:1 / /data/private\\040mail rw - ext4 /dev/disk rw'),true);
+});

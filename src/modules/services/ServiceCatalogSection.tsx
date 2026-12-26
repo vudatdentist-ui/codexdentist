@@ -1,5 +1,3 @@
-"use client";
-
 import { ClipboardList } from "lucide-react";
 import { DataTable, PanelHeader } from "@/shared/ui";
 import type { ServicesModel } from "./services-model";

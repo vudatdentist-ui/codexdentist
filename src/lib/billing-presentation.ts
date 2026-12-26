@@ -19,7 +19,7 @@ export function receiptMethodLabel(method: JourneyReceiptMethod, language: Langu
     return labels[method];
 }
 
-export function normalizeCodeText(value: string) {
+function normalizeCodeText(value: string) {
     return value
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
@@ -29,7 +29,7 @@ export function normalizeCodeText(value: string) {
         .trim();
 }
 
-export const legacyServiceCatalogCodes: Record<string, string> = {
+const legacyServiceCatalogCodes: Record<string, string> = {
     [normalizeCodeText("Cạo vôi và đánh bóng")]: "LCR",
     [normalizeCodeText("Scaling and polishing")]: "LCR",
     [normalizeCodeText("Phục hình mão sứ")]: "MSU",
@@ -38,7 +38,7 @@ export const legacyServiceCatalogCodes: Record<string, string> = {
     [normalizeCodeText("Orthodontics")]: "CHN",
 };
 
-export function serviceCatalogCodeFromName(serviceName: string) {
+function serviceCatalogCodeFromName(serviceName: string) {
     const normalizedName = normalizeCodeText(serviceName);
     const legacyCode = legacyServiceCatalogCodes[normalizedName];
     if (legacyCode) {

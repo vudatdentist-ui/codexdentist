@@ -1,5 +1,3 @@
-"use client";
-
 import { Activity, ClipboardList } from "lucide-react";
 import { EmptyState, PanelHeader, RecordTile } from "@/shared/ui";
 import { displayStatus } from "./inventory-shared";

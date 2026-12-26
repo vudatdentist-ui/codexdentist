@@ -1,5 +1,3 @@
-"use client";
-
 import { CalendarDays } from "lucide-react";
 import { InventoryAttentionList, InventoryStockSection } from "./InventoryStockSection";
 import { formatVnd } from "@/lib/data";

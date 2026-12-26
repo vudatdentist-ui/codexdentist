@@ -1,8 +1,8 @@
 import { defaultViewForRole, viewRoutes } from "@/lib/permissions";
 import type { AppSession } from "@/lib/session";
-import { withPasskey } from "../passkeys";
+import { withPasskey } from "./passkeys";
 import { formDataToPayload, postRustAction } from "../api";
-import { navigateTo } from "../shims/next-navigation";
+import { navigateTo } from "@/shared/navigation/router";
 
 function safeNextPath(fallback: string): string {
   if (typeof window === "undefined") return fallback;

@@ -1,7 +1,5 @@
-"use client";
-
 import { Activity, ClipboardList, X } from "lucide-react";
-import { createMedicationAction, createPrescriptionTemplateAction } from "@/app/(app)/pharmacy/actions";
+import { createMedicationAction, createPrescriptionTemplateAction } from "@/spa/actions/pharmacy";
 import { displayMedicationName as pharmacyMedicationDisplayName } from "@/lib/medication-presentation";
 import { Button, IconButton, OperationalDialog } from "@/shared/ui";
 import { mergePharmacyDirections } from "./pharmacy-shared";

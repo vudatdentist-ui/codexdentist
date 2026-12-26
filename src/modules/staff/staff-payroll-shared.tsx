@@ -1,5 +1,3 @@
-"use client";
-
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { padCodeNumber } from "@/lib/patient-presentation";
 import { StatusPill as BaseStatusPill } from "@/shared/ui";

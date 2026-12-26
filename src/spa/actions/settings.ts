@@ -98,34 +98,6 @@ export async function toggleChairStatusAction(formData: FormData) {
   });
 }
 
-export async function createChainAction(formData: FormData) {
-  await runFormAction("/actions/settings/createChainAction", formData, {
-    basePath: "/settings",
-    successRedirect: setupNotice("settings-chain-created"),
-    errorNotice: "settings-database",
-    statusNotices: { ...refused, 400: "settings-chain-missing" },
-  });
-}
-
-export async function updateChainAction(formData: FormData) {
-  await runFormAction("/actions/settings/updateChainAction", formData, {
-    basePath: "/settings",
-    successNotice: "settings-chain-updated",
-    errorNotice: "settings-database",
-    statusNotices: { ...refused, 400: "settings-chain-missing", 404: "settings-chain-not-found" },
-  });
-}
-
-export async function toggleChainStatusAction(formData: FormData) {
-  await runFormAction("/actions/settings/toggleChainStatusAction", formData, {
-    basePath: "/settings",
-    successNotice: (_data, formData) =>
-      formData.get("active") === "true" ? "settings-chain-activated" : "settings-chain-deactivated",
-    errorNotice: "settings-database",
-    statusNotices: refused,
-  });
-}
-
 export async function updateStaffRoleAction(formData: FormData) {
   await runFormAction("/actions/settings/updateStaffRoleAction", formData, {
     arrayFields: ["assignmentRoles"],

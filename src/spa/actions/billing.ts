@@ -89,13 +89,6 @@ export async function recordInvoiceRefundAction(formData: FormData) {
   });
 }
 
-export async function createPaymentPlanReminderAction(formData: FormData) {
-  await runFormAction("/actions/billing/createPaymentPlanReminderAction", formData, {
-    successNotice: "billing-reminder-created",
-    ...refusedAs("billing-patient-not-found"),
-  });
-}
-
 export async function createPaymentPlanAction(formData: FormData) {
   await runFormAction("/actions/billing/createPaymentPlanAction", formData, {
     numberFields: ["installmentCount", "intervalDays"],

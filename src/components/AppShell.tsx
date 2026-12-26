@@ -1,10 +1,8 @@
-"use client";
-
 import { Bell, ChevronDown, LogOut, Menu, Search, UserRound } from "lucide-react";
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { useEffect, useState, type ReactNode } from "react";
 import { PasskeySettings } from "./PasskeySettings";
-import { logoutAction } from "@/app/(app)/actions";
+import { logoutAction } from "@/spa/actions/app";
 import { WorkspaceNotifications, useNotificationReadState } from "@/components/WorkspaceNotifications";
 import { viewRoutes, type ViewKey } from "@/lib/permissions";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";

@@ -1,8 +1,6 @@
-"use client";
-
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { useEffect, useState } from "react";
-import { logoutAction } from "@/app/(app)/actions";
+import { logoutAction } from "@/spa/actions/app";
 import type { Language } from "@/components/AppLanguage";
 import { viewRoutes, type ViewKey } from "@/lib/permissions";
 import { languageStorageKey } from "@/shared/browser/preferences";

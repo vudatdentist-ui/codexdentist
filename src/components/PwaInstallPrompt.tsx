@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/shared/navigation/router";
 import { Download, X } from "lucide-react";
 
 type BeforeInstallPromptEvent = Event & {

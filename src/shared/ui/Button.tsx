@@ -9,7 +9,7 @@ const variantClass: Record<ButtonVariant, string> = {
 };
 
 /** The class list of a button, for links that must look like one. */
-export function buttonClass(variant: ButtonVariant = "secondary", compact = false, className?: string) {
+function buttonClass(variant: ButtonVariant = "secondary", compact = false, className?: string) {
   return [variantClass[variant], compact && "compact-button", className].filter(Boolean).join(" ");
 }
 

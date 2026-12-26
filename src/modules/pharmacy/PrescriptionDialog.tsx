@@ -1,7 +1,5 @@
-"use client";
-
 import { Activity, CheckCircle2, ClipboardList, FileText, Trash2, X } from "lucide-react";
-import { createPrescriptionAction } from "@/app/(app)/pharmacy/actions";
+import { createPrescriptionAction } from "@/spa/actions/pharmacy";
 import { PatientSearchCombobox } from "@/components/PatientSearchCombobox";
 import { displayMedicationName as pharmacyMedicationDisplayName } from "@/lib/medication-presentation";
 import { normalizeSearchText } from "@/shared/search";

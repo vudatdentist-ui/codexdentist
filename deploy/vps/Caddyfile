@@ -11,19 +11,9 @@ codexdentist.com, *.codexdentist.com {
         -Server
     }
 
-    # Direct JSON API & binary downloads to Rust Axum binary
-    handle /api/v1/* {
-        reverse_proxy 127.0.0.1:8080 {
-            header_up X-Forwarded-Proto https
-            header_up X-Forwarded-Host {host}
-        }
-    }
-
-    # Web UI (G6: Next.js backed by CODEX_RUST_API_MODULES=all; G7: switch upstream to 127.0.0.1:8080)
-    handle {
-        reverse_proxy 127.0.0.1:3000 {
-            header_up X-Forwarded-Proto https
-            header_up X-Forwarded-Host {host}
-        }
+    # The one Rust service answers for the screens, the API and the files.
+    reverse_proxy 127.0.0.1:8080 {
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-Host {host}
     }
 }

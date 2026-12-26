@@ -1,5 +1,3 @@
-"use client";
-
 import { Search } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { normalizeSearchText, patientCodeFor, patientSearchDisplayLabel, type PatientSearchRecord } from "./patient-search";

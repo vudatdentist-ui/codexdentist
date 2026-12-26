@@ -1,5 +1,3 @@
-"use client";
-
 import { Building2, WalletCards } from "lucide-react";
 import { formatVnd } from "@/lib/data";
 import { EmptyState, PanelHeader, RecordTile } from "@/shared/ui";

@@ -61,20 +61,22 @@ Backup gồm bản sao PostgreSQL và kho tệp bệnh nhân. Luôn giữ thêm 
 
 ### Phát triển và đóng góp
 
+Giao diện viết bằng React (`src`), máy chủ viết bằng Rust (`rust-api`). Cần Node.js 22, Rust và Docker.
+
 ```bash
 docker compose up -d
-npm install
-npm run prisma:generate
-npm run prisma:migrate
+npm ci
+cargo run --manifest-path rust-api/Cargo.toml
 npm run dev
 ```
 
-Mở `http://127.0.0.1:3000`. Trước khi gửi thay đổi:
+Biến môi trường cho máy chủ và cách tạo cơ sở dữ liệu nằm ở mục Local Development của [docs/OPERATIONS.md](docs/OPERATIONS.md). Mở `http://127.0.0.1:5173`. Trước khi gửi thay đổi:
 
 ```bash
 npm run encoding:check
-npm run typecheck
+npm run lint
 npm run build
+cargo test --manifest-path rust-api/Cargo.toml --lib
 ```
 
 Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi tạo pull request. Không đưa thông tin đăng nhập, database dump, dữ liệu bệnh nhân thật hoặc ảnh chụp phòng khám thật lên issue hay pull request.
@@ -101,9 +103,9 @@ See [docs/OPERATIONS.md](docs/OPERATIONS.md) for backup, restore, update, produc
 
 - PostgreSQL is the canonical data store.
 - Operational data is scoped by `organizationId`; clinic data also respects accessible clinic IDs.
-- Permissions are enforced in server loaders and actions.
+- Permissions and business rules are enforced by the Rust service.
 - Patient files are protected records, never public assets.
-- Hosted deployments require HTTPS, private R2 storage, strong secrets, and external backups.
+- Hosted deployments require HTTPS, a private patient-file volume, strong secrets, and external backups.
 - Self-hosted deployments may use protected local volumes.
 
 Engineering context is kept in [AGENTS.md](AGENTS.md), [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md), and [docs/QA_PLAYBOOK.md](docs/QA_PLAYBOOK.md).

@@ -1,7 +1,5 @@
-"use client";
-
 import { Trash2, X } from "lucide-react";
-import { addServiceMaterialAction, addServiceStepAction, deleteServiceCatalogItemAction, updateServiceCatalogItemAction, updateServiceStepAction } from "@/app/(app)/services/actions";
+import { addServiceMaterialAction, addServiceStepAction, deleteServiceCatalogItemAction, updateServiceCatalogItemAction, updateServiceStepAction } from "@/spa/actions/services";
 import { MoneyInput } from "@/components/MoneyInput";
 import { Button, IconButton, OperationalDialog, WorkspaceTabs } from "@/shared/ui";
 import { displayStatus } from "./services-shared";

@@ -1,10 +1,9 @@
-"use client";
 import { normalizeSearchText } from "@/shared/search";
 
 
 import { MessageSquareText, Trash2 } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { addCommunityCommentAction, createCommunityPostAction, deleteCommunityPostAction } from "@/app/(app)/community/actions";
+import { useSearchParams } from "@/shared/navigation/router";
+import { addCommunityCommentAction, createCommunityPostAction, deleteCommunityPostAction } from "@/spa/actions/community";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { Button, EmptyState, IconButton, PanelHeader } from "@/shared/ui";

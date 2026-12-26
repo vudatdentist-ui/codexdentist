@@ -1,6 +1,5 @@
-"use client";
 import { Activity, WalletCards } from "lucide-react";
-import { createJourneyTreatmentServicesAction, } from "@/app/(app)/journey/actions";
+import { createJourneyTreatmentServicesAction, } from "@/spa/actions/journey";
 import { PatientOdontogramEditor } from "@/components/PatientOdontogramEditor";
 import { Button, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";

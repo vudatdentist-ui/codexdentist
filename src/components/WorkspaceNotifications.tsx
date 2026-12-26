@@ -1,8 +1,6 @@
-"use client";
-
-import Link from "next/link";
+import Link from "@/shared/navigation/Link";
 import { useEffect, useState } from "react";
-import { createInAppNotificationAction } from "@/app/(app)/notifications/actions";
+import { createInAppNotificationAction } from "@/spa/actions/notifications";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
 import type { StoryLanguage } from "@/workspaces/workspace-story";
 import { Button } from "@/shared/ui";

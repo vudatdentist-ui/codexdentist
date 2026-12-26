@@ -1,5 +1,3 @@
-"use client";
-
 import { FileText, Settings } from "lucide-react";
 import { displayMedicationName as pharmacyMedicationDisplayName } from "@/lib/medication-presentation";
 import { EmptyState, IconButton, PanelHeader } from "@/shared/ui";

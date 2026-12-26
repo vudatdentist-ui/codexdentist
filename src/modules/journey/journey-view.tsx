@@ -1,4 +1,3 @@
-"use client";
 import { PatientOverviewSection } from "./PatientOverviewSection";
 import { OdontogramSection } from "./OdontogramSection";
 import { TreatmentServicesSection } from "./TreatmentServicesSection";

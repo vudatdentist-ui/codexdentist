@@ -1,5 +1,3 @@
-"use client";
-
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import type { ServicesWorkspace } from "@/lib/services-types";
 import { StatusPill as BaseStatusPill } from "@/shared/ui";

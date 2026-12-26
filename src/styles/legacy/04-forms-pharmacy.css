@@ -610,24 +610,6 @@
   align-items: end;
 }
 
-.treatment-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 4px;
-}
-
-.treatment-actions button {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  min-height: 30px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 9px;
-  font-size: 12px;
-  font-weight: 900;
-}
-
 .billing-form {
   display: grid;
   grid-template-columns: minmax(220px, 1.2fr) minmax(140px, 0.8fr) minmax(150px, 0.8fr) auto;

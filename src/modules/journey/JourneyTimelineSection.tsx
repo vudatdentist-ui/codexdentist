@@ -1,8 +1,7 @@
-"use client";
 import { CalendarDays, CheckCircle2, FileText, MessageSquareText, } from "lucide-react";
-import { lockClinicalNoteAction } from "@/app/(app)/clinical/actions";
-import { updatePatientFileGovernanceAction } from "@/app/(app)/patient-files/actions";
-import { createJourneyCommentAction, } from "@/app/(app)/journey/actions";
+import { lockClinicalNoteAction } from "@/spa/actions/clinical";
+import { updatePatientFileGovernanceAction } from "@/spa/actions/patient-files";
+import { createJourneyCommentAction, } from "@/spa/actions/journey";
 import { Button, EmptyState, PanelHeader } from "@/shared/ui";
 import { formatJourneyTimelineDateTime, formatJourneyTimelineTime, journeyTimelineTimestamp } from "@/lib/journey-timeline";
 import { displayStatus, statusClass, StatusPill, timelineFileKind, journeyTimelineFilters } from "./journey-shared";

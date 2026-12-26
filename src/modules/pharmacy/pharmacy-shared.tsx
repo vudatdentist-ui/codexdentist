@@ -1,5 +1,3 @@
-"use client";
-
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import type { Patient } from "@/lib/data";
 import type { MedicationCatalogSummary } from "@/lib/pharmacy-types";

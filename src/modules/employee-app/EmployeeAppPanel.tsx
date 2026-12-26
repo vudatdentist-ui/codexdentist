@@ -1,15 +1,13 @@
-"use client";
-
 import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
 
 import { Activity, CalendarDays, FileText, Smartphone, WalletCards, X } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/shared/navigation/router";
 import { useState } from "react";
 import {
   clockInCurrentStaffAction,
   clockOutCurrentStaffAction,
   createCurrentStaffLeaveRequestAction,
-} from "@/app/(app)/employee-app/actions";
+} from "@/spa/actions/employee-app";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd, type Clinic } from "@/lib/data";
