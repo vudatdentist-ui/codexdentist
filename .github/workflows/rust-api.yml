@@ -378,9 +378,20 @@ jobs:
         env:
           NODE_ENV: test
 
+      - name: Trial sign-up and expiry on the shared address
+        run: |
+          nohup env APP_BASE_URL=http://codexdentist.com:8081 APP_ROOT_DOMAIN=codexdentist.com BIND_ADDR=127.0.0.1:8081 \
+            STATIC_UI_DIR=./dist MIGRATIONS_DIR=./prisma/migrations \
+            ./rust-api/target/release/codexdentist-api > /tmp/rust-shared-address.log 2>&1 &
+          for attempt in $(seq 30); do curl -fs -o /dev/null http://127.0.0.1:8081/api/health && break; sleep 1; done
+          npm run browser:trial-signup
+        env:
+          NODE_ENV: test
+          TRIAL_QA_BASE_URL: http://127.0.0.1:8081
+
       - name: Server log
         if: failure()
-        run: tail -n 200 /tmp/rust-standalone.log
+        run: tail -n 200 /tmp/rust-standalone.log /tmp/rust-shared-address.log
 
       - name: Upload application browser evidence
         if: always()

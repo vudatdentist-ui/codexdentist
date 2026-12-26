@@ -20,6 +20,8 @@ function noticeText(notice: string | null, language: Language) {
     "pharmacy-prescription-created": { vi: "Đã tạo đơn thuốc.", en: "Prescription created." },
     "pharmacy-prescription-signed": { vi: "Đã ký đơn thuốc.", en: "Prescription signed." },
     "pharmacy-prescription-printed": { vi: "Đã ghi nhận đơn thuốc đã in.", en: "Prescription marked as printed." },
+    "pharmacy-prescription-dispensed": { vi: "Đã ghi nhận phát thuốc.", en: "Prescription dispensed." },
+    "pharmacy-prescription-cancelled": { vi: "Đã hủy đơn thuốc.", en: "Prescription cancelled." },
     "pharmacy-prescription-unsigned": { vi: "Cần ký đơn thuốc trước khi ghi nhận đã in.", en: "Sign the prescription before marking it printed." },
     "pharmacy-prescription-not-draft": { vi: "Chỉ đơn thuốc nháp mới được ký.", en: "Only draft prescriptions can be signed." },
     "pharmacy-denied": { vi: "Vai trò này không thể sửa đơn thuốc.", en: "This role cannot change prescriptions." },

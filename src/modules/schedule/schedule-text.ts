@@ -207,6 +207,8 @@ export function noticeText(notice: string | null, language: Language) {
     "reschedule-conflict": { vi: "Lịch đã thay đổi, đã qua giờ hoặc trùng lịch bệnh nhân, bác sĩ hay ghế. Kiểm tra lại lịch trước khi dời.", en: "Appointment changed, in the past, or overlapping another booking. Check availability and try again." },
     "bad-time": { vi: "Kiểm tra ngày, giờ và thời lượng hẹn.", en: "Check the appointment time and duration." },
     "appointment-rescheduled": { vi: "Đã dời lịch hẹn.", en: "Appointment rescheduled." },
+    "chair-status-updated": { vi: "Đã cập nhật trạng thái ghế.", en: "Chair status updated." },
+    "provider-status-updated": { vi: "Đã cập nhật trạng thái bác sĩ.", en: "Provider status updated." },
     cancelled: { vi: "Đã hủy lịch hẹn.", en: "Appointment cancelled." },
     conflict: { vi: "Ghế hoặc bác sĩ đã có lịch trong khung giờ này.", en: "Chair or provider is already booked." },
     "database-unavailable": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },

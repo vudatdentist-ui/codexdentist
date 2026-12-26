@@ -72,10 +72,18 @@ function buildPrescriptionItems(formData: FormData) {
   return items;
 }
 
+/** What the person is told when an action is refused rather than broken. */
+const refused = {
+  400: "pharmacy-missing",
+  403: "pharmacy-denied",
+  404: "pharmacy-prescription-missing",
+};
+
 export async function createMedicationAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/createMedicationAction", formData, {
     successNotice: "pharmacy-medication-saved",
     errorNotice: "pharmacy-database",
+    statusNotices: refused,
   });
 }
 
@@ -90,6 +98,7 @@ export async function createPrescriptionTemplateAction(formData: FormData) {
     }),
     successNotice: "pharmacy-template-saved",
     errorNotice: "pharmacy-database",
+    statusNotices: refused,
   });
 }
 
@@ -101,6 +110,7 @@ export async function createPrescriptionAction(formData: FormData) {
     }),
     successNotice: "pharmacy-prescription-created",
     errorNotice: "pharmacy-database",
+    statusNotices: { ...refused, 404: "pharmacy-patient-missing", 409: "pharmacy-item-duplicate" },
   });
 }
 
@@ -108,6 +118,7 @@ export async function signPrescriptionAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/signPrescriptionAction", formData, {
     successNotice: "pharmacy-prescription-signed",
     errorNotice: "pharmacy-database",
+    statusNotices: { ...refused, 409: "pharmacy-prescription-not-draft" },
   });
 }
 
@@ -115,6 +126,7 @@ export async function markPrescriptionPrintedAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/markPrescriptionPrintedAction", formData, {
     successNotice: "pharmacy-prescription-printed",
     errorNotice: "pharmacy-database",
+    statusNotices: { ...refused, 409: "pharmacy-prescription-unsigned" },
   });
 }
 
@@ -122,6 +134,7 @@ export async function dispensePrescriptionAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/dispensePrescriptionAction", formData, {
     successNotice: "pharmacy-prescription-dispensed",
     errorNotice: "pharmacy-database",
+    statusNotices: refused,
   });
 }
 
@@ -129,5 +142,6 @@ export async function cancelPrescriptionAction(formData: FormData) {
   await runFormAction("/actions/pharmacy/cancelPrescriptionAction", formData, {
     successNotice: "pharmacy-prescription-cancelled",
     errorNotice: "pharmacy-database",
+    statusNotices: refused,
   });
 }

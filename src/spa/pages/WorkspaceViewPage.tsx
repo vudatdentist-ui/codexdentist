@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DentalSuite } from "@/components/DentalSuite";
+import { WorkspaceStatusBanner } from "@/components/WorkspaceStatusBanner";
 import type { AccountingWorkspace } from "@/lib/accounting-types";
 import type { BillingWorkspace } from "@/lib/billing-types";
 import type { ClinicalWorkspace } from "@/lib/clinical-types";
@@ -458,6 +459,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
           }}
         />
       ) : null}
+      <WorkspaceStatusBanner session={loaded.session} />
       <DentalSuite
         activeView={loaded.view}
         staffDirectory={loaded.staffDirectory}

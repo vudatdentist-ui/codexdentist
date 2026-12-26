@@ -96,7 +96,7 @@ try {
     await check(`receipt ${index + 1}: typed money persists exactly once`, async () => {
       await type(amount, value);
       assert.equal(await raw.inputValue(), value);
-      await notice('billing-payment-recorded', () => form.getByRole('button', { name: 'Ghi nhận thu', exact: true }).click());
+      await notice('billing-patient-receipt-recorded', () => form.getByRole('button', { name: 'Ghi nhận thu', exact: true }).click());
       const receipts = await prisma.receipt.findMany({ where: { patientId, method: 'cash' }, orderBy: { createdAt: 'asc' } });
       assert.equal(receipts.length, index + 1);
       assert.equal(Number(receipts[index].amount), Number(value));

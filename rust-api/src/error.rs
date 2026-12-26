@@ -19,6 +19,7 @@ pub enum ApiError {
     RateLimited,
     PasswordChangeRequired,
     WorkspaceExpired,
+    TrialExpired,
     ServiceUnavailable,
     /// PostgreSQL rolled the transaction back because of a concurrent one.
     TransactionConflict,
@@ -43,7 +44,8 @@ impl ApiError {
             Self::Forbidden
             | Self::CsrfRejected
             | Self::PasswordChangeRequired
-            | Self::WorkspaceExpired => StatusCode::FORBIDDEN,
+            | Self::WorkspaceExpired
+            | Self::TrialExpired => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Conflict(_) => StatusCode::CONFLICT,
@@ -64,6 +66,7 @@ impl ApiError {
             Self::RateLimited => "rate_limited",
             Self::PasswordChangeRequired => "password_change_required",
             Self::WorkspaceExpired => "workspace_expired",
+            Self::TrialExpired => "trial_expired",
             Self::ServiceUnavailable | Self::TransactionConflict => "service_unavailable",
             Self::Internal => "internal_error",
         }
@@ -79,6 +82,7 @@ impl ApiError {
             Self::RateLimited => "Too many attempts. Please try again later.",
             Self::PasswordChangeRequired => "Password change is required before signing in.",
             Self::WorkspaceExpired => "This workspace has expired.",
+            Self::TrialExpired => "The trial of this clinic has ended.",
             Self::ServiceUnavailable => "Service is temporarily unavailable.",
             Self::TransactionConflict => {
                 "Another change was being saved at the same time. Please try again."

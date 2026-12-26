@@ -5,6 +5,6 @@ export async function createInAppNotificationAction(formData: FormData) {
     arrayFields: ["targetUserIds", "targetRoles", "targetClinicIds", "targetChainIds"],
     booleanFields: ["targetSystem"],
     successNotice: "notification-sent",
-    errorNotice: "notification-failed",
+    errorNotice: "notification-database",
   });
 }

@@ -194,7 +194,7 @@ pub async fn login(
         return Err(ApiError::WorkspaceExpired);
     }
     if trial_ends_at.is_some_and(|exp| exp <= now) {
-        return Err(ApiError::WorkspaceExpired);
+        return Err(ApiError::TrialExpired);
     }
 
     if let Some(ref expected_org_id) = tenant_org_id

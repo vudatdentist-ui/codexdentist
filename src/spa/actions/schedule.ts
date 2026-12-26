@@ -14,8 +14,9 @@ export async function updateAppointmentStatusAction(formData: FormData) {
   await runFormAction("/actions/schedule/updateAppointmentStatusAction", formData, {
     booleanFields: ["releaseChair"],
     basePath: "/schedule",
-    successNotice: "appointment-updated",
-    errorNotice: "schedule-database",
+    successNotice: "updated",
+    errorNotice: "database-unavailable",
+    statusNotices: { 409: "conflict" },
   });
 }
 
@@ -37,8 +38,9 @@ export async function rescheduleAppointmentAction(formData: FormData) {
 export async function cancelAppointmentAction(formData: FormData) {
   await runFormAction("/actions/schedule/cancelAppointmentAction", formData, {
     basePath: "/schedule",
-    successNotice: "appointment-cancelled",
-    errorNotice: "schedule-database",
+    successNotice: "cancelled",
+    errorNotice: "database-unavailable",
+    statusNotices: { 409: "reschedule-conflict" },
   });
 }
 
@@ -46,7 +48,7 @@ export async function updateChairOperationalStatusAction(formData: FormData) {
   await runFormAction("/actions/schedule/updateChairOperationalStatusAction", formData, {
     basePath: "/schedule",
     successNotice: "chair-status-updated",
-    errorNotice: "schedule-database",
+    errorNotice: "database-unavailable",
   });
 }
 
@@ -54,6 +56,6 @@ export async function updateProviderOperationalStatusAction(formData: FormData) 
   await runFormAction("/actions/schedule/updateProviderOperationalStatusAction", formData, {
     basePath: "/schedule",
     successNotice: "provider-status-updated",
-    errorNotice: "schedule-database",
+    errorNotice: "database-unavailable",
   });
 }
