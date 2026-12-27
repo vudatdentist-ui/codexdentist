@@ -326,11 +326,27 @@ export type RunFormActionOptions<T = Record<string, unknown>> = FormPayloadOptio
   basePath?: string;
 };
 
+/** The browser clears a form once its action ends, saved or not; a refused save keeps what was typed. */
+function keepRefusedInput() {
+  if (typeof document === "undefined") return;
+  const keep = (event: Event) => {
+    event.preventDefault();
+    stop();
+  };
+  const stop = () => {
+    document.removeEventListener("reset", keep, true);
+    window.clearTimeout(timeout);
+  };
+  const timeout = window.setTimeout(stop, 1000);
+  document.addEventListener("reset", keep, true);
+}
+
+/** Resolves to whether the action was accepted. */
 export async function runFormAction<T = Record<string, unknown>>(
   actionPath: string,
   formData?: FormData,
   options?: RunFormActionOptions<T>,
-): Promise<void> {
+): Promise<boolean> {
   const payload = options?.buildPayload
     ? options.buildPayload(formData ?? new FormData())
     : formData
@@ -349,7 +365,7 @@ export async function runFormAction<T = Record<string, unknown>>(
           ? options.successRedirect(result.data, formData ?? new FormData())
           : options.successRedirect;
       navigateTo(target, { replace: false, refresh: true });
-      return;
+      return true;
     }
     if (options?.successNotice) {
       const base = options.basePath;
@@ -359,16 +375,18 @@ export async function runFormAction<T = Record<string, unknown>>(
           : options.successNotice;
       const target = base ? withNotice(base, notice) : currentPathWithNotice(notice);
       navigateTo(target, { replace: false, refresh: true });
-      return;
+      return true;
     }
     refreshActiveView();
-    return;
+    return true;
   }
+
+  keepRefusedInput();
 
   if (result.status === 401) {
     const next = typeof window !== "undefined" ? `${window.location.pathname}${window.location.search}` : "/dashboard";
     navigateTo(`/login?next=${encodeURIComponent(next)}`, { replace: true });
-    return;
+    return false;
   }
 
   if (options?.errorRedirect) {
@@ -377,7 +395,7 @@ export async function runFormAction<T = Record<string, unknown>>(
         ? options.errorRedirect(result, formData ?? new FormData())
         : options.errorRedirect;
     navigateTo(target, { replace: true, refresh: false });
-    return;
+    return false;
   }
 
   const refusal = options?.messageNotices?.find(([pattern]) => pattern.test(result.message ?? ""))?.[1];
@@ -386,6 +404,7 @@ export async function runFormAction<T = Record<string, unknown>>(
     ? withNotice(options.basePath, notice)
     : currentPathWithNotice(notice);
   navigateTo(target, { replace: true, refresh: false });
+  return false;
 }
 
 const LEGACY_API_PREFIXES = [

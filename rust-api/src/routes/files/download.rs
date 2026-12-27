@@ -5,7 +5,7 @@ use crate::error::ApiError;
 use crate::permissions::{AppRole, ViewKey, has_any_role};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
-use crate::uploads::verify_sha256_constant_time;
+use crate::uploads::{PatientFileKind, classify_patient_file, verify_sha256_constant_time};
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{
@@ -136,7 +136,12 @@ pub async fn download_patient_file(
         return Err(ApiError::NotFound);
     }
 
-    if !can_serve_patient_file(&auth, &virus_scan_status) {
+    if !can_serve_patient_file(
+        &auth,
+        &virus_scan_status,
+        file_name.as_deref(),
+        mime_type.as_deref(),
+    ) {
         write_audit_log(
             &tx,
             AuditLogEntry {
@@ -293,7 +298,17 @@ pub async fn download_patient_file(
     Ok(response)
 }
 
-pub fn can_serve_patient_file(auth: &AuthContext, virus_scan_status: &str) -> bool {
+/// Whether this person may open a stored file in its present state.
+///
+/// Anything marked as infected or quarantined stays closed for everyone. A file nobody
+/// has cleared yet opens for managers, and for staff who may read the chart when it is a
+/// picture, a PDF or a video: its content was checked against its type on upload.
+pub fn can_serve_patient_file(
+    auth: &AuthContext,
+    virus_scan_status: &str,
+    file_name: Option<&str>,
+    mime_type: Option<&str>,
+) -> bool {
     let status = if virus_scan_status.is_empty() {
         "NOT_SCANNED"
     } else {
@@ -308,7 +323,17 @@ pub fn can_serve_patient_file(auth: &AuthContext, virus_scan_status: &str) -> bo
         return true;
     }
 
-    has_any_role(auth.session.role_context(), FILE_ADMIN_ROLES)
+    if has_any_role(auth.session.role_context(), FILE_ADMIN_ROLES) {
+        return true;
+    }
+
+    status == "NOT_SCANNED"
+        && auth.session.role != AppRole::Patient
+        && auth.can_access_view(ViewKey::Journey)
+        && matches!(
+            classify_patient_file(file_name.unwrap_or_default(), mime_type.unwrap_or_default()),
+            Some(PatientFileKind::Image | PatientFileKind::Pdf | PatientFileKind::Video)
+        )
 }
 
 pub(super) fn resolve_object_provider(
@@ -390,15 +415,39 @@ mod tests {
     }
 
     #[test]
-    fn virus_scan_policy_blocks_quarantined_and_unscanned_for_non_admins() {
-        let dentist = auth_for_role(AppRole::Dentist);
-        let owner = auth_for_role(AppRole::Owner);
+    fn unchecked_files_open_for_managers_and_unchecked_pictures_for_chart_staff() {
+        let picture = |role, status| {
+            let auth = auth_for_role(role);
+            can_serve_patient_file(&auth, status, Some("photo.jpg"), Some("image/jpeg"))
+        };
+        let document = |role, status| {
+            let auth = auth_for_role(role);
+            can_serve_patient_file(&auth, status, Some("note.txt"), Some("text/plain"))
+        };
 
-        assert!(can_serve_patient_file(&dentist, "CLEAN"));
-        assert!(!can_serve_patient_file(&dentist, "NOT_SCANNED"));
-        assert!(can_serve_patient_file(&owner, "NOT_SCANNED"));
-        assert!(!can_serve_patient_file(&owner, "QUARANTINED"));
-        assert!(!can_serve_patient_file(&owner, "INFECTED"));
+        for role in [AppRole::Owner, AppRole::Dentist, AppRole::Patient] {
+            assert!(document(role, "CLEAN"));
+            for blocked in ["QUARANTINED", "INFECTED"] {
+                assert!(!picture(role, blocked) && !document(role, blocked));
+            }
+        }
+        assert!(document(AppRole::Owner, "NOT_SCANNED"));
+        assert!(picture(AppRole::Owner, "PENDING"));
+
+        assert!(picture(AppRole::Dentist, "NOT_SCANNED"));
+        assert!(picture(AppRole::FrontDesk, ""));
+        assert!(!picture(AppRole::Dentist, "PENDING"));
+        assert!(!document(AppRole::Dentist, "NOT_SCANNED"));
+        assert!(!picture(AppRole::Patient, "NOT_SCANNED"));
+
+        let dentist = auth_for_role(AppRole::Dentist);
+        let disguised = can_serve_patient_file(
+            &dentist,
+            "NOT_SCANNED",
+            Some("photo.jpg"),
+            Some("text/html"),
+        );
+        assert!(!disguised);
     }
 
     #[test]

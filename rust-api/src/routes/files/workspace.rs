@@ -5,6 +5,7 @@ use crate::db::to_utc_primitive;
 use crate::error::ApiError;
 use crate::input::non_empty;
 use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_role};
+use crate::routes::files::download::can_serve_patient_file;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -44,6 +45,8 @@ pub struct PatientFileSummary {
     pub preview_url: Option<String>,
     pub thumbnail_url: Option<String>,
     pub virus_scan_status: String,
+    /// Whether the person asking may open it; the download decides by the same rule.
+    pub can_open: bool,
     pub retention_until: Option<String>,
     pub retention_until_iso: Option<String>,
     pub source_type: Option<String>,
@@ -241,6 +244,10 @@ pub async fn patient_files_workspace(
                 .map(PrimitiveDateTime::assume_utc);
             let created_at = row.get::<_, PrimitiveDateTime>(18).assume_utc();
 
+            let file_name: Option<String> = row.get(7);
+            let mime_type: Option<String> = row.get(8);
+            let virus_scan_status: String = row.get(13);
+
             PatientFileSummary {
                 id: row.get(0),
                 patient_id: row.get(1),
@@ -249,13 +256,19 @@ pub async fn patient_files_workspace(
                 uploaded_by_name: row.get(4),
                 category: row.get(5),
                 title: row.get(6),
-                file_name: row.get(7),
-                mime_type: row.get(8),
+                can_open: can_serve_patient_file(
+                    &auth,
+                    &virus_scan_status,
+                    file_name.as_deref(),
+                    mime_type.as_deref(),
+                ),
+                file_name,
+                mime_type,
                 url: row.get(9),
                 size_bytes: row.get(10),
                 preview_url: row.get(11),
                 thumbnail_url: row.get(12),
-                virus_scan_status: row.get(13),
+                virus_scan_status,
                 retention_until: retention_until.map(vietnam_date_short),
                 retention_until_iso: retention_until.map(vietnam_date_key),
                 source_type: row.get(15),

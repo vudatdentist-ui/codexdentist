@@ -57,6 +57,22 @@ try {
     console.log("ok recalls reach each patient once, from their own clinic");
   }
 
+  // A record keeps every exam in sight, and a finished exam is corrected beside it, never over it.
+  {
+    const { id: patientId } = await addPatient();
+    await prisma.clinicalNote.createMany({ data: Array.from({ length: 30 }, (_, index) => ({ patientId, authorId: dentist.id, assessment: `Exam ${index}`, lockedAt: new Date(Date.UTC(2030, 0, index + 1)), createdAt: new Date(Date.UTC(2030, 0, index + 1)) })) });
+    const notes = async () => (await workspace(dentist.cookie, `clinical?patientId=${patientId}`)).json.notes;
+    const [latest] = await notes();
+    assert.equal((await notes()).length, 30, "the oldest exam is still there");
+    await act(dentist.cookie, "clinical/amendClinicalNoteAction", { noteId: latest.id, reason: "Tooth", assessment: "R37" });
+    const after = await notes();
+    assert.equal(after.length, 31);
+    assert.equal(after.find((note) => note.id === latest.id).assessment, latest.assessment, "the finished exam is unchanged");
+    assert.ok(after.some((note) => note.assessment.startsWith(`[Amendment to ${latest.id}] Reason: Tooth`)));
+    assert.equal((await action(hygienist.cookie, "clinical/amendClinicalNoteAction", { noteId: latest.id, reason: "Tooth", assessment: "R38" })).status, 403);
+    console.log("ok every exam stays readable and corrections stand beside it");
+  }
+
   // Stock never goes below zero and codes stay unique, also when many people press at once.
   {
     await act(owner.cookie, "inventory/createInventoryItemAction", { name: `Item ${suffix}`, unit: "unit", clinicId, onHandQuantity: 5, averageUnitCost: 1000 });

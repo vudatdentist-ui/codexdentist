@@ -13,6 +13,7 @@ export type PatientFileSummary = {
   previewUrl: string | null;
   thumbnailUrl: string | null;
   virusScanStatus: string;
+  canOpen: boolean;
   retentionUntil: string | null;
   retentionUntilIso: string | null;
   sourceType: string | null;

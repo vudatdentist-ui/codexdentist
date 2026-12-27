@@ -1,5 +1,5 @@
 import { ClipboardList, WalletCards } from "lucide-react";
-import { Button, FilterBar, MetricCard, WorkspaceTabs } from "@/shared/ui";
+import { Button, FilterBar, MetricCard, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { ServiceCreateDialog } from "./ServiceCreateDialog";
 import { CompensationPolicyDialog } from "./CompensationPolicyDialog";
 import { CompensationPolicySection } from "./CompensationPolicySection";
@@ -14,11 +14,7 @@ export function ServicesPanel(props: Parameters<typeof useServicesModel>[0]) {
 
   return (
     <section className="view-stack">
-      {(servicesWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(servicesWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(servicesWorkspace?.message, language)} notice={notice}/>
       <div className="metric-grid">
         <MetricCard label={labels.services} value={String(services.length)} tone="blue" />
         <MetricCard label={labels.active} value={String(activeCount)} tone="teal" />

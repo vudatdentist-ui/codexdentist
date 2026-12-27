@@ -4,7 +4,7 @@ import { normalizeSearchText } from "@/shared/search";
 import { patientCodeFor } from "@/lib/patient-presentation";
 
 
-import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill, WorkspaceNotice } from "@/shared/ui";
 
 import { FileText, LockKeyhole, Printer, ShieldCheck, X } from "lucide-react";
 import Link from "@/shared/navigation/Link";
@@ -17,7 +17,6 @@ import {
   voidPatientFormAction,
 } from "@/spa/actions/forms";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Patient } from "@/lib/data";
 import type { FormsWorkspace } from "@/lib/forms-types";
 import type { PatientWorkspace } from "@/lib/patient-types";
@@ -100,7 +99,7 @@ export function FormsPanel({
 }) {
   const { language } = useAppLanguage();
   const searchParams = useSearchParams();
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const patients = (
     formsWorkspace?.patients ??
     patientWorkspace?.patients.map((patient) => ({
@@ -309,11 +308,7 @@ export function FormsPanel({
     <section className="view-stack">
 
 
-      {(formsWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(formsWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(formsWorkspace?.message, language)} notice={notice}/>
 
       {recordPatientId ? null : <div className="metric-grid">
         <MetricCard label={text.templates} value={String(templates.length)} tone="blue" />

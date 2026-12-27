@@ -17,6 +17,7 @@ async function main() {
   const ownerCookie = await login("owner@nhavista.vn");
   const patientCookie = await login("patient@nhavista.vn");
   const frontdeskCookie = await login("frontdesk@nhavista.vn");
+  const dentistCookie = await login("dentist@nhavista.vn");
   const fixture = await createFixture();
 
   try {
@@ -27,6 +28,16 @@ async function main() {
     await assertDenied(frontdeskCookie, fixture.otherClinicFile, "out-of-scope clinic file");
     await assertDenied(patientCookie, fixture.quarantinedFile, "quarantined patient file");
     await assertDenied(patientCookie, fixture.infectedFile, "infected patient file");
+    // Whoever may open the record may look at its pictures; other unchecked files wait for a manager.
+    for (const [cookie, who] of [[dentistCookie, "dentist"], [frontdeskCookie, "front desk"], [ownerCookie, "owner"]]) {
+      await assertReadable(cookie, fixture.uncheckedPicture, `${who} unchecked picture`);
+      await assertDenied(cookie, fixture.quarantinedPicture, `${who} quarantined picture`, [423]);
+      await assertDenied(cookie, fixture.infectedPicture, `${who} infected picture`, [423]);
+    }
+    await assertDenied(patientCookie, fixture.uncheckedPicture, "patient unchecked picture", [423]);
+    await assertDenied(dentistCookie, fixture.ownerFile, "dentist unchecked document", [423]);
+    await assertDenied(dentistCookie, fixture.disguisedFile, "dentist unchecked file named like a picture", [423]);
+    await assertDenied(frontdeskCookie, fixture.otherClinicPicture, "out-of-scope clinic picture");
     await assertUnauthenticatedDenied(fixture.ownerFile);
     await assertAuditWritten(fixture.ownerFile);
     console.log("ok patient file protected smoke");
@@ -137,7 +148,19 @@ async function createFixture() {
   files.push(await createStoredFile(owner, patient, "QUARANTINED", "quarantined"));
   files.push(await createStoredFile(owner, patient, "INFECTED", "infected"));
 
+  const picture = { extension: "png", mimeType: "image/png" };
+  files.push(await createStoredFile(owner, patient, "NOT_SCANNED", "unchecked-picture", picture));
+  files.push(await createStoredFile(owner, patient, "QUARANTINED", "quarantined-picture", picture));
+  files.push(await createStoredFile(owner, patient, "INFECTED", "infected-picture", picture));
+  files.push(await createStoredFile(owner, otherClinicPatient, "NOT_SCANNED", "other-clinic-picture", picture));
+  files.push(await createStoredFile(owner, patient, "NOT_SCANNED", "disguised", { extension: "png", mimeType: "text/html" }));
+
   return {
+    uncheckedPicture: files[7],
+    quarantinedPicture: files[8],
+    infectedPicture: files[9],
+    otherClinicPicture: files[10],
+    disguisedFile: files[11],
     ownerFile: files[0],
     patientFile: files[1],
     sameEmailFile: files[2],
@@ -158,11 +181,11 @@ async function createFixture() {
   };
 }
 
-async function createStoredFile(uploader, patient, virusScanStatus, label) {
+async function createStoredFile(uploader, patient, virusScanStatus, label, { extension, mimeType } = { extension: "txt", mimeType: "text/plain" }) {
   const fileId = randomUUID();
   const body = `patient-file protected smoke ${label} ${new Date().toISOString()}\n`;
   const bytes = Buffer.from(body, "utf8");
-  const storageKey = `patient-files/${patient.organizationId}/${patient.id}/${fileId}.txt`;
+  const storageKey = `patient-files/${patient.organizationId}/${patient.id}/${fileId}.${extension}`;
   const storageRelativePath = storageKey.replace(/^patient-files\//, "");
   const absolutePath = path.join(storageRoot, storageRelativePath);
 
@@ -178,8 +201,8 @@ async function createStoredFile(uploader, patient, virusScanStatus, label) {
       uploadedById: uploader.id,
       category: "QA_PROTECTED_ROUTE",
       title: `QA protected patient file ${label}`,
-      fileName: `${fileId}.txt`,
-      mimeType: "text/plain",
+      fileName: `${fileId}.${extension}`,
+      mimeType,
       url: `/patient-files/${fileId}`,
       sizeBytes: bytes.byteLength,
       sourceType: "LOCAL_UPLOAD",
@@ -266,7 +289,7 @@ async function assertReadable(cookie, fixture, label) {
   console.log(`ok ${label} fetch`);
 }
 
-async function assertDenied(cookie, fixture, label) {
+async function assertDenied(cookie, fixture, label, statuses = [401, 403, 404, 423]) {
   const response = await fetch(`${baseUrl}/patient-files/${fixture.fileId}`, {
     headers: {
       cookie,
@@ -274,7 +297,7 @@ async function assertDenied(cookie, fixture, label) {
     redirect: "manual",
   });
 
-  if (![401, 403, 404, 423].includes(response.status)) {
+  if (!statuses.includes(response.status)) {
     throw new Error(`${label} returned ${response.status}`);
   }
 

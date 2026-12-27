@@ -51,6 +51,7 @@ export type JourneyCommentSummary = {
     previewUrl: string | null;
     thumbnailUrl: string | null;
     patientFileId: string | null;
+    canOpen: boolean;
   }>;
   createdAt: string;
   createdAtIso: string;

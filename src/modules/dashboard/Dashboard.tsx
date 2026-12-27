@@ -4,8 +4,7 @@ import { useSearchParams } from "@/shared/navigation/router";
 import { completeWorkItemAction, createWorkItemAction, retryFailedNotificationAction } from "@/spa/actions/dashboard";
 import { useAppLanguage } from "@/components/AppLanguage";
 import { NotificationComposer } from "@/components/WorkspaceNotifications";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { Button, EmptyState, PanelHeader, StatusPill } from "@/shared/ui";
+import { Button, EmptyState, PanelHeader, StatusPill, WorkspaceNotice } from "@/shared/ui";
 import { formatVnd, type Appointment, type Clinic } from "@/lib/data";
 import type { DashboardWorkspace } from "@/lib/dashboard-types";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
@@ -39,7 +38,7 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
   const text = (v: string, e: string) => vi ? v : e;
   const status = (value: string) => statusNames[value.toUpperCase().replace(/[ -]/g, "_")]?.[vi ? 0 : 1] ?? value;
   const search = useSearchParams();
-  const noticeKey = visibleActionNoticeParam(search.get("notice"));
+  const noticeKey = search.get("notice");
   const notice = noticeKey ? notices[noticeKey]?.[vi ? 0 : 1] ?? text("Chưa hoàn tất thao tác. Kiểm tra thông tin và thử lại.", "The action could not be completed. Review the information and retry.") : null;
   const clinicIds = new Set(visibleClinics.map(clinic => clinic.id));
   const clinics = (dashboardWorkspace?.clinicSummaries ?? []).filter(clinic => clinicIds.has(clinic.clinicId));
@@ -53,8 +52,7 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
   const items = taskInboxWorkspace?.items ?? [];
   const updated = dashboardWorkspace?.generatedAt ?? taskInboxWorkspace?.generatedAt;
   return <section className="view-stack narrative-day">
-    {dashboardWorkspace?.message && <div className="schedule-alert" role="status">{dashboardWorkspace.message}</div>}
-    {notice && <div className="schedule-alert action" role="status">{notice}</div>}
+    <WorkspaceNotice message={dashboardWorkspace?.message} notice={notice} />
     <div className="day-opening"><div className="day-context">{updated && <small>{text("Cập nhật", "Updated")}: {updated}</small>}</div>
       <Link className="primary-button" href="/schedule"><CalendarDays size={17} aria-hidden="true" />{text("Mở lịch hẹn", "Open appointments")}<ArrowRight size={16} aria-hidden="true" /></Link>
     </div>

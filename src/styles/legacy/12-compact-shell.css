@@ -386,11 +386,6 @@ a:focus-visible {
   box-shadow: var(--shadow-raised);
 }
 
-.image-lightbox {
-  background: rgba(13, 24, 31, 0.46);
-  backdrop-filter: blur(4px);
-}
-
 .patient-profile-strip,
 .patient-operation-strip,
 .invoice-meta-grid,

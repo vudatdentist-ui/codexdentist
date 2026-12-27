@@ -1,9 +1,24 @@
 import { serviceProgressIsCancelled, serviceProgressPercent } from "@/lib/service-presentation";
 
+type StandaloneInvoice = { amount: number; paidAmount?: number; serviceId?: string; status: string };
+
+/** Invoices of no treatment. Those of a treatment are counted through the treatment itself. */
+function standaloneInvoiceTotals(invoices: StandaloneInvoice[]) {
+  const counted = invoices.filter((invoice) => !invoice.serviceId && invoice.status !== "Void");
+  return {
+    charged: counted.reduce((sum, invoice) => sum + invoice.amount, 0),
+    due: counted.filter((invoice) => isCollectableInvoiceStatus(invoice.status))
+      .reduce((sum, invoice) => sum + invoiceBalanceAmount(invoice.amount, invoice.paidAmount), 0),
+    paid: counted.reduce((sum, invoice) => sum + cappedPaidAmount(invoice.paidAmount, invoice.amount), 0),
+  };
+}
+
 export function patientBillingTotals<T extends { finalPrice: number; progress: string }>(
   services: T[],
   appliedAmount: (service: T) => number,
+  invoices: StandaloneInvoice[] = [],
 ) {
+  const standalone = standaloneInvoiceTotals(invoices);
   const progressedServices = services.filter(
     (service) => serviceProgressPercent(service.progress) > 0 && !serviceProgressIsCancelled(service.progress),
   );
@@ -12,7 +27,12 @@ export function patientBillingTotals<T extends { finalPrice: number; progress: s
     (sum, service) => sum + Math.min(appliedAmount(service), service.finalPrice),
     0,
   );
-  return { progressedServices, minimumDueAmount, paidAmount, dueAmount: Math.max(minimumDueAmount - paidAmount, 0) };
+  return {
+    progressedServices,
+    minimumDueAmount: minimumDueAmount + standalone.charged,
+    paidAmount: paidAmount + standalone.paid,
+    dueAmount: Math.max(minimumDueAmount - paidAmount, 0) + standalone.due,
+  };
 }
 
 export function cappedPaidAmount(paidAmount: number | null | undefined, amount: number) {

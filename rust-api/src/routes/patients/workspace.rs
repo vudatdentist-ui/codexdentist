@@ -3,7 +3,9 @@ use crate::dates::{VIETNAM, age_in_years, english_month, vietnam_date_key, vietn
 use crate::db::to_utc_primitive;
 use crate::demo_clinics::demo_clinic_defaults;
 use crate::error::{ApiError, ApiResult};
+use crate::money::cents_to_f64;
 use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_role};
+use crate::routes::billing::due::load_standalone_invoice_due;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -702,6 +704,7 @@ async fn load_amounts_due(
                             FROM "InvoiceItem" ii
                             JOIN "Invoice" i ON i."id" = ii."invoiceId"
                             JOIN "Payment" p ON p."invoiceId" = i."id" AND p."amount" < 0
+                             AND p."method" <> 'void_reversal'
                             WHERE ii."treatmentServiceId" = ts."id"
                         ), 0),
                         0
@@ -750,6 +753,10 @@ async fn load_amounts_due(
         let mut computed = HashMap::with_capacity(services_by_patient.len());
         for (pid, rows) in services_by_patient {
             computed.insert(pid, compute_patient_due_amount(&rows));
+        }
+        let standalone = load_standalone_invoice_due(db, org_id, clinic_ids, patient_ids).await?;
+        for (pid, due_cents) in standalone {
+            *computed.entry(pid).or_insert(0.0) += cents_to_f64(due_cents);
         }
         amount_due_by_patient = Some(computed);
     }

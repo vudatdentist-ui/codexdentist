@@ -2,7 +2,7 @@ import { StaffDirectorySection } from "./StaffDirectorySection";
 import { BankTransferSettingsPanel } from "@/workspaces/integrations/BankTransferSettingsPanel";
 import { OrganizationSettingsSection } from "./OrganizationSettingsSection";
 import { StaffAccountDialog } from "./StaffAccountDialog";
-import { Button, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, WorkspaceTabs } from "@/shared/ui";
+import { Button, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { Activity, CheckCircle2, ShieldCheck, UsersRound, X } from "lucide-react";
 import { createStaffAction, } from "@/spa/actions/settings";
 import { workspaceMessageText } from "./settings-shared";
@@ -21,9 +21,7 @@ export function SettingsPanelView(model: SettingsPanelModel) {
         </div>
       </div>
 
-      {(settingsWorkspace?.message || notice) && (<div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(settingsWorkspace?.message, language)}
-        </div>)}
+      <WorkspaceNotice message={workspaceMessageText(settingsWorkspace?.message, language)} notice={notice}/>
       {setupEmail && (<div className="credential-box">
           <strong>{accountLabels.setupLinkReady}</strong>
           <span>{accountLabels.setupEmailQueued}</span>

@@ -1,7 +1,9 @@
 use crate::AppState;
 use crate::dates::{iso_utc, vietnam_date_key, vietnam_datetime_english};
 use crate::error::{ApiError, ApiResult};
+use crate::money::cents_to_f64;
 use crate::permissions::{AppRole, MUTABLE_SERVICE_ROLES, ViewKey, has_any_role};
+use crate::routes::billing::due::load_service_refunds;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -153,6 +155,7 @@ pub struct TreatmentServiceSummary {
     pub created_by_id: String,
     pub created_by_name: String,
     pub created_at: String,
+    pub created_at_iso: String,
     pub steps: Vec<ServiceStepSummary>,
     pub progress_events: Vec<TreatmentServiceProgressEventSummary>,
 }
@@ -365,6 +368,7 @@ pub async fn services_workspace(
                 created_by_id: ts.created_by_id,
                 created_by_name: ts.created_by_name,
                 created_at: vietnam_date_key(ts.created_at),
+                created_at_iso: iso_utc(ts.created_at),
                 steps,
                 progress_events,
             }
@@ -969,23 +973,9 @@ async fn load_collected(
 
     // Refunds are negative payment ledger rows. Apply their proportional
     // service share so the journey and patient due totals match Billing.
-    let refund_rows = db
-        .query(
-            r#"SELECT ii."treatmentServiceId",
-                  SUM((-p."amount") * ii."amount" / NULLIF(i."amount", 0))::double precision
-           FROM "InvoiceItem" ii
-           JOIN "Invoice" i ON i."id" = ii."invoiceId"
-           JOIN "Payment" p ON p."invoiceId" = i."id" AND p."amount" < 0
-           WHERE ii."treatmentServiceId" = ANY($1)
-           GROUP BY ii."treatmentServiceId""#,
-            &[&ts_ids],
-        )
-        .await?;
-    for row in refund_rows {
-        let ts_id: String = row.get(0);
-        let refund: f64 = row.get(1);
+    for (ts_id, refund_cents) in load_service_refunds(db, ts_ids).await? {
         if let Some(entry) = receipts_by_ts.get_mut(&ts_id) {
-            entry.collected_amount = (entry.collected_amount - refund).max(0.0);
+            entry.collected_amount = (entry.collected_amount - cents_to_f64(refund_cents)).max(0.0);
         }
     }
 

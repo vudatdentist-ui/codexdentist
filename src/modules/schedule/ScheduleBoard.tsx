@@ -3,12 +3,11 @@ import { useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useState } from "react";
 import { createAppointmentAction } from "@/spa/actions/schedule";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Appointment, Clinic, Patient } from "@/lib/data";
 import { patientCodeFor } from "@/lib/patient-presentation";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import { normalizeSearchText } from "@/shared/search";
-import { Button, EmptyState, FilterBar, IconButton, OperationalDialog, PanelHeader } from "@/shared/ui";
+import { Button, EmptyState, FilterBar, IconButton, OperationalDialog, PanelHeader, WorkspaceNotice } from "@/shared/ui";
 import { ScheduleAppointmentRow } from "./AppointmentControls";
 import { ChairStatusCard, ProviderStatusCard } from "./ResourceStatusCards";
 import { ScheduleGrid } from "./ScheduleGrid";
@@ -126,7 +125,7 @@ export function ScheduleBoard({
     [activeVisibleClinics],
   );
   const canMutate = scheduleWorkspace?.canMutate ?? false;
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const requestedPatientId = searchParams.get("patientId") ?? "";
   const formClinics = scheduleWorkspace?.clinics.filter(
     (clinic) => visibleClinicIds.has(clinic.id) && clinicIsActive(clinic),
@@ -391,11 +390,7 @@ export function ScheduleBoard({
 
   return (
     <section className="view-stack">
-      {(scheduleWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(scheduleWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(scheduleWorkspace?.message, language)} notice={notice}/>
 
       <div className="service-action-row schedule-toolbar">
         <Button

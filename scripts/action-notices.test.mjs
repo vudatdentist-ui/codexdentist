@@ -48,8 +48,30 @@ test("every result an action reports has words on the screen that shows it", () 
   assert.deepEqual([...new Set(silent)], []);
 });
 
+test("a finished action clears itself and a refusal stays until it is read", () => {
+  const { shouldKeepActionNotice } = load("src/lib/action-notices.ts");
+  const wrong = [];
+  let checked = 0;
+  for (const file of readdirSync("src/spa/actions")) {
+    const group = file.replace(/\.ts$/, "");
+    if (outside.has(group)) continue;
+    const source = readFileSync(`src/spa/actions/${file}`, "utf8");
+    // Up to the next option of the same call.
+    for (const [, side, codes] of source.matchAll(/(successRedirect|errorRedirect|errorNotice|statusNotices)\s*:([\s\S]*?)(?=\n\s*\w+:|\n\s*\}\))/g)) {
+      for (const [, code] of codes.matchAll(/"([a-z]+(?:-[a-z0-9]+)+)"/g)) {
+        checked += 1;
+        if (shouldKeepActionNotice(code) !== (side !== "successRedirect")) wrong.push(`${group}: ${code}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(checked > 100, `only ${checked} results were read`);
+  for (const code of ["files-too-large", "files-unsupported", "password-change", "rate-limited"]) assert.equal(shouldKeepActionNotice(code), true, code);
+  for (const code of ["staff-clocked-in", "clinical-locked", "clinical-amended", "settings-chair-deactivated"]) assert.equal(shouldKeepActionNotice(code), false, code);
+});
+
 test('all financial safety denials have actionable Vietnamese and English notices', () => {
-  const { visibleActionNoticeParam, shouldKeepActionNotice } = load('src/lib/action-notices.ts');
+  const { shouldKeepActionNotice } = load('src/lib/action-notices.ts');
   assert.equal(shouldKeepActionNotice('billing-refund-recorded'), false);
   let shown;
   const screen = load('src/modules/billing/billing-shared.tsx', {
@@ -62,7 +84,6 @@ test('all financial safety denials have actionable Vietnamese and English notice
     'billing-refund-commission-unreconciled', 'billing-refund-paid-commission-unsupported',
     'billing-refund-service-linked-unsupported', 'billing-refund-method-unsupported',
     'billing-refund-reference-conflict', 'billing-refund-intent-missing']) {
-    assert.equal(visibleActionNoticeParam(code), code);
     assert.equal(shouldKeepActionNotice(code), true);
     for (const language of ['vi', 'en']) {
       shown = language;

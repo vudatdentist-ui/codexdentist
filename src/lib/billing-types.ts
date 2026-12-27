@@ -21,6 +21,7 @@ export type BillingTreatmentServiceSummary = {
   currentProgressPercent: number;
   collectedAmount: number;
   creditAllocatedAmount: number;
+  refundedAmount: number;
   invoicedAmount: number;
   invoiceNos: string[];
   createdAt: string;
@@ -53,6 +54,7 @@ export type BillingStatementLineSummary = {
   patientName: string;
   clinicId: string;
   date: string;
+  occurredAtIso: string;
   kind: "INVOICE" | "PAYMENT" | "RECEIPT" | "CREDIT_BALANCE" | "SERVICE_CHARGE";
   description: string;
   debit: number;

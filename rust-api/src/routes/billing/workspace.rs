@@ -5,6 +5,7 @@ use crate::input::non_empty;
 use crate::labels::invoice_status_label;
 use crate::money::cents_to_f64;
 use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::routes::billing::due::load_service_refunds;
 use crate::session::{AuthContext, unix_millis};
 use axum::Json;
 use axum::extract::{Query, State};
@@ -71,6 +72,8 @@ pub struct BillingTreatmentServiceSummary {
     pub current_progress_percent: f64,
     pub collected_amount: f64,
     pub credit_allocated_amount: f64,
+    /// Given back; the treatment is owed for again by this much.
+    pub refunded_amount: f64,
     pub invoiced_amount: f64,
     pub invoice_nos: Vec<String>,
     pub created_at: String,
@@ -109,6 +112,7 @@ pub struct BillingStatementLineSummary {
     pub patient_name: String,
     pub clinic_id: String,
     pub date: String,
+    pub occurred_at_iso: String,
     pub kind: &'static str,
     pub description: String,
     pub debit: f64,
@@ -293,6 +297,7 @@ async fn load_billing_workspace(
 
     let service_ids: Vec<String> = raw_services.iter().map(|s| s.id.clone()).collect();
     let mut service_money = load_service_money(&scope, &service_ids).await?;
+    let refunds = load_service_refunds(&db, &service_ids).await?;
     let raw_receipts = load_receipts(&scope).await?;
     let credit_balances = load_credit_balances(&scope).await?;
     let raw_payments = load_payments(&scope).await?;
@@ -337,7 +342,7 @@ async fn load_billing_workspace(
                 .remove(&svc.id)
                 .unwrap_or_default();
             BillingTreatmentServiceSummary {
-                id: svc.id,
+                id: svc.id.clone(),
                 patient_id: svc.patient_id,
                 patient_name: svc.patient_name,
                 clinic_id: svc.clinic_id,
@@ -351,6 +356,7 @@ async fn load_billing_workspace(
                 current_progress_percent: cents_to_f64(svc.progress_bp),
                 collected_amount: cents_to_f64(collected),
                 credit_allocated_amount: cents_to_f64(credit_alloc),
+                refunded_amount: cents_to_f64(refunds.get(&svc.id).copied().unwrap_or(0)),
                 invoiced_amount: cents_to_f64(invoiced),
                 invoice_nos,
                 created_at: vietnam_date_key(svc.created_at),
@@ -387,6 +393,13 @@ struct Scope<'a> {
     org_id: &'a String,
     clinic_ids: &'a Vec<String>,
     patient_id: Option<&'a str>,
+}
+
+impl Scope<'_> {
+    /// One patient's money is read in full; the whole clinic only shows its latest rows.
+    fn latest(&self, rows: i64) -> Option<i64> {
+        self.patient_id.is_none().then_some(rows)
+    }
 }
 
 async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<BillingPatientOption>> {
@@ -637,8 +650,8 @@ async fn load_receipts(scope: &Scope<'_>) -> ApiResult<Vec<RawReceipt>> {
                  AND r."clinicId" = ANY($2)
                  AND ($3::text IS NULL OR r."patientId" = $3)
                ORDER BY r."receivedAt" DESC
-               LIMIT 300"#,
-            &[org_id, clinic_ids, &patient_id],
+               LIMIT $4"#,
+            &[org_id, clinic_ids, &patient_id, &scope.latest(300)],
         )
         .await?;
 
@@ -714,14 +727,15 @@ async fn load_payments(scope: &Scope<'_>) -> ApiResult<Vec<RawPayment>> {
                  AND p."organizationId" = $1
                  AND ($3::text IS NULL OR inv."patientId" = $3)
                  AND pay."method" <> 'service_receipt'
-               ORDER BY pay."paidAt" ASC
-               LIMIT 400"#,
-            &[org_id, clinic_ids, &patient_id],
+               ORDER BY pay."paidAt" DESC
+               LIMIT $4"#,
+            &[org_id, clinic_ids, &patient_id, &scope.latest(400)],
         )
         .await?;
 
     Ok(payment_rows
         .into_iter()
+        .rev()
         .map(|row| RawPayment {
             id: row.get(0),
             amount_cents: row.get(1),
@@ -1067,6 +1081,7 @@ fn build_statement_lines(
                 patient_name,
                 clinic_id: line.clinic_id,
                 date: vietnam_date_key(line.occurred_at),
+                occurred_at_iso: iso_utc(line.occurred_at),
                 kind: line.kind,
                 description: line.description,
                 debit: cents_to_f64(line.debit_cents),

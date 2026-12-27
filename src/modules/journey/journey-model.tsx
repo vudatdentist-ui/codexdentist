@@ -3,7 +3,6 @@ import { FileText, } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { patientBillingTotals, serviceAppliedAmount as calculateServiceAppliedAmount } from "@/lib/billing-calculations";
 import { type Appointment, type Clinic, type Invoice, type Patient, type TreatmentPlan } from "@/lib/data";
 import { hasAnyRole } from "@/lib/permissions";
@@ -12,7 +11,7 @@ import type { ClinicalWorkspace as ClinicalWorkspaceData } from "@/lib/clinical-
 import type { CrmWorkspace } from "@/lib/crm-types";
 import type { FormsWorkspace } from "@/lib/forms-types";
 import type { JourneyRecordsWorkspace } from "@/lib/journey-records-types";
-import { journeyTimelineTimestamp } from "@/lib/journey-timeline";
+import { formatJourneyTimelineDateTime, journeyTimelineTimestamp, splitUpcomingEvents } from "@/lib/journey-timeline";
 import type { PatientFilesWorkspace } from "@/lib/patient-files-types";
 import type { PatientWorkspace } from "@/lib/patient-types";
 import type { PharmacyWorkspace } from "@/lib/pharmacy-types";
@@ -22,7 +21,7 @@ import type { AppSession } from "@/lib/session";
 import type { StaffDirectoryMember } from "@/lib/staff-directory";
 import type { TreatmentWorkspace } from "@/lib/treatment-types";
 import { serviceCatalog as serviceLibrary } from "@/lib/service-catalog";
-import { formatFileSize, timelineFileKindLabel, useNoticeText, JourneyReceipt, JourneyCreditAllocation, isArchTarget, isToothTarget, serviceTargetsFromSelection, patientCodeFor, patientClassCodeFor, serviceProgressOptions, serviceProgressLabelFromPercent, PendingProgressUpdate, JourneyServiceRow, JourneyServiceCatalogOption, serviceCatalogOptionName, nextServiceSequence, createServiceInstanceCode, displayServiceInstanceCode, JourneyTreatmentDraft, JourneyTreatmentDraftStore, JourneyComment, JourneyTimelineAttachment, JourneyTimelineEvent, groupJourneyTimelineEvents, JourneyTimelineFilter, journeyText, normalizeSearchText, matchesChartSearch, splitClinicalObjective } from "./journey-shared";
+import { formatFileSize, timelineFileKindLabel, useNoticeText, JourneyReceipt, JourneyCreditAllocation, isArchTarget, isToothTarget, serviceTargetsFromSelection, patientCodeFor, patientClassCodeFor, serviceProgressOptions, serviceProgressLabelFromPercent, PendingProgressUpdate, JourneyServiceRow, JourneyServiceCatalogOption, serviceCatalogOptionName, nextServiceSequence, createServiceInstanceCode, displayServiceInstanceCode, JourneyTreatmentDraft, JourneyTreatmentDraftStore, isShownAsPicture, JourneyTimelineAttachment, JourneyTimelineEvent, JourneyTimelineFilter, journeyText, normalizeSearchText, matchesChartSearch, readNoteAmendment, splitClinicalObjective } from "./journey-shared";
 export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clinicalWorkspace, crmWorkspace, formsWorkspace, journeyRecordsWorkspace, patientFilesWorkspace, patientWorkspace, pharmacyWorkspace, scheduleWorkspace, servicesWorkspace, staffDirectory, session, treatmentWorkspace, chartSearch, journeyReceipts, selectedPatientId, visibleAppointments, visibleClinics, visibleInvoices, visiblePatients, visiblePlans, }: {
     actorName: string;
     billingWorkspace?: BillingWorkspace | null;
@@ -50,7 +49,7 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
     const { language } = useAppLanguage();
     const jt = journeyText[language];
     const searchParams = useSearchParams();
-    const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+    const notice = useNoticeText(searchParams.get("notice"));
     const selectedPatient = visiblePatients.find((patient) => patient.id === selectedPatientId) ?? null;
     const visiblePatientsById = useMemo(() => new Map(visiblePatients.map((patient) => [patient.id, patient])), [visiblePatients]);
     const selectedPatientKey = selectedPatient?.id ?? "";
@@ -95,14 +94,8 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
     const [selectedServiceId, setSelectedServiceId] = useState("");
     const [plannedServices, setPlannedServices] = useState<JourneyServiceRow[]>([]);
     const [treatmentDrafts, setTreatmentDrafts] = useState<JourneyTreatmentDraftStore>({});
-    const [timelineComments] = useState<JourneyComment[]>([]);
     const [timelineFilter, setTimelineFilter] = useState<JourneyTimelineFilter>("All");
-    const [commentBody, setCommentBody] = useState("");
-    const [commentAttachments, setCommentAttachments] = useState<JourneyTimelineAttachment[]>([]);
-    const [, setCommentImage] = useState<{
-        name: string;
-        url: string;
-    } | null>(null);
+    const [amendingNote, setAmendingNote] = useState<{ id: string; title: string } | null>(null);
     const [openTimelineImage, setOpenTimelineImage] = useState<{
         alt: string;
         src: string;
@@ -181,8 +174,20 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
             },
         }));
     };
-    const latestNote = selectedNotes[0];
+    // An addition to an old note is not a new exam to start from, unless it restates the findings.
+    const latestNote = selectedNotes.find((note) => !readNoteAmendment(note.assessment) || note.objective);
     const latestExamFields = splitClinicalObjective(latestNote?.objective);
+    // Shown for comparison only: a reading belongs to the day it was taken.
+    const lastVitals = selectedNotes.flatMap((note) => {
+        const { heartRate, temperature, bloodPressure } = splitClinicalObjective(note.objective);
+        const readings = [
+            heartRate && `${jt.clinical.heartRate} ${heartRate}`,
+            temperature && `${jt.clinical.temperature} ${temperature}`,
+            bloodPressure && `${jt.clinical.bloodPressure} ${bloodPressure}`,
+        ].filter(Boolean);
+        const takenAt = formatJourneyTimelineDateTime(journeyTimelineTimestamp(note.createdAtIso ?? note.createdAt), note.createdAt, language);
+        return readings.length > 0 ? [`${jt.clinical.lastVitals} (${takenAt}): ${readings.join(" · ")}`] : [];
+    })[0];
     const clinicName = visibleClinics.find((clinic) => clinic.id === selectedPatient?.clinicId)?.name ??
         selectedPatient?.city ??
         jt.admin.noClinic;
@@ -384,7 +389,7 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
         catalogItemId: service.serviceCatalogItemId ?? undefined,
         serviceCode: service.serviceCode,
         catalogCode: service.catalogCode,
-        createdAt: Date.parse(service.createdAt) || undefined,
+        createdAt: Date.parse(service.createdAtIso) || undefined,
         createdBy: service.createdByName,
         createdById: service.createdById,
         compensationRuleId: service.compensationRuleId,
@@ -405,7 +410,7 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
         source: "database" as const,
     })) ?? [];
     const totalDue = billingWorkspace && servicesWorkspace
-        ? patientBillingTotals(databaseTreatmentServices, (service) => serviceAppliedAmount(service.id)).dueAmount
+        ? patientBillingTotals(databaseTreatmentServices, (service) => serviceAppliedAmount(service.id), selectedInvoices).dueAmount
         : undefined;
     const treatmentServices = [
         ...databaseTreatmentServices,
@@ -441,7 +446,8 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
         service.finalPrice,
         serviceAppliedAmount(service.id),
     ]));
-    const sessionEvents: JourneyTimelineEvent[] = buildJourneyTimeline({ selectedAppointments, language, selectedNotes, jt, selectedPlans, databaseTreatmentServices, visiblePatientsById, selectedReceipts, treatmentServices, selectedBillingReceipts, selectedInvoices, selectedPrescriptions, selectedPatientForms, selectedPatientFiles, selectedCrmActivities, selectedJourneyComments, timelineComments, selectedPatientKey });
+    const refunds = billingWorkspace?.statementLines.filter((line) => line.patientId === selectedPatientKey && line.kind === "PAYMENT" && line.debit > 0) ?? [];
+    const sessionEvents: JourneyTimelineEvent[] = buildJourneyTimeline({ selectedAppointments, language, selectedNotes, jt, selectedPlans, databaseTreatmentServices, visiblePatientsById, selectedReceipts, treatmentServices, selectedBillingReceipts, selectedInvoices, selectedPrescriptions, selectedPatientForms, selectedPatientFiles, selectedCrmActivities, selectedJourneyComments, refunds });
     const timelineGroupEvents = timelineFilter === "All"
         ? sessionEvents
         : sessionEvents.filter((event) => event.group === timelineFilter);
@@ -452,28 +458,20 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
         event.status,
         event.title,
         event.detail,
-        event.imageName,
+        ...(event.attachments ?? []).map((attachment) => attachment.name),
+        ...(event.note?.amendments ?? []),
     ]));
-    const timelineDayGroups = groupJourneyTimelineEvents(filteredSessionEvents, language);
+    const { upcoming: upcomingEvents, past: pastEvents } = splitUpcomingEvents(filteredSessionEvents, Date.now());
     const searchSummary = chartSearchQuery
         ? language === "vi"
-            ? `${patientSearchMatches.length} bệnh nhân, ${treatmentPlanSearchCount} kế hoạch, ${filteredTreatmentServices.length} dịch vụ, ${filteredSessionEvents.length} timeline`
+            ? `${patientSearchMatches.length} bệnh nhân, ${treatmentPlanSearchCount} kế hoạch, ${filteredTreatmentServices.length} dịch vụ, ${filteredSessionEvents.length} diễn biến`
             : `${patientSearchMatches.length} patients, ${treatmentPlanSearchCount} plans, ${filteredTreatmentServices.length} services, ${filteredSessionEvents.length} timeline events`
         : jt.chart.searchSummary;
-    const renderTimelineImageButton = (src: string, alt: string | undefined, key?: string) => {
-        const imageAlt = alt ?? jt.timeline.fileAlt;
-        return (<button className="timeline-image-button" key={key} type="button" onClick={(event) => {
-                event.stopPropagation();
-                setOpenTimelineImage({ alt: imageAlt, src });
-            }} aria-label={`${jt.timeline.openImage}: ${imageAlt}`}>
-        <img className="timeline-image" src={src} alt={imageAlt}/>
-      </button>);
-    };
     const renderTimelineAttachment = (attachment: JourneyTimelineAttachment, mode: "compact" | "preview") => {
         const attachmentName = attachment.name ?? jt.timeline.openFile;
         const imageSrc = attachment.thumbnailUrl ?? attachment.previewUrl ?? attachment.url;
         const openImageSrc = attachment.previewUrl ?? attachment.url;
-        const isImage = attachment.mimeType?.startsWith("image/");
+        const isImage = isShownAsPicture(attachment);
         const isVideo = attachment.mimeType?.startsWith("video/");
         const fileMeta = [
             timelineFileKindLabel(attachment.fileKind, language),
@@ -481,6 +479,15 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
         ]
             .filter(Boolean)
             .join(" · ");
+        if (attachment.canOpen === false) {
+            return (<span className="timeline-file-held" key={attachment.id}>
+        <FileText size={16}/>
+        <span>
+          {attachmentName}
+          <small>{jt.timeline.heldFile}</small>
+        </span>
+      </span>);
+        }
         if (isImage) {
             return (<button className={mode === "preview"
                     ? "timeline-image-button preview"
@@ -491,7 +498,7 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
                         src: openImageSrc,
                     });
                 }} aria-label={`${jt.timeline.openImage}: ${attachmentName}`}>
-          <img className={mode === "preview" ? "timeline-image-preview" : "timeline-image"} src={imageSrc} alt={attachmentName}/>
+          <img className={mode === "preview" ? "timeline-image-preview" : "timeline-image"} loading="lazy" src={imageSrc} alt={attachmentName}/>
         </button>);
         }
         if (isVideo && mode === "preview") {
@@ -505,6 +512,6 @@ export function usePatientJourneyPanelModel({ actorName, billingWorkspace, clini
         </span>
       </a>);
     };
-    return { patientFilesWorkspace, session, language, jt, notice, selectedPatient, visiblePatientsById, selectedPatientKey, chartSearchQuery, serviceOptions, selectedTeeth, setSelectedTeeth, odontogramDiagnosis, setOdontogramDiagnosis, selectedServiceId, setSelectedServiceId, timelineFilter, setTimelineFilter, commentBody, setCommentBody, commentAttachments, setCommentAttachments, setCommentImage, openTimelineImage, setOpenTimelineImage, pendingProgressUpdate, setPendingProgressUpdate, selectedJourneyState, selectedOdontogram, selectedAppointments, selectedTreatmentGoal, selectedTreatmentPlanText, updateTreatmentDraft, latestNote, latestExamFields, clinicName, messages, clinicalReady, journeyRecordsReady, canEditTreatmentPlan, odontogramReady, unfinishedClinicalNotes, canCompleteClinicalNotes, journeyServiceDatabaseReady, canDeleteTreatmentServices, selectedLibraryService, progressParticipants, selectedToothTargets, selectedArchTargets, selectedServiceTargets, updateSelectedToothTargets, toggleArchTarget, addServicesFromOdontogram, serviceAppliedAmount, updateServiceProgress, updateServiceDiscount, removeDraftTreatmentService, submitServiceDiscountOnBlur, totalDue, filteredTreatmentServices, treatmentServices, sessionEvents, filteredSessionEvents, timelineDayGroups, searchSummary, renderTimelineImageButton, renderTimelineAttachment };
+    return { patientFilesWorkspace, session, language, jt, notice, selectedPatient, visiblePatientsById, selectedPatientKey, chartSearchQuery, serviceOptions, selectedTeeth, setSelectedTeeth, odontogramDiagnosis, setOdontogramDiagnosis, selectedServiceId, setSelectedServiceId, timelineFilter, setTimelineFilter, openTimelineImage, setOpenTimelineImage, pendingProgressUpdate, setPendingProgressUpdate, selectedJourneyState, selectedOdontogram, selectedAppointments, selectedTreatmentGoal, selectedTreatmentPlanText, updateTreatmentDraft, latestNote, latestExamFields, lastVitals, amendingNote, setAmendingNote, clinicName, messages, clinicalReady, journeyRecordsReady, canEditTreatmentPlan, odontogramReady, unfinishedClinicalNotes, canCompleteClinicalNotes, journeyServiceDatabaseReady, canDeleteTreatmentServices, selectedLibraryService, progressParticipants, selectedToothTargets, selectedArchTargets, selectedServiceTargets, updateSelectedToothTargets, toggleArchTarget, addServicesFromOdontogram, serviceAppliedAmount, updateServiceProgress, updateServiceDiscount, removeDraftTreatmentService, submitServiceDiscountOnBlur, totalDue, filteredTreatmentServices, treatmentServices, sessionEvents, filteredSessionEvents, upcomingEvents, pastEvents, searchSummary, renderTimelineAttachment };
 }
 export type PatientJourneyPanelModel = ReturnType<typeof usePatientJourneyPanelModel>;

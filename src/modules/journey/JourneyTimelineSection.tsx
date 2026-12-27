@@ -1,21 +1,90 @@
-import { CalendarDays, CheckCircle2, FileText, MessageSquareText, } from "lucide-react";
+import { useState } from "react";
+import { CalendarDays, CheckCircle2, FilePlus2 } from "lucide-react";
+import type { Language } from "@/components/AppLanguage";
 import { lockClinicalNoteAction } from "@/spa/actions/clinical";
 import { updatePatientFileGovernanceAction } from "@/spa/actions/patient-files";
-import { createJourneyCommentAction, } from "@/spa/actions/journey";
 import { Button, EmptyState, PanelHeader } from "@/shared/ui";
-import { formatJourneyTimelineDateTime, formatJourneyTimelineTime, journeyTimelineTimestamp } from "@/lib/journey-timeline";
-import { displayStatus, statusClass, StatusPill, timelineFileKind, journeyTimelineFilters } from "./journey-shared";
+import { formatJourneyTimelineDateTime, formatJourneyTimelineTime, journeyTimelineDayKey, journeyTimelineTimestamp } from "@/lib/journey-timeline";
+import { displayStatus, groupJourneyTimelineEvents, isShownAsPicture, statusClass, StatusPill, journeyTimelineFilters, type JourneyTimelineEvent } from "./journey-shared";
+import { clinicalNoteDetail, clinicalNoteTitle } from "./journey-timeline";
+import { TimelineCommentForm } from "./TimelineCommentForm";
 import type { PatientJourneyPanelModel } from "./journey-model";
-export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt" | "filteredSessionEvents" | "sessionEvents" | "timelineFilter" | "setTimelineFilter" | "language" | "unfinishedClinicalNotes" | "canCompleteClinicalNotes" | "timelineDayGroups" | "patientFilesWorkspace" | "renderTimelineAttachment" | "renderTimelineImageButton" | "selectedPatient" | "commentBody" | "setCommentBody" | "journeyRecordsReady" | "setCommentAttachments" | "setCommentImage" | "commentAttachments">) {
-    const { jt, filteredSessionEvents, sessionEvents, timelineFilter, setTimelineFilter, language, unfinishedClinicalNotes, canCompleteClinicalNotes, timelineDayGroups, patientFilesWorkspace, renderTimelineAttachment, renderTimelineImageButton, selectedPatient, commentBody, setCommentBody, journeyRecordsReady, setCommentAttachments, setCommentImage, commentAttachments } = model;
+
+const pageSize = 40;
+const scanStatuses = ["NOT_SCANNED", "PENDING", "CLEAN", "QUARANTINED", "INFECTED", "EXTERNAL_URL"];
+
+function FileControls({ governance, jt, language, patientId }: {
+    governance: NonNullable<JourneyTimelineEvent["patientFileGovernance"]>;
+    jt: PatientJourneyPanelModel["jt"];
+    language: Language;
+    patientId: string;
+}) {
+    return (<form action={updatePatientFileGovernanceAction} className="patient-file-governance-form">
+        <input name="fileId" type="hidden" value={governance.fileId}/>
+        <input name="patientId" type="hidden" value={patientId}/>
+        <label>
+          {jt.timeline.scanStatus}
+          <select name="virusScanStatus" defaultValue={governance.virusScanStatus}>
+            {scanStatuses.map((status) => (<option value={status} key={status}>{displayStatus(status, language)}</option>))}
+          </select>
+        </label>
+        <label>
+          {jt.timeline.retentionUntil}
+          <input name="retentionUntil" type="date" defaultValue={governance.retentionUntilIso ?? ""}/>
+        </label>
+        <Button type="submit">{jt.timeline.saveGovernance}</Button>
+      </form>);
+}
+
+export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt" | "filteredSessionEvents" | "sessionEvents" | "timelineFilter" | "setTimelineFilter" | "language" | "unfinishedClinicalNotes" | "canCompleteClinicalNotes" | "canEditTreatmentPlan" | "setAmendingNote" | "upcomingEvents" | "pastEvents" | "patientFilesWorkspace" | "renderTimelineAttachment" | "selectedPatient" | "journeyRecordsReady">) {
+    const { jt, filteredSessionEvents, sessionEvents, timelineFilter, setTimelineFilter, language, unfinishedClinicalNotes, canCompleteClinicalNotes, canEditTreatmentPlan, setAmendingNote, upcomingEvents, pastEvents, patientFilesWorkspace, renderTimelineAttachment, selectedPatient, journeyRecordsReady } = model;
+    const [shownCount, setShownCount] = useState(pageSize);
     if (!selectedPatient)
         return null;
+    const dayGroups = groupJourneyTimelineEvents(pastEvents.slice(0, shownCount), language);
+    const renderEvent = (event: JourneyTimelineEvent, time: string) => {
+        const pictures = event.attachments?.filter((attachment) => isShownAsPicture(attachment) && attachment.canOpen !== false) ?? [];
+        return (<div className="timeline-event" key={event.id}>
+            <details className="chart-timeline-event">
+              <summary>
+                <time>{time}</time>
+                <span className={`chart-event-marker ${statusClass(event.group)}`}/>
+                <span className="chart-timeline-event-body">
+                  <span>{event.kind}</span>
+                  <strong>{event.title}</strong>
+                </span>
+                <StatusPill status={event.status}/>
+              </summary>
+              <div className="timeline-event-detail">
+                {event.detail && <p>{event.detail}</p>}
+                {event.note && event.note.amendments.length > 0 && (<div className="timeline-amendments">
+                    <strong>{jt.timeline.amendment}</strong>
+                    {event.note.amendments.map((text) => <p key={text}>{text}</p>)}
+                  </div>)}
+                {event.note && canEditTreatmentPlan && (<Button compact className="timeline-amend" onClick={() => setAmendingNote({ id: event.note?.id ?? "", title: event.title })}>
+                    <FilePlus2 size={16}/>
+                    {jt.timeline.amend}
+                  </Button>)}
+                {event.attachments && event.attachments.length > 0 && (<div className="timeline-attachment-list">
+                    {event.attachments.map((attachment) => renderTimelineAttachment(attachment, "preview"))}
+                  </div>)}
+                {event.patientFileGovernance && patientFilesWorkspace?.canMutate && (<FileControls governance={event.patientFileGovernance} jt={jt} language={language} patientId={selectedPatient.id}/>)}
+              </div>
+            </details>
+            {pictures.length > 0 && (<div className="timeline-event-pictures">
+                {pictures.map((attachment) => renderTimelineAttachment(attachment, "compact"))}
+              </div>)}
+          </div>);
+    };
     return (<section className="panel chart-timeline-panel" id="chart-timeline">
             <PanelHeader icon={CalendarDays} title={jt.timeline.title} action={`${filteredSessionEvents.length}/${sessionEvents.length}`}/>
+
+            <TimelineCommentForm jt={jt} patientId={selectedPatient.id} journeyRecordsReady={journeyRecordsReady} renderTimelineAttachment={renderTimelineAttachment}/>
 
             <div className="segmented chart-filter-row" role="group" aria-label={jt.timeline.title}>
               {journeyTimelineFilters.map((filter) => (<button className={timelineFilter === filter ? "active" : ""} type="button" key={filter} onClick={() => {
                 setTimelineFilter(filter);
+                setShownCount(pageSize);
             }}>
                   {displayStatus(filter, language)}
                 </button>))}
@@ -39,12 +108,9 @@ export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt
                             {formatJourneyTimelineDateTime(journeyTimelineTimestamp(note.createdAtIso ?? note.createdAt), note.createdAt, language)}
                           </time>
                           <strong>
-                            {note.assessment ??
-                    note.prognosis ??
-                    note.plan ??
-                    note.subjective ??
-                    jt.clinical.soapNote}
+                            {clinicalNoteTitle(note) ?? jt.clinical.soapNote}
                           </strong>
+                          <p>{clinicalNoteDetail(note, jt)}</p>
                           <small>{note.author}</small>
                         </div>
                         {canCompleteClinicalNotes && (<form action={lockClinicalNoteAction} onSubmit={(submitEvent) => {
@@ -53,6 +119,7 @@ export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt
                         }
                     }}>
                             <input name="noteId" type="hidden" value={note.id}/>
+                            <input name="patientId" type="hidden" value={selectedPatient.id}/>
                             <Button type="submit">
                               <CheckCircle2 size={16}/>
                               {jt.timeline.completeNote}
@@ -63,7 +130,16 @@ export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt
                 </section>)}
 
             <div className="journey-timeline chart-timeline">
-              {timelineDayGroups.length > 0 ? (timelineDayGroups.map((dayGroup) => (<section className="timeline-day-group" key={dayGroup.id}>
+              {upcomingEvents.length > 0 && (<section className="timeline-day-group timeline-upcoming">
+                  <header className="timeline-day-header">
+                    <strong>{jt.timeline.upcoming}</strong>
+                    <span>{upcomingEvents.length} {jt.timeline.eventCount}</span>
+                  </header>
+                  <div className="timeline-day-events">
+                    {upcomingEvents.map((event) => renderEvent(event, `${journeyTimelineDayKey(event.sortMs).split("-").slice(1).reverse().join("/")} ${formatJourneyTimelineTime(event.sortMs, event.label, language)}`))}
+                  </div>
+                </section>)}
+              {dayGroups.map((dayGroup) => (<section className="timeline-day-group" key={dayGroup.id}>
                     <header className="timeline-day-header">
                       <time>{dayGroup.label}</time>
                       <span>
@@ -71,99 +147,13 @@ export function JourneyTimelineSection(model: Pick<PatientJourneyPanelModel, "jt
                       </span>
                     </header>
                     <div className="timeline-day-events">
-                      {dayGroup.events.map((event) => (<details className="chart-timeline-event" key={event.id}>
-                          <summary>
-                            <time>
-                              {formatJourneyTimelineTime(event.sortMs, event.label, language)}
-                            </time>
-                            <span className={`chart-event-marker ${statusClass(event.group)}`}/>
-                            <span className="chart-timeline-event-body">
-                              <span>{event.kind}</span>
-                              <strong>{event.title}</strong>
-                            </span>
-                            <StatusPill status={event.status}/>
-                          </summary>
-                          <div className="timeline-event-detail">
-                            {event.detail && <p>{event.detail}</p>}
-                            {event.fileUrl &&
-                    (!event.attachments ||
-                        event.attachments.length === 0) && (<a className="secondary-button timeline-file-link" href={event.fileUrl} rel="noreferrer" target="_blank">
-                                  <FileText size={16}/>
-                                  {jt.timeline.openFile}
-                                </a>)}
-                            {event.patientFileGovernance && (<form action={updatePatientFileGovernanceAction} className="patient-file-governance-form">
-                                <input name="fileId" type="hidden" value={event.patientFileGovernance.fileId}/>
-                                <label>
-                                  {jt.timeline.scanStatus}
-                                  <select name="virusScanStatus" defaultValue={event.patientFileGovernance.virusScanStatus} disabled={!patientFilesWorkspace?.canMutate}>
-                                    {[
-                        "NOT_SCANNED",
-                        "PENDING",
-                        "CLEAN",
-                        "QUARANTINED",
-                        "INFECTED",
-                        "EXTERNAL_URL",
-                    ].map((status) => (<option value={status} key={status}>
-                                        {displayStatus(status, language)}
-                                      </option>))}
-                                  </select>
-                                </label>
-                                <label>
-                                  {jt.timeline.retentionUntil}
-                                  <input name="retentionUntil" type="date" defaultValue={event.patientFileGovernance
-                        .retentionUntilIso ?? ""} disabled={!patientFilesWorkspace?.canMutate}/>
-                                </label>
-                                <button type="submit" disabled={!patientFilesWorkspace?.canMutate}>
-                                  {jt.timeline.saveGovernance}
-                                </button>
-                              </form>)}
-                            {event.attachments &&
-                    event.attachments.length > 0 ? (<div className="timeline-attachment-list">
-                                {event.attachments.map((attachment) => renderTimelineAttachment(attachment, "preview"))}
-                              </div>) : event.imageUrl ? (renderTimelineImageButton(event.imageUrl, event.imageName, event.id)) : null}
-                          </div>
-                        </details>))}
+                      {dayGroup.events.map((event) => renderEvent(event, formatJourneyTimelineTime(event.sortMs, "", language)))}
                     </div>
-                  </section>))) : (<EmptyState label={jt.empty.noMatchingEvents}/>)}
+                  </section>))}
+              {filteredSessionEvents.length === 0 && <EmptyState label={jt.empty.noMatchingEvents}/>}
+              {pastEvents.length > shownCount && (<Button className="timeline-older" onClick={() => setShownCount(shownCount + pageSize)}>
+                  {jt.timeline.olderEvents} ({pastEvents.length - shownCount})
+                </Button>)}
             </div>
-
-            <form action={createJourneyCommentAction} className="timeline-comment-form" id="chart-comment">
-              <input name="patientId" type="hidden" value={selectedPatient.id}/>
-              <label>
-                {jt.timeline.comment}
-                <textarea name="body" value={commentBody} onChange={(event) => setCommentBody(event.target.value)} placeholder={jt.timeline.commentPlaceholder} disabled={!journeyRecordsReady}/>
-              </label>
-              <label>
-                {jt.timeline.attachment}
-                <input name="file" type="file" accept="image/*,video/mp4,video/quicktime,application/pdf,.pdf,.stl,.ply,.obj,.3mf,.glb,.gltf,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx" disabled={!journeyRecordsReady} multiple onChange={(event) => {
-            const files = Array.from(event.currentTarget.files ?? []);
-            const attachments = files.map((file, index) => ({
-                id: `${file.name}-${file.size}-${index}`,
-                name: file.name,
-                url: URL.createObjectURL(file),
-                mimeType: file.type || null,
-                fileKind: timelineFileKind(file.name, file.type),
-                sizeBytes: file.size,
-                previewUrl: null,
-                thumbnailUrl: null,
-            }));
-            const firstImage = attachments.find((attachment) => attachment.mimeType?.startsWith("image/"));
-            setCommentAttachments(attachments);
-            setCommentImage(firstImage
-                ? {
-                    name: firstImage.name ?? jt.timeline.openImage,
-                    url: firstImage.url,
-                }
-                : null);
-        }}/>
-              </label>
-              {commentAttachments.length > 0 && (<div className="timeline-attachment-list">
-                  {commentAttachments.map((attachment) => renderTimelineAttachment(attachment, "preview"))}
-                </div>)}
-              <Button variant="primary" type="submit" disabled={!journeyRecordsReady}>
-                <MessageSquareText size={16}/>
-                {jt.timeline.postComment}
-              </Button>
-            </form>
           </section>);
 }

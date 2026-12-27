@@ -2,10 +2,14 @@
 // test drives the public actions and then reads the ledger they left behind.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { act, action, call } from "./api-client.mjs";
 import { createTestClinic, openTestDatabase } from "./test-clinic.mjs";
 
 const prisma = await openTestDatabase();
+const { load } = createRequire(import.meta.url)("./source-loader.cjs");
+const { patientBillingTotals, serviceAppliedAmount } = load("src/lib/billing-calculations.ts");
+const { serviceProgressLabelFromPercent } = load("src/lib/service-presentation.ts");
 
 const sum = (rows, field = "amount") => rows.reduce((total, row) => total + Math.round(Number(row[field]) * 100), 0) / 100;
 const together = (count, run) => Promise.all(Array.from({ length: count }, (_, index) => run(index)));
@@ -159,14 +163,70 @@ try {
     console.log("ok simultaneous payments add up");
   }
 
+  const read = async (path) => {
+    const result = await call(path, { cookie });
+    assert.equal(result.status, 200, result.text);
+    return result.json;
+  };
+
+  // What a patient owes is one figure on every screen: treatments under way, plus invoices of no treatment.
+  {
+    const owed = async (patientId) => {
+      const [patients, billing, services] = await Promise.all(["patients?includeAmountDue=true", `billing?patientId=${patientId}`, `services?patientId=${patientId}`].map((path) => read(`/api/v1/workspaces/${path}`)));
+      const progress = (service) => ({ ...service, progress: serviceProgressLabelFromPercent(service.currentProgressPercent, service.status) });
+      const figures = [
+        patients.amountDueByPatient[patientId] ?? 0,
+        patientBillingTotals(billing.treatmentServices.map(progress), (service) => serviceAppliedAmount(service.collectedAmount - service.refundedAmount, service.creditAllocatedAmount), billing.invoices).dueAmount,
+        patientBillingTotals(services.treatmentServices.filter((service) => service.patientId === patientId).map(progress), (service) => serviceAppliedAmount(service.collectedAmount, service.creditAllocatedAmount), billing.invoices).dueAmount,
+      ];
+      assert.equal(new Set(figures).size, 1, `the patient list, billing and the record agree: ${figures}`);
+      return figures[0];
+    };
+    const { id: patientId } = await newPatient();
+    assert.equal(await owed(patientId), 0);
+    const alone = await newInvoice(patientId, 270000);
+    assert.equal(await owed(patientId), 270000, "an invoice of no treatment is owed");
+    await run("recordPayment", { invoiceNo: alone.invoiceNo, amount: 70000, method: "cash" });
+    assert.equal(await owed(patientId), 200000);
+    const service = await newService(patientId, 650000);
+    await run("recordServiceReceiptAndInvoice", { treatmentServiceId: service.id, amount: 300000, method: "cash" });
+    assert.equal(await owed(patientId), 550000, "a treatment's own invoice is not counted twice");
+    const invoice = await prisma.invoice.findFirstOrThrow({ where: { patientId, id: { not: alone.id } } });
+    await run("voidInvoice", { invoiceNo: invoice.invoiceNo, reason: "Void" });
+    assert.equal(await owed(patientId), 550000, "voiding an invoice gives no money back");
+    await run("issueServiceInvoice", { treatmentServiceId: service.id });
+    const again = await prisma.invoice.findFirstOrThrow({ where: { patientId, status: "PAID" } });
+    await run("recordInvoiceRefund", { invoiceNo: again.invoiceNo, amount: 100000, method: "cash", idempotencyKey: randomUUID() });
+    assert.equal(await owed(patientId), 650000, "money given back is owed again");
+    await run("voidInvoice", { invoiceNo: (await newInvoice(patientId, 40000)).invoiceNo, reason: "Void" });
+    assert.equal(await owed(patientId), 650000, "a void invoice is not owed");
+    console.log("ok every screen shows the same amount due");
+  }
+
+  // Busy clinics: totals count every row, and one patient's money is never cut off by the others'.
+  {
+    const [{ id: patientId }, { id: crowd }] = [await newPatient(), await newPatient()];
+    const receipt = (patient, index, amount, receivedAt) => ({ organizationId, clinicId, patientId: patient, receiptNo: `MR-R-${suffix}-${index}`, amount, allocatedAmount: 0, unallocatedAmount: amount, method: "cash", receivedAt: new Date(receivedAt) });
+    await prisma.receipt.createMany({ data: [receipt(patientId, "old", 123000, "2020-01-05T03:00:00Z"), ...Array.from({ length: 640 }, (_, index) => receipt(crowd, index, 1000, "2031-05-10T03:00:00Z"))] });
+    await prisma.accountingCategory.create({ data: { organizationId, code: "COLLECTIONS", name: "Collections", kind: "INCOME" } });
+    const rent = await prisma.accountingCategory.create({ data: { organizationId, code: "FACILITY", name: "Rent", kind: "EXPENSE" } });
+    await prisma.accountingEntry.createMany({ data: Array.from({ length: 450 }, () => ({ organizationId, clinicId, categoryId: rent.id, kind: "EXPENSE", amount: 100, occurredAt: new Date("2031-05-11T03:00:00Z"), description: "Rules", sourceType: "manual" })) });
+    const books = await read("/api/v1/workspaces/accounting?periodMonth=2031-05");
+    assert.deepEqual([books.summary.collections, books.summary.totalExpenses, books.summary.operatingProfit], [640000, 45000, 595000], "a month's books hold every receipt and expense");
+    assert.equal(books.entries.length, 1090);
+    const mine = await read(`/api/v1/workspaces/billing?patientId=${patientId}`);
+    assert.deepEqual(mine.receipts.map((row) => row.amount), [123000], "an old receipt is still on the patient's account");
+    const invoiceOfCrowd = await prisma.invoice.create({ data: { organizationId, clinicId, patientId: crowd, invoiceNo: `MR-P-${suffix}`, status: "PAID", amount: 450, paidAmount: 450, dueDate: new Date("2033-01-01") } });
+    await prisma.payment.createMany({ data: Array.from({ length: 450 }, (_, index) => ({ invoiceId: invoiceOfCrowd.id, amount: 1, method: "cash", paidAt: new Date(Date.UTC(2032, 0, 1, 0, index)) })) });
+    const theirs = await read(`/api/v1/workspaces/billing?patientId=${crowd}`);
+    assert.equal(theirs.statementLines.filter((line) => line.kind === "PAYMENT").length, 450);
+    assert.equal(theirs.receipts.filter((row) => row.id.startsWith("legacy-payment-")).length, 450);
+    console.log("ok long ledgers are counted to the last row");
+  }
+
   // The dashboard and the reports tell the same story, on Vietnamese days.
   {
     const { id: patientId } = await newPatient();
-    const read = async (path) => {
-      const result = await call(path, { cookie });
-      assert.equal(result.status, 200, result.text);
-      return result.json;
-    };
     const production = (value) => (value.clinicReports ?? value.clinicSummaries).reduce((total, clinic) => total + clinic.production, 0);
     await prisma.invoice.createMany({ data: [
       ["2031-02-28T16:59:59.999Z", 7000], // the last moment of February in Vietnam

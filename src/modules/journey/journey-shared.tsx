@@ -23,7 +23,17 @@ const statusText: Record<Language, Record<string, string>> = {
         "Cancelled": "Đã hủy",
         "Clinical": "Khám",
         "Comment": "Bình luận",
+        "Amended": "Có bổ sung",
         "Completed": "Hoàn tất",
+        "Added": "Đã thêm",
+        "Refunded": "Đã hoàn tiền",
+        "NOT_SCANNED": "Chưa quét",
+        "PENDING": "Đang chờ kiểm tra",
+        "CLEAN": "An toàn",
+        "QUARANTINED": "Đã cách ly",
+        "INFECTED": "Nhiễm mã độc",
+        "EXTERNAL_URL": "Liên kết ngoài",
+        "Credit balance": "Còn tiền dư",
         "Completed (100%)": "Hoàn tất (100%)",
         "Confirmed": "Đã xác nhận",
         "Declined": "Từ chối",
@@ -197,12 +207,13 @@ export function timelineFileKindLabel(kind: string | null | undefined, language:
 function noticeText(notice: string | null, language: Language) {
     const notices: Record<string, Record<Language, string>> = {
         "clinical-created": {
-            vi: "Đã thêm thông tin khám và kế hoạch vào timeline.",
-            en: "Exam information and treatment plan added to the timeline.",
+            vi: "Đã lưu phần khám và kế hoạch điều trị.",
+            en: "Exam and treatment plan saved.",
         },
         "clinical-note-amended": { vi: "Đã lưu bổ sung cho ghi chú khám.", en: "Clinical note amendment saved." },
+        "clinical-empty": { vi: "Chưa có nội dung khám để lưu. Nhập ít nhất một mục rồi thử lại.", en: "There is no exam content to save. Fill in at least one field and try again." },
         "clinical-locked": { vi: "Đã hoàn tất ghi chú khám.", en: "Clinical note completed." },
-        "journey-service-created": { vi: "Đã tạo dịch vụ điều trị trong timeline bệnh nhân.", en: "Treatment service created in the patient timeline." },
+        "journey-service-created": { vi: "Đã thêm dịch vụ điều trị.", en: "Treatment service added." },
         "journey-discount-updated": { vi: "Đã cập nhật giảm giá dịch vụ.", en: "Service discount updated." },
         "journey-service-deleted": { vi: "Đã xóa dịch vụ điều trị.", en: "Treatment service deleted." },
         "journey-progress-recorded": { vi: "Đã ghi nhận tiến độ dịch vụ.", en: "Service progress recorded." },
@@ -210,13 +221,13 @@ function noticeText(notice: string | null, language: Language) {
             vi: "Đã lưu mục tiêu và kế hoạch điều trị.",
             en: "Treatment goals and plan saved.",
         },
-        "journey-comment-created": { vi: "Đã lưu comment Journey.", en: "Journey comment saved." },
-        "journey-denied": { vi: "Vai trò này không thể sửa timeline bệnh nhân.", en: "This role cannot change the patient timeline." },
+        "journey-comment-created": { vi: "Đã lưu ghi chú.", en: "Comment saved." },
+        "journey-denied": { vi: "Tài khoản này không có quyền thực hiện thay đổi đó trong bệnh án.", en: "This account is not allowed to make that change to the chart." },
         "journey-service-missing": { vi: "Chọn bệnh nhân, dịch vụ và đối tượng điều trị.", en: "Select a patient, service, and treatment target." },
         "journey-state-missing": { vi: "Chọn bệnh nhân trước khi lưu bệnh án.", en: "Select a patient before saving the journey record." },
-        "journey-comment-missing": { vi: "Nhập comment trước khi lưu.", en: "Enter a comment before saving." },
+        "journey-comment-missing": { vi: "Nhập ghi chú hoặc chọn tệp trước khi lưu, tối đa 10 tệp mỗi lần.", en: "Enter a comment or choose files before saving, at most 10 files at a time." },
         "journey-progress-missing": { vi: "Chọn tiến độ và nhân sự thực hiện.", en: "Select progress and the staff member who performed the service." },
-        "journey-progress-regression": { vi: "Không thể giảm tiến độ từ workflow này.", en: "Service progress cannot be moved backward from this workflow." },
+        "journey-progress-regression": { vi: "Không thể giảm tiến độ đã ghi nhận.", en: "Recorded progress cannot be moved backward." },
         "journey-service-delete-locked": { vi: "Dịch vụ đã có tiến độ, hóa đơn hoặc thu tiền nên không thể xóa trực tiếp.", en: "This service already has progress, invoice, or payment activity and cannot be deleted directly." },
         "journey-service-price-locked": { vi: "Dịch vụ đã có thu tiền hoặc hóa đơn nên không thể sửa giảm giá trực tiếp.", en: "This service already has payment or invoice activity, so discount cannot be changed directly." },
         "journey-database": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },
@@ -429,16 +440,6 @@ export type JourneyTreatmentDraft = {
     plan: string;
 };
 export type JourneyTreatmentDraftStore = Record<string, JourneyTreatmentDraft>;
-export type JourneyComment = {
-    id: string;
-    patientId: string;
-    author: string;
-    body: string;
-    createdAt: number;
-    attachments?: JourneyTimelineAttachment[];
-    imageName?: string;
-    imageUrl?: string;
-};
 export type JourneyTimelineAttachment = {
     id: string;
     url: string;
@@ -448,6 +449,8 @@ export type JourneyTimelineAttachment = {
     previewUrl?: string | null;
     sizeBytes?: number | null;
     thumbnailUrl?: string | null;
+    /** False when the file is held back from this person; absent for a file not sent yet. */
+    canOpen?: boolean;
 };
 export type JourneyTimelineEvent = {
     group: "Session" | "Clinical" | "Treatment" | "Billing" | "Files";
@@ -459,14 +462,13 @@ export type JourneyTimelineEvent = {
     title: string;
     detail: string;
     attachments?: JourneyTimelineAttachment[];
-    fileUrl?: string;
+    /** A finished exam note, which can only be added to. */
+    note?: { id: string; amendments: string[] };
     patientFileGovernance?: {
         fileId: string;
         retentionUntilIso: string | null;
         virusScanStatus: string;
     };
-    imageName?: string;
-    imageUrl?: string;
 };
 type JourneyTimelineDayGroup = {
     id: string;
@@ -550,3 +552,14 @@ export { journeyText } from "./journey-copy";
 export { matchesChartSearch } from "@/shared/search";
 
 export { receiptMethodLabel } from "@/lib/billing-presentation";
+
+/** An addition to a finished note is a note of its own that names the first one and the reason. */
+export function readNoteAmendment(assessment: string | null | undefined) {
+    const match = /^\[Amendment to ([^\]]+)\] Reason: ([^\n]*)(?:\n+([\s\S]*))?$/.exec(assessment ?? "");
+    return match ? { noteId: match[1], reason: match[2].trim(), text: match[3]?.trim() ?? "" } : null;
+}
+
+/** Phone pictures in HEIC open as files: most browsers cannot show them in a page. */
+export function isShownAsPicture(attachment: Pick<JourneyTimelineAttachment, "mimeType">) {
+    return Boolean(attachment.mimeType?.startsWith("image/") && attachment.mimeType !== "image/heic");
+}

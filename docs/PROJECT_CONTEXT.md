@@ -121,6 +121,7 @@ the financial ledger; commission validation covers all accruals rather than a
 ### Patient files and PHI
 
 - Patient files are protected records, never public assets.
+- A file that no scanner has cleared opens for managers; staff who may read the chart may open it when it is a picture, a PDF or a video. Patients wait until it is cleared, and a quarantined or infected file opens for nobody.
 - Every read is authorized by session, tenant, clinic, and linked patient rules as applicable.
 - Upload validation remains content-aware and rejects unsafe active payloads.
 - New file workflows must use a recoverable lifecycle so an object-store write cannot silently create unmanaged PHI when a database transaction fails.
@@ -182,6 +183,9 @@ inside a screen.
 `/billing`, and on `/pharmacy` and `/forms` when opened with a `patientId`: name, medical alerts and amount due stay
 in view above the section tabs. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);
 the cashier's worklist is the second tab of the patient list. Tabs follow the permitted views, chart anchors stay stable for saved links, and chart sections stay mounted so drafts survive.
+"Amount due" is one figure everywhere: treatments under way less what was kept for them (a refund is owed again, a void
+returns nothing), plus open invoices that belong to no treatment. Rust owns its parts in `routes/billing/due.rs`.
+A total never comes from a capped list, and one patient's ledger is always read in full.
 
 Legacy `src/components`, `src/modules`, and broad `src/lib` code are migration territory. Do not perform a rewrite solely to make paths look clean. Move code when a bounded use-case is being changed and can be verified behind the gates below.
 

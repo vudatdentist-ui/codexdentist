@@ -146,7 +146,7 @@ test('actual Journey boundary hides mismatched editable content and keys all rec
   let query = new URLSearchParams('patientId=A');
   const { Activity } = require('react');
   const { PatientJourneyPanel } = load('src/modules/journey/PatientJourneyPanel.tsx', {
-    react: require('react'), 'react/jsx-runtime': require('react/jsx-runtime'), 'lucide-react': require('lucide-react'),
+    react: require('react'), 'react-dom': require('react-dom'), 'react/jsx-runtime': require('react/jsx-runtime'), 'lucide-react': require('lucide-react'),
     '@/shared/navigation/router': { useRouter: () => ({ refresh() {} }), useSearchParams: () => query },
     '@/components/AppLanguage': { useAppLanguage: () => ({ language: 'vi' }) },
     './journey-model': { usePatientJourneyPanelModel() {} }, './journey-view': { PatientJourneyPanelView() {} },
@@ -177,6 +177,19 @@ test('patient amount due matches billing for credit, deposits and cancelled serv
   assert.equal(due(services), 550000);
   assert.equal(due([]), 0);
   assert.equal(due([{ ...services[0], paid: 1200000 }]), 0);
+});
+
+test('amount due counts invoices of no treatment once', () => {
+  const { patientBillingTotals } = load('src/lib/billing-calculations.ts');
+  const invoices = [
+    { amount: 2700000, paidAmount: 0, status: 'Overdue' },
+    { amount: 500000, paidAmount: 200000, status: 'Partial' },
+    { amount: 400000, paidAmount: 400000, status: 'Paid' },
+    { amount: 900000, paidAmount: 0, status: 'Void' },
+    { amount: 800000, paidAmount: 0, status: 'Open', serviceId: 'S1' },
+  ];
+  const { dueAmount, minimumDueAmount, paidAmount } = patientBillingTotals([], () => 0, invoices);
+  assert.deepEqual([dueAmount, minimumDueAmount, paidAmount], [3000000, 3600000, 600000]);
 });
 
 test('record tabs list only permitted sections and keep the original chart anchors', () => {

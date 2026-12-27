@@ -1,4 +1,4 @@
-import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill, WorkspaceNotice } from "@/shared/ui";
 
 import { Activity, ClipboardList, FileText, UsersRound, X } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
@@ -9,7 +9,6 @@ import {
   updateLearningEnrollmentStatusAction,
 } from "@/spa/actions/learning";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Clinic } from "@/lib/data";
 import { roleLabels, type AppRole } from "@/lib/permissions";
 import type { LearningContentSummary, LearningWorkspace } from "@/lib/learning-types";
@@ -192,7 +191,7 @@ export function LearningPanel({
   const { language } = useAppLanguage();
   const labels = learningText[language];
   const searchParams = useSearchParams();
-  const notice = noticeFor(visibleActionNoticeParam(searchParams.get("notice")), language);
+  const notice = noticeFor(searchParams.get("notice"), language);
   const [learningModal, setLearningModal] = useState<"course" | "assign" | null>(null);
   const [learningSection, setLearningSection] = useState<"courses" | "materials" | "assignments">("courses");
   const visibleClinicIds = useMemo(
@@ -263,11 +262,7 @@ export function LearningPanel({
         </div>
       </div>
 
-      {(learningWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(learningWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(learningWorkspace?.message, language)} notice={notice}/>
 
       <div className="metric-grid learning-metric-grid">
         <MetricCard label={labels.courses} value={String(courses.length)} tone="blue" />

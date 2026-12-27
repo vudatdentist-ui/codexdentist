@@ -10,4 +10,5 @@ export { PanelHeader } from "./PanelHeader";
 export { StatusPill } from "./StatusPill";
 export { RecordTile } from "./RecordTile";
 export { OperationalDialog, WorkspaceDialog } from "./WorkspaceDialog";
+export { WorkspaceNotice } from "./WorkspaceNotice";
 export { WorkspaceTabs } from "./WorkspaceTabs";

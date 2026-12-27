@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes } from "react";
+import { useFormStatus } from "react-dom";
 
 export type ButtonVariant = "primary" | "secondary" | "danger";
 
@@ -19,7 +20,10 @@ export function Button({ className, compact, disabled, loading, type = "button",
   loading?: boolean;
   variant?: ButtonVariant;
 }) {
-  return <button {...props} aria-busy={loading || undefined} disabled={disabled || loading} className={buttonClass(variant, compact, className)} type={type} />;
+  const { pending } = useFormStatus();
+  // While a form is being saved its submit buttons wait, so a second press cannot save twice.
+  const busy = loading || (type === "submit" && pending);
+  return <button {...props} aria-busy={busy || undefined} disabled={disabled || busy} className={buttonClass(variant, compact, className)} type={type} />;
 }
 
 /** Icon-only button: the name is mandatory because there is no visible text to announce. */

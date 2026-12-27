@@ -2,7 +2,6 @@ import { useSearchParams } from "@/shared/navigation/router";
 import { useMemo, useState, type MouseEvent } from "react";
 import type { DayButtonProps } from "react-day-picker";
 import { useAppLanguage } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Clinic } from "@/lib/data";
 import type { StaffPayrollWorkspace } from "@/lib/payroll-types";
 import type { SettingsWorkspace } from "@/lib/settings-types";
@@ -20,7 +19,7 @@ export function useStaffPayrollModel({
 }) {
   const { language } = useAppLanguage();
   const searchParams = useSearchParams();
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const [activeStaffSection, setActiveStaffSection] = useState<
     "overview" | "time" | "leave" | "payroll"
   >("overview");

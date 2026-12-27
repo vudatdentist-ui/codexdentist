@@ -1,4 +1,5 @@
 pub mod documents;
+pub mod due;
 pub mod invoices;
 pub mod ledger;
 pub mod payment_plans;

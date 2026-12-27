@@ -8,7 +8,9 @@ export function TreatmentProgressDialog(model: Pick<PatientJourneyPanelModel, "j
     if (!pendingProgressUpdate || !selectedPatient)
         return null;
     return (<OperationalDialog label={jt.services.recordProgress} onClose={() => setPendingProgressUpdate(null)}>
-          <form action={recordJourneyServiceProgressAction} className="progress-modal journey-progress-modal" onClick={(event) => event.stopPropagation()} onSubmit={() => setPendingProgressUpdate(null)}>
+          <form action={async (formData) => {
+            if (await recordJourneyServiceProgressAction(formData)) setPendingProgressUpdate(null);
+        }} className="progress-modal journey-progress-modal" onClick={(event) => event.stopPropagation()}>
             <input name="treatmentServiceId" type="hidden" value={pendingProgressUpdate.serviceId}/>
             <input name="patientId" type="hidden" value={selectedPatient.id}/>
             <input name="toProgressPercent" type="hidden" value={pendingProgressUpdate.toProgressPercent}/>

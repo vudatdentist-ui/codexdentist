@@ -106,13 +106,27 @@ export function formatJourneyTimelineTime(
   }).format(date);
 }
 
+export function hasKnownTime(event: { sortMs: number }) {
+  return !Number.isNaN(new Date(event.sortMs).getTime());
+}
+
+/** Newest first; events without a known time come last. */
 export function compareJourneyTimelineEvents(
   left: { id: string; sortMs: number },
   right: { id: string; sortMs: number },
 ) {
-  if (left.sortMs !== right.sortMs) {
-    return left.sortMs < right.sortMs ? -1 : 1;
+  if (hasKnownTime(left) !== hasKnownTime(right)) {
+    return hasKnownTime(left) ? -1 : 1;
   }
 
-  return left.id.localeCompare(right.id);
+  return right.sortMs - left.sortMs || left.id.localeCompare(right.id);
+}
+
+/** What is still to come, soonest first, apart from what has happened. */
+export function splitUpcomingEvents<T extends { sortMs: number }>(events: T[], now: number) {
+  const isUpcoming = (event: T) => hasKnownTime(event) && event.sortMs > now;
+  return {
+    upcoming: events.filter(isUpcoming).sort((left, right) => left.sortMs - right.sortMs),
+    past: events.filter((event) => !isUpcoming(event)),
+  };
 }

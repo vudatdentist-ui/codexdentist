@@ -124,16 +124,6 @@
   margin-top: 0;
 }
 
-.image-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  background: rgba(15, 23, 42, 0.72);
-  padding: 22px;
-}
-
 .image-lightbox-panel {
   position: relative;
   max-width: min(960px, 96vw);

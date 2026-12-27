@@ -104,6 +104,7 @@ export type TreatmentServiceSummary = {
   createdById: string;
   createdByName: string;
   createdAt: string;
+  createdAtIso: string;
   steps: ServiceStepSummary[];
   progressEvents: Array<{
     id: string;

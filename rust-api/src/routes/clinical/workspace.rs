@@ -178,6 +178,8 @@ pub async fn clinical_workspace(
     let notes = if patient_ids.is_empty() {
         Vec::new()
     } else {
+        // One patient's chart shows every visit; without a patient the list is only a glimpse.
+        let note_limit: Option<i64> = patient_id.is_none().then_some(12);
         let note_rows = db
             .query(
                 r#"SELECT
@@ -197,8 +199,8 @@ pub async fn clinical_workspace(
                    JOIN "User" a ON a."id" = n."authorId"
                    WHERE n."patientId" = ANY($1)
                    ORDER BY n."createdAt" DESC
-                   LIMIT 12"#,
-                &[&patient_ids],
+                   LIMIT $2"#,
+                &[&patient_ids, &note_limit],
             )
             .await?;
 

@@ -1,7 +1,22 @@
 import type { journeyText } from "./journey-shared";
+import type { ClinicalNoteSummary } from "@/lib/clinical-types";
 import { formatVnd, type Appointment, type Invoice, type Patient, type TreatmentPlan } from "@/lib/data";
 import { compareJourneyTimelineEvents, formatJourneyTimelineDateTime, journeyTimelineTimestamp } from "@/lib/journey-timeline";
-import { displayStatus, JourneyReceipt, receiptMethodLabel, receiptMethodLabelForBilling, serviceProgressLabelFromPercent, JourneyServiceRow, displayServiceInstanceCode, JourneyComment, JourneyTimelineEvent, journeyDate } from "./journey-shared";
+import { displayStatus, JourneyReceipt, receiptMethodLabel, receiptMethodLabelForBilling, serviceProgressLabelFromPercent, JourneyServiceRow, displayServiceInstanceCode, JourneyTimelineEvent, journeyDate, readNoteAmendment, timelineFileKind } from "./journey-shared";
+/** The finding that names a note in a list. */
+export function clinicalNoteTitle(note: ClinicalNoteSummary) {
+    return note.assessment ?? note.prognosis ?? note.plan ?? note.subjective;
+}
+/** Everything else the note says, one item to a line. */
+export function clinicalNoteDetail(note: ClinicalNoteSummary, jt: (typeof journeyText)[import("@/components/AppLanguage").Language]) {
+    const title = clinicalNoteTitle(note);
+    return [
+        note.subjective && note.subjective !== title ? `${jt.clinical.reason}: ${note.subjective}` : null,
+        note.objective,
+        note.prognosis && note.prognosis !== title ? `${jt.clinical.prognosis}: ${note.prognosis}` : null,
+        note.plan && note.plan !== title ? note.plan : null,
+    ].filter(Boolean).join("\n");
+}
 export function buildJourneyTimeline(input: {
     selectedAppointments: Appointment[];
     language: import("@/components/AppLanguage").Language;
@@ -19,10 +34,11 @@ export function buildJourneyTimeline(input: {
     selectedPatientFiles: import("@/lib/patient-files-types").PatientFileSummary[];
     selectedCrmActivities: import("@/lib/crm-types").CrmActivitySummary[];
     selectedJourneyComments: import("@/lib/journey-records-types").JourneyCommentSummary[];
-    timelineComments: JourneyComment[];
-    selectedPatientKey: string;
+    refunds: import("@/lib/billing-types").BillingStatementLineSummary[];
 }): JourneyTimelineEvent[] {
-    const { selectedAppointments, language, selectedNotes, jt, selectedPlans, databaseTreatmentServices, visiblePatientsById, selectedReceipts, treatmentServices, selectedBillingReceipts, selectedInvoices, selectedPrescriptions, selectedPatientForms, selectedPatientFiles, selectedCrmActivities, selectedJourneyComments, timelineComments, selectedPatientKey } = input;
+    const { selectedAppointments, language, selectedNotes, jt, selectedPlans, databaseTreatmentServices, visiblePatientsById, selectedReceipts, treatmentServices, selectedBillingReceipts, selectedInvoices, selectedPrescriptions, selectedPatientForms, selectedPatientFiles, selectedCrmActivities, selectedJourneyComments, refunds } = input;
+    const finishedNotes = selectedNotes.filter((note) => note.lockedAt);
+    const noteDate = (note: ClinicalNoteSummary) => formatJourneyTimelineDateTime(journeyTimelineTimestamp(note.createdAtIso ?? note.createdAt), note.createdAt, language);
     return [
         ...selectedAppointments.map((appointment, index) => ({
             group: "Session" as const,
@@ -36,29 +52,31 @@ export function buildJourneyTimeline(input: {
                 ? `${appointment.provider} · ${appointment.room} · ${appointment.duration} phút`
                 : `${appointment.provider} · ${appointment.room} · ${appointment.duration} min`,
         })),
-        ...selectedNotes.filter((note) => note.lockedAt).map((note) => ({
-            group: "Clinical" as const,
-            id: `note-${note.id}`,
-            kind: jt.clinical.examSection,
-            label: note.createdAt,
-            sortMs: journeyTimelineTimestamp(note.createdAtIso ?? note.createdAt),
-            status: "Completed",
-            title: note.assessment ??
-                note.prognosis ??
-                note.plan ??
-                note.subjective ??
-                jt.clinical.soapNote,
-            detail: [
-                note.subjective,
-                note.objective,
-                note.prognosis
-                    ? `${jt.clinical.prognosis}: ${note.prognosis}`
-                    : null,
-                note.plan,
-            ]
-                .filter(Boolean)
-                .join(" | "),
-        })),
+        ...finishedNotes.map((note) => {
+            const amendment = readNoteAmendment(note.assessment);
+            const original = amendment && finishedNotes.find((item) => item.id === amendment.noteId);
+            const amendments = finishedNotes.flatMap((item) => {
+                const added = readNoteAmendment(item.assessment);
+                return added?.noteId === note.id
+                    ? [`${noteDate(item)} · ${item.author}: ${added.text || added.reason}${added.text ? ` (${jt.timeline.amendReason}: ${added.reason})` : ""}`]
+                    : [];
+            });
+            return {
+                group: "Clinical" as const,
+                id: `note-${note.id}`,
+                kind: `${amendment ? jt.timeline.amendment : jt.clinical.examSection} · ${note.author}`,
+                label: note.createdAt,
+                sortMs: journeyTimelineTimestamp(note.createdAtIso ?? note.createdAt),
+                status: amendments.length > 0 ? "Amended" : "Completed",
+                title: amendment ? amendment.text || amendment.reason : clinicalNoteTitle(note) ?? jt.clinical.soapNote,
+                detail: [
+                    amendment ? `${jt.timeline.amendReason}: ${amendment.reason}` : null,
+                    original ? `${jt.timeline.amends} ${noteDate(original)}` : null,
+                    clinicalNoteDetail(note, jt),
+                ].filter(Boolean).join("\n"),
+                note: amendment ? undefined : { id: note.id, amendments },
+            };
+        }),
         ...selectedPlans.map((plan) => ({
             group: "Treatment" as const,
             id: `plan-${plan.id}`,
@@ -68,6 +86,16 @@ export function buildJourneyTimeline(input: {
             status: plan.status,
             title: plan.title,
             detail: `${plan.phase} - ${formatVnd(plan.patientShare)}`,
+        })),
+        ...databaseTreatmentServices.map((service) => ({
+            group: "Treatment" as const,
+            id: `service-${service.id}`,
+            kind: jt.timeline.serviceAdded,
+            label: "",
+            sortMs: journeyTimelineTimestamp(service.createdAt),
+            status: "Added",
+            title: `${displayServiceInstanceCode(service, visiblePatientsById.get(service.patientId))} · ${service.serviceName}`,
+            detail: [service.object, formatVnd(service.finalPrice), service.createdBy].filter(Boolean).join(" · "),
         })),
         ...databaseTreatmentServices.flatMap((service) => (service.progressEvents ?? []).map((event) => {
             const fromProgress = serviceProgressLabelFromPercent(event.fromProgressPercent, undefined, service.progressSteps);
@@ -155,10 +183,23 @@ export function buildJourneyTimeline(input: {
                     .filter(Boolean)
                     .join(" · "),
         })),
+        ...refunds.map((line) => {
+            const [invoiceNo, method = ""] = line.description.split(" · ");
+            return {
+                group: "Billing" as const,
+                id: `refund-${line.id}`,
+                kind: jt.timeline.refund,
+                label: line.date,
+                sortMs: journeyTimelineTimestamp(line.occurredAtIso),
+                status: "Refunded",
+                title: invoiceNo,
+                detail: [formatVnd(line.debit), receiptMethodLabelForBilling(method, language)].filter(Boolean).join(" · "),
+            };
+        }),
         ...selectedInvoices.map((invoice) => ({
             group: "Billing" as const,
             id: `invoice-${invoice.id}`,
-            kind: displayStatus("Billing", language),
+            kind: jt.services.invoice,
             label: invoice.due,
             sortMs: journeyTimelineTimestamp(invoice.issuedAtMs ?? invoice.due),
             status: invoice.status,
@@ -193,22 +234,28 @@ export function buildJourneyTimeline(input: {
         ...selectedPatientFiles.filter((file) => file.category !== "TIMELINE_COMMENT").map((file) => ({
             group: "Files" as const,
             id: `patient-file-${file.id}`,
-            kind: file.category,
+            kind: jt.timeline.patientFile,
             label: file.createdAt,
             sortMs: journeyTimelineTimestamp(file.createdAtIso),
             status: "File",
             title: file.title,
-            detail: [file.fileName, file.notes].filter(Boolean).join(" · ") || file.url,
-            fileUrl: file.url,
+            detail: [file.fileName, file.notes].filter(Boolean).join(" · "),
             patientFileGovernance: {
                 fileId: file.id,
                 retentionUntilIso: file.retentionUntilIso,
                 virusScanStatus: file.virusScanStatus,
             },
-            imageUrl: file.mimeType?.startsWith("image/")
-                ? file.previewUrl ?? file.url
-                : undefined,
-            imageName: file.fileName ?? file.title,
+            attachments: [{
+                id: file.id,
+                url: file.url,
+                name: file.fileName ?? file.title,
+                mimeType: file.mimeType,
+                fileKind: timelineFileKind(file.fileName, file.mimeType),
+                sizeBytes: file.sizeBytes,
+                previewUrl: file.previewUrl,
+                thumbnailUrl: file.thumbnailUrl,
+                canOpen: file.canOpen,
+            }],
         })),
         ...selectedCrmActivities.map((activity) => ({
             group: "Session" as const,
@@ -243,40 +290,6 @@ export function buildJourneyTimeline(input: {
                     .join(", ")}`
                 : jt.timeline.internalComment,
             attachments: comment.attachments,
-            imageUrl: comment.attachments.find((attachment) => attachment.mimeType?.startsWith("image/"))?.url,
-            fileUrl: comment.attachments[0]?.url,
-            imageName: comment.attachments.find((attachment) => attachment.mimeType?.startsWith("image/"))?.name ??
-                comment.attachments[0]?.name ??
-                undefined,
-        })),
-        ...timelineComments
-            .filter((comment) => comment.patientId === selectedPatientKey)
-            .map((comment) => ({
-            group: comment.attachments && comment.attachments.length > 0
-                ? ("Files" as const)
-                : comment.imageUrl
-                    ? ("Files" as const)
-                    : ("Clinical" as const),
-            id: comment.id,
-            kind: comment.author,
-            label: "",
-            sortMs: journeyTimelineTimestamp(comment.createdAt),
-            status: "Comment",
-            title: comment.body,
-            detail: comment.attachments && comment.attachments.length > 0
-                ? `${jt.timeline.imageDetailPrefix}: ${comment.attachments
-                    .map((attachment) => attachment.name)
-                    .filter(Boolean)
-                    .join(", ")}`
-                : comment.imageName
-                    ? `${jt.timeline.imageDetailPrefix}: ${comment.imageName}`
-                    : jt.timeline.internalComment,
-            attachments: comment.attachments,
-            imageUrl: comment.attachments?.find((attachment) => attachment.mimeType?.startsWith("image/"))?.url ?? comment.imageUrl,
-            fileUrl: comment.attachments?.[0]?.url,
-            imageName: comment.attachments?.find((attachment) => attachment.mimeType?.startsWith("image/"))?.name ??
-                comment.attachments?.[0]?.name ??
-                comment.imageName,
         })),
     ]
         .map((event) => ({

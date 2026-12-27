@@ -1,7 +1,7 @@
 import { CalendarDays } from "lucide-react";
 import { InventoryAttentionList, InventoryStockSection } from "./InventoryStockSection";
 import { formatVnd } from "@/lib/data";
-import { MetricCard, WorkspaceTabs } from "@/shared/ui";
+import { MetricCard, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { InventoryMovementsSection } from "./InventoryMovementsSection";
 import { InventoryProcurementSection } from "./InventoryProcurementSection";
 import { InventorySettingsSection } from "./InventorySettingsSection";
@@ -22,11 +22,7 @@ export function InventoryPanel(props: Parameters<typeof useInventoryModel>[0]) {
           {actionButtons}
         </div>
       </div>
-      {(inventoryWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(inventoryWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(inventoryWorkspace?.message, language)} notice={notice}/>
       <datalist id="inventory-category-options">
         {itemCategories.map((category) => (
           <option value={category} key={category} />
