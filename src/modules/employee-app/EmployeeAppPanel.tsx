@@ -1,4 +1,4 @@
-import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill, WorkspaceNotice } from "@/shared/ui";
 
 import { Activity, CalendarDays, FileText, Smartphone, WalletCards, X } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
@@ -9,7 +9,6 @@ import {
   createCurrentStaffLeaveRequestAction,
 } from "@/spa/actions/employee-app";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd, type Clinic } from "@/lib/data";
 import type { StaffPayrollWorkspace } from "@/lib/payroll-types";
 import type { AppSession } from "@/lib/session";
@@ -93,7 +92,7 @@ export function EmployeeAppPanel({
 }) {
   const { language, t } = useAppLanguage();
   const searchParams = useSearchParams();
-  const notice = noticeText(visibleActionNoticeParam(searchParams.get("notice")), language);
+  const notice = noticeText(searchParams.get("notice"), language);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [incomeFormulaOpen, setIncomeFormulaOpen] = useState(false);
   const staff = staffPayrollWorkspace?.staff ?? [];
@@ -258,11 +257,7 @@ export function EmployeeAppPanel({
     <section className="view-stack mobile-app-view employee-mobile-view">
 
 
-      {(staffPayrollWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(staffPayrollWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(staffPayrollWorkspace?.message, language)} notice={notice}/>
 
       <div className="metric-grid">
         <MetricCard

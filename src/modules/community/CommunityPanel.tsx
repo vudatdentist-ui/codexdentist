@@ -5,8 +5,7 @@ import { MessageSquareText, Trash2 } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
 import { addCommunityCommentAction, createCommunityPostAction, deleteCommunityPostAction } from "@/spa/actions/community";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { Button, EmptyState, IconButton, PanelHeader } from "@/shared/ui";
+import { Button, EmptyState, IconButton, PanelHeader, WorkspaceNotice } from "@/shared/ui";
 import { communityPosts } from "@/lib/data";
 import type { CommunityPostSummary, CommunityWorkspace } from "@/lib/community-types";
 
@@ -114,7 +113,7 @@ export function CommunityPanel({
   const { language } = useAppLanguage();
   const text = communityText[language];
   const searchParams = useSearchParams();
-  const notice = noticeFor(visibleActionNoticeParam(searchParams.get("notice")), language);
+  const notice = noticeFor(searchParams.get("notice"), language);
   const canMutate = communityWorkspace?.canMutate ?? false;
   const formClinics = communityWorkspace?.clinics.filter((clinic) =>
     visibleClinicIds.has(clinic.id),
@@ -134,11 +133,7 @@ export function CommunityPanel({
     <section className="view-stack">
 
 
-      {(communityWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(communityWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(communityWorkspace?.message, language)} notice={notice}/>
 
       <section className="panel">
         <PanelHeader icon={MessageSquareText} title={text.newPost} action={text.share} />

@@ -4,8 +4,8 @@ import { Button, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { displayStatus, patientCodeFor, patientClassCodeFor, patientInitials } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
-export function PatientOverviewSection(model: Pick<PatientJourneyPanelModel, "jt" | "selectedPatient" | "clinicName" | "language" | "selectedAppointments" | "totalDue" | "latestNote" | "selectedJourneyState" | "selectedTeeth" | "clinicalReady" | "latestExamFields" | "selectedTreatmentGoal" | "updateTreatmentDraft" | "canEditTreatmentPlan" | "journeyRecordsReady" | "selectedTreatmentPlanText">) {
-    const { jt, selectedPatient, clinicName, language, selectedAppointments, totalDue, latestNote, selectedJourneyState, selectedTeeth, clinicalReady, latestExamFields, selectedTreatmentGoal, updateTreatmentDraft, canEditTreatmentPlan, journeyRecordsReady, selectedTreatmentPlanText } = model;
+export function PatientOverviewSection(model: Pick<PatientJourneyPanelModel, "jt" | "selectedPatient" | "clinicName" | "language" | "selectedAppointments" | "totalDue" | "latestNote" | "selectedJourneyState" | "selectedTeeth" | "clinicalReady" | "latestExamFields" | "lastVitals" | "selectedTreatmentGoal" | "updateTreatmentDraft" | "canEditTreatmentPlan" | "journeyRecordsReady" | "selectedTreatmentPlanText">) {
+    const { jt, selectedPatient, clinicName, language, selectedAppointments, totalDue, latestNote, selectedJourneyState, selectedTeeth, clinicalReady, latestExamFields, lastVitals, selectedTreatmentGoal, updateTreatmentDraft, canEditTreatmentPlan, journeyRecordsReady, selectedTreatmentPlanText } = model;
     if (!selectedPatient)
         return null;
     return (<section className="patient-chart-paired-blocks">
@@ -122,16 +122,17 @@ export function PatientOverviewSection(model: Pick<PatientJourneyPanelModel, "jt
               <div className="vitals-grid">
                 <label>
                   {jt.clinical.heartRate}
-                  <input name="heartRate" defaultValue={latestExamFields.heartRate} placeholder="78 bpm" disabled={!clinicalReady}/>
+                  <input name="heartRate" placeholder="78 bpm" disabled={!clinicalReady}/>
                 </label>
                 <label>
                   {jt.clinical.temperature}
-                  <input name="temperature" defaultValue={latestExamFields.temperature} placeholder="36.8 C" disabled={!clinicalReady}/>
+                  <input name="temperature" placeholder="36.8 C" disabled={!clinicalReady}/>
                 </label>
                 <label>
                   {jt.clinical.bloodPressure}
-                  <input name="bloodPressure" defaultValue={latestExamFields.bloodPressure} placeholder="120/80" disabled={!clinicalReady}/>
+                  <input name="bloodPressure" placeholder="120/80" disabled={!clinicalReady}/>
                 </label>
+                {lastVitals && <small className="vitals-previous">{lastVitals}</small>}
               </div>
               <label>
                 {jt.clinical.assessment}

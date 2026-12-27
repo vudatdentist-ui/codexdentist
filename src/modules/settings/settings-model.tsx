@@ -2,7 +2,6 @@ import { getAccountLabels } from "./settings-copy";
 import { useRouter, useSearchParams } from "@/shared/navigation/router";
 import { useState } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { type AppRole } from "@/lib/permissions";
 import type { SettingsWorkspace } from "@/lib/settings-types";
 import { settingsText, roleText, auditTrail, useNoticeText, normalizeSearchText, sourceCommissionSourceOptions } from "./settings-shared";
@@ -20,7 +19,7 @@ export function useSettingsPanelModel({ settingsWorkspace, }: {
         ["accounts", "organization", "archive", "providers", "governance"].includes(requestedSettingsSection)
         ? (requestedSettingsSection as "accounts" | "organization" | "archive" | "providers" | "governance")
         : "accounts";
-    const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+    const notice = useNoticeText(searchParams.get("notice"));
     const [settingsModal, setSettingsModal] = useState<"staff" | "staff-config" | null>(null);
     const [selectedStaffId, setSelectedStaffId] = useState<string | null>(null);
     const [staffConfigTab, setStaffConfigTab] = useState<"profile" | "access" | "security">("profile");

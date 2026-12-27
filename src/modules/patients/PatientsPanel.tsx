@@ -1,7 +1,7 @@
 import { patientCodeFor, patientGenderLabel, patientLeadSourceOptions } from "@/lib/patient-presentation";
 
 
-import { Button, EmptyState, IconButton, OperationalDialog, PanelHeader } from "@/shared/ui";
+import { Button, EmptyState, IconButton, OperationalDialog, PanelHeader, WorkspaceNotice } from "@/shared/ui";
 
 import { ArrowRight, CalendarDays, CreditCard, SquarePen, UserRoundPlus, UsersRound, X } from "lucide-react";
 import Link from "@/shared/navigation/Link";
@@ -14,7 +14,6 @@ import {
   updatePatientLeadSourceAction,
 } from "@/spa/actions/patients";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd, type Clinic, type Patient } from "@/lib/data";
 import type { PatientWorkspace } from "@/lib/patient-types";
 import { PatientDirectoryTabs } from "@/workspaces/patients/PatientDirectoryTabs";
@@ -148,7 +147,7 @@ export function PatientsPanel({
   const selectedPatient =
     operationalPatients.find((patient) => patient.id === selectedPatientId) ?? null;
   const canMutate = patientWorkspace?.canMutate ?? false;
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const formClinics = patientWorkspace?.clinics.filter(
     (clinic) => activeVisibleClinicIds.has(clinic.id) && clinicIsActive(clinic),
   );
@@ -218,11 +217,7 @@ export function PatientsPanel({
     <section className="view-stack">
       {selectedPatient ? null : <PatientDirectoryTabs active="list" permittedViews={permittedViews} />}
 
-      {(patientWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(patientWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(patientWorkspace?.message, language)} notice={notice}/>
 
       <div className="service-action-row">
         <Button

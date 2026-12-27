@@ -1,3 +1,4 @@
+import { invoiceBalanceAmount, isCollectableInvoiceStatus } from "@/lib/billing-calculations";
 import { CalendarCheck, Search, Stethoscope, UsersRound, Wallet, X } from "lucide-react";
 import { useState } from "react";
 import type { Appointment } from "@/lib/data";
@@ -59,12 +60,17 @@ export function JourneyPatientMenu({
       .filter((service) => {
         const applied = Math.min(
           service.finalPrice,
-          service.collectedAmount + service.creditAllocatedAmount,
+          service.collectedAmount - service.refundedAmount + service.creditAllocatedAmount,
         );
 
         return service.currentProgressPercent > 0 && service.finalPrice - applied > 0;
       })
-      .map((service) => service.patientId) ?? [],
+      .map((service) => service.patientId)
+      .concat(
+        (billingWorkspace.invoices ?? [])
+          .filter((invoice) => !invoice.serviceId && isCollectableInvoiceStatus(invoice.status) && invoiceBalanceAmount(invoice.amount, invoice.paidAmount) > 0)
+          .flatMap((invoice) => invoice.patientId ?? []),
+      ) ?? [],
   );
   const selectedPatient = patients.find((patient) => patient.id === selectedPatientId) ?? null;
   const recentPatients = [...patients]

@@ -1,4 +1,4 @@
-import { FilterBar, WorkspaceTabs } from "@/shared/ui";
+import { FilterBar, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { StaffOverviewSection } from "./StaffOverviewSection";
 import { PendingLeaveSection } from "./PendingLeaveSection";
 import { StaffTimeSection } from "./StaffTimeSection";
@@ -13,11 +13,7 @@ export function StaffPayrollPanel(props: Parameters<typeof useStaffPayrollModel>
 
   return (
     <section className="view-stack">
-      {(staffPayrollWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(staffPayrollWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(staffPayrollWorkspace?.message, language)} notice={notice}/>
       <FilterBar label={language === "vi" ? "Bộ lọc" : "Filters"}>
         <label>
           {hrLabels.clinicFilter}

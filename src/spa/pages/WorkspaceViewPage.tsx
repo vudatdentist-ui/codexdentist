@@ -176,9 +176,9 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
         const journeyScope = selectedJourneyPatientId
           ? { patientId: selectedJourneyPatientId }
           : undefined;
-        // Prescriptions and forms of one patient are read for that patient, not picked out of the latest ones.
+        // Prescriptions, forms and money of one patient are read for that patient, not picked out of the latest ones.
         const recordScope =
-          (view === "pharmacy" || view === "forms") && journeyPatientId
+          (view === "pharmacy" || view === "forms" || view === "billing") && journeyPatientId
             ? { patientId: journeyPatientId }
             : journeyScope;
         const scheduleScope =
@@ -216,7 +216,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
           view === "billing" || (usesPatientJourney && canAccessView(session, "billing"))
             ? fetchRustJson<BillingWorkspace>(
                 "/workspaces/billing",
-                usesPatientJourney ? journeyScope : undefined,
+                recordScope,
               )
             : Promise.resolve(null),
           usesPatientJourney
@@ -259,7 +259,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
             ? Promise.resolve(preloadedPatientWorkspace)
             : shouldLoadPatients
               ? fetchRustJson<PatientWorkspace>("/workspaces/patients", {
-                  includeAmountDue: view === "patients" || Boolean(recordScope),
+                  includeAmountDue: view === "patients" || (view !== "billing" && Boolean(recordScope)),
                 })
               : Promise.resolve(null),
           view === "pharmacy" || (usesPatientJourney && canAccessView(session, "pharmacy"))

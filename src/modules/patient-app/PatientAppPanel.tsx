@@ -6,8 +6,7 @@ import {
   renewPortalConsentAction,
 } from "@/spa/actions/patient-app";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
-import { EmptyState, PanelHeader, RecordTile, StatusPill } from "@/shared/ui";
+import { EmptyState, PanelHeader, RecordTile, StatusPill, WorkspaceNotice } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import type { PatientPortalWorkspace } from "@/lib/patient-portal-types";
 
@@ -129,7 +128,7 @@ export function PatientAppPanel({
   const { language } = useAppLanguage();
   const text = portalText[language];
   const searchParams = useSearchParams();
-  const notice = noticeFor(visibleActionNoticeParam(searchParams.get("notice")), language);
+  const notice = noticeFor(searchParams.get("notice"), language);
   const patient = patientPortalWorkspace?.patient ?? null;
   const appointments = patientPortalWorkspace?.appointments ?? [];
   const invoices = patientPortalWorkspace?.invoices ?? [];
@@ -153,11 +152,7 @@ export function PatientAppPanel({
     <section className="view-stack mobile-app-view patient-mobile-view">
 
 
-      {(patientPortalWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(patientPortalWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(patientPortalWorkspace?.message, language)} notice={notice}/>
 
       <section className="content-grid portal-layout mobile-app-grid">
         <section className="panel">

@@ -57,3 +57,12 @@
   .data-table tbody td:not([data-label]) { justify-content: flex-end; padding-top: 8px; }
   .data-table td[data-label]::before { flex: none; max-width: 45%; content: attr(data-label); color: var(--muted); }
 }
+/* The result of the last action, readable from any scroll position and above an open dialog. */
+.schedule-alert.workspace-toast {
+  position: fixed; inset: auto 16px 24px; width: fit-content; max-width: min(520px, calc(100vw - 32px)); margin: 0 auto;
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); box-shadow: 0 12px 32px rgba(15, 23, 42, .18); line-height: 1.5;
+}
+.schedule-alert.workspace-toast.refused { border-color: #f3d38a; background: var(--amber-soft); color: #7c4a03; }
+@media (max-width: 760px) { .schedule-alert.workspace-toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media print { .workspace-toast { display: none; } }

@@ -1,7 +1,6 @@
 import { useSearchParams } from "@/shared/navigation/router";
 import { useMemo, useState } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { displayMedicationName as pharmacyMedicationDisplayName } from "@/lib/medication-presentation";
 import { patientCodeFor } from "@/lib/patient-presentation";
 import type { PatientWorkspace } from "@/lib/patient-types";
@@ -27,7 +26,7 @@ export function usePharmacyModel({
     "prescriptions" | "medications" | "templates"
   >("prescriptions");
   const searchParams = useSearchParams();
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const patients = (
     pharmacyWorkspace?.patients ??
     patientWorkspace?.patients.map((patient) => ({

@@ -3,7 +3,6 @@ import { useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useState } from "react";
 import type { InventoryStockGroup } from "./InventoryStockSection";
 import { useAppLanguage } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { Clinic } from "@/lib/data";
 import type { InventoryWorkspace } from "@/lib/inventory-types";
 import { Button } from "@/shared/ui";
@@ -19,7 +18,7 @@ export function useInventoryModel({
 }) {
   const { language } = useAppLanguage();
   const searchParams = useSearchParams();
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const canMutate = inventoryWorkspace?.canMutate ?? false;
   const visibleClinicIds = useMemo(
     () => new Set(visibleClinics.map((clinic) => clinic.id)),

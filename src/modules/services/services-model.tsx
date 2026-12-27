@@ -2,7 +2,6 @@ import { Settings } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
 import { useState, type ChangeEvent } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd } from "@/lib/data";
 import type { ServicesWorkspace } from "@/lib/services-types";
 import { normalizeSearchText } from "@/shared/search";
@@ -17,7 +16,7 @@ export function useServicesModel({
 }) {
   const { language } = useAppLanguage();
   const searchParams = useSearchParams();
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const labels = getLabels(language);
   const categories = servicesWorkspace?.categories ?? [];
   const policies = servicesWorkspace?.policies ?? [];

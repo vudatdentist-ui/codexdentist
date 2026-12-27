@@ -1,7 +1,7 @@
 import { normalizeSearchText } from "@/shared/search";
 
 
-import { Button, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill } from "@/shared/ui";
+import { Button, EmptyState, FilterBar, IconButton, MetricCard, OperationalDialog, PanelHeader, StatusPill as BaseStatusPill, WorkspaceNotice } from "@/shared/ui";
 
 import { BarChart3, ClipboardList, FileText, Settings, WalletCards, X } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
@@ -12,7 +12,6 @@ import {
 } from "@/spa/actions/accounting";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { MoneyInput } from "@/components/MoneyInput";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { formatVnd, type Clinic } from "@/lib/data";
 import type {
   AccountingBudgetTargetSummary,
@@ -106,7 +105,7 @@ export function AccountingPanel({
 }) {
   const { language } = useAppLanguage();
   const searchParams = useSearchParams();
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const labels =
     language === "vi"
       ? {
@@ -141,6 +140,7 @@ export function AccountingPanel({
           month: "Tháng",
           noCategory: "Chưa có danh mục phù hợp",
           noEntries: "Chưa có bút toán trong tháng này",
+          ledgerMore: "Đang hiện 80 bút toán mới nhất. Tìm kiếm hoặc lọc để xem bút toán cũ hơn.",
           occurredAt: "Ngày phát sinh",
           paymentRef: "Mã tham chiếu",
           pnl: "Lãi lỗ tháng",
@@ -189,6 +189,7 @@ export function AccountingPanel({
           month: "Month",
           noCategory: "No matching category",
           noEntries: "No entries this month",
+          ledgerMore: "Showing the 80 latest entries. Search or filter to find an older one.",
           occurredAt: "Date",
           paymentRef: "Reference",
           pnl: "Monthly P&L",
@@ -307,11 +308,7 @@ export function AccountingPanel({
         </div>
       </div>
 
-      {(workspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(workspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(workspace?.message, language)} notice={notice}/>
 
       <div className="metric-grid">
         <MetricCard
@@ -418,7 +415,7 @@ export function AccountingPanel({
           </FilterBar>
           <div className="invoice-list">
             {filteredEntries.length > 0 ? (
-              filteredEntries.slice(0, 80).map((entry) => (
+              filteredEntries.slice(0, LEDGER_ROWS).map((entry) => (
                 <div className="invoice-row billing-invoice-row accounting-entry-row" key={entry.id}>
                   <div>
                     <strong>
@@ -456,6 +453,7 @@ export function AccountingPanel({
               <EmptyState label={labels.noEntries} />
             )}
           </div>
+          {filteredEntries.length > LEDGER_ROWS && <p className="workspace-caption">{labels.ledgerMore}</p>}
         </section>
       </section>
       )}
@@ -667,6 +665,9 @@ export function AccountingPanel({
     </section>
   );
 }
+
+/** Rows shown at once; every total still counts the whole month. */
+const LEDGER_ROWS = 80;
 
 function buildScopedAccountingSummary(
   periodMonth: string,

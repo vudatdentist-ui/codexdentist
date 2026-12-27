@@ -1,11 +1,13 @@
 use crate::AppState;
 use crate::access::PatientScopeQuery;
 use crate::dates::{iso_utc, vietnam_datetime_short};
+use crate::db::to_utc_primitive;
 use crate::error::{ApiError, ApiResult};
 use crate::input::non_empty;
 use crate::odontogram::{OdontogramData, normalize_odontogram_data};
 use crate::permissions::{AppRole, ViewKey, has_any_role};
 use crate::routes::clinical::patient_scope::query_with_access;
+use crate::routes::files::download::can_serve_patient_file;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -80,6 +82,8 @@ pub struct JourneyCommentAttachmentSummary {
     pub preview_url: Option<String>,
     pub thumbnail_url: Option<String>,
     pub patient_file_id: Option<String>,
+    /// Whether the person asking may open it; the download decides by the same rule.
+    pub can_open: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -363,16 +367,27 @@ async fn load_comments(scope: &Scope<'_>) -> ApiResult<Vec<JourneyCommentSummary
                     jca."sizeBytes",
                     jca."previewUrl",
                     jca."thumbnailUrl",
-                    jca."patientFileId"
+                    jca."patientFileId",
+                    pf."virusScanStatus",
+                    pf."fileName",
+                    pf."mimeType",
+                    COALESCE(pf."retentionUntil" <= $2, false)
                    FROM "JourneyCommentAttachment" jca
+                   LEFT JOIN "PatientFile" pf ON pf."id" = jca."patientFileId"
                    WHERE jca."commentId" = ANY($1)
                    ORDER BY jca."commentId" ASC, jca."sortOrder" ASC"#,
-                &[&comment_ids],
+                &[&comment_ids, &to_utc_primitive(now)],
             )
             .await?;
 
         for row in attachment_rows {
             let comment_id: String = row.get(1);
+            let scan_status: Option<String> = row.get(10);
+            let expired: bool = row.get(13);
+            let can_open = !expired
+                && scan_status.is_none_or(|status| {
+                    can_serve_patient_file(auth, &status, row.get(11), row.get(12))
+                });
             let attachment = JourneyCommentAttachmentSummary {
                 id: row.get(0),
                 url: row.get(2),
@@ -383,6 +398,7 @@ async fn load_comments(scope: &Scope<'_>) -> ApiResult<Vec<JourneyCommentSummary
                 preview_url: row.get(7),
                 thumbnail_url: row.get(8),
                 patient_file_id: row.get(9),
+                can_open,
             };
             attachments_by_comment
                 .entry(comment_id)
@@ -411,6 +427,7 @@ async fn load_comments(scope: &Scope<'_>) -> ApiResult<Vec<JourneyCommentSummary
                     preview_url: None,
                     thumbnail_url: None,
                     patient_file_id: None,
+                    can_open: true,
                 });
             }
 

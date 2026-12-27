@@ -1,6 +1,6 @@
 import { Activity, ClipboardList, FileText } from "lucide-react";
 import { displayMedicationName as pharmacyMedicationDisplayName } from "@/lib/medication-presentation";
-import { Button, MetricCard, WorkspaceTabs } from "@/shared/ui";
+import { Button, MetricCard, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { PrescriptionDialog } from "./PrescriptionDialog";
 import { TemplatePrintDialog } from "./TemplatePrintDialog";
 import { PrescriptionListSection } from "./PrescriptionListSection";
@@ -28,11 +28,7 @@ export function PharmacyPanel(props: Parameters<typeof usePharmacyModel>[0]) {
           </option>
         ))}
       </datalist>
-      {(pharmacyWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(pharmacyWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(pharmacyWorkspace?.message, language)} notice={notice}/>
       {recordPatientId ? null : <><div className="metric-grid">
         <MetricCard label={text.medicationList} value={String(medications.length)} tone="blue" />
         <MetricCard label={text.metricTemplates} value={String(templates.length)} tone="teal" />

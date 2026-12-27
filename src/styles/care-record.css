@@ -121,9 +121,30 @@
 @media (min-width: 1200px) { .service-progress-cell { min-width: 178px; } }
 .journey-services-panel .icon-button:disabled { cursor: not-allowed; opacity: .45; }
 .journey-services-link { color: var(--teal-strong); font-size: 13px; font-weight: 600; }
+/* What happened to the patient: writing comes first, then what is ahead, then the past, newest first. */
+.app-shell .timeline-comment-form { margin: 0 0 18px; padding: 0 0 18px; border-top: 0; border-bottom: 1px solid var(--line); }
+.app-shell .timeline-comment-form textarea { min-height: 64px; }
+.timeline-comment-form .primary-button { justify-self: end; }
+.timeline-upcoming { padding: 12px; border: 1px dashed var(--line-strong); }
+.timeline-event-detail p, .timeline-unfinished article p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.timeline-unfinished article p { color: var(--muted); font-size: 12px; line-height: 1.55; }
+.timeline-event-detail .timeline-amend { justify-self: start; }
+.timeline-amendments { display: grid; gap: 4px; padding-left: 10px; border-left: 2px solid var(--line-strong); }
+.timeline-event-pictures { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 4px 88px; }
+.timeline-event-pictures .timeline-image { width: 96px; height: 72px; margin-top: 0; }
+/* Opened, the event shows its pictures in full. */
+.chart-timeline-event[open] + .timeline-event-pictures { display: none; }
+.timeline-file-held { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px dashed var(--line-strong); color: var(--muted); font-size: 13px; }
+.timeline-file-held small { display: block; }
+.timeline-older { justify-self: center; }
+.vitals-grid .vitals-previous { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+.note-amendment-form > p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.workspace-dialog.picture-dialog { width: fit-content; max-width: min(960px, calc(100vw - 20px)); }
+.picture-dialog .workspace-dialog-surface { padding: 0; }
 @media (max-width: 760px) {
   .patient-dossier-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 10px 12px 8px; }
   .app-shell .patient-dossier-heading h2 { font-size: 19px; }
+  .timeline-event-pictures { padding-left: 12px; }
   .patient-record-identity p { gap: 0 10px; font-size: 12px; }
   .patient-record-identity p > :nth-child(n + 4) { display: none; }
   .patient-record-due { grid-area: 1 / 2; align-self: start; }

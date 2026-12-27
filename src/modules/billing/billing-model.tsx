@@ -2,7 +2,6 @@ import { getBillingAdvancedLabels } from "./billing-copy";
 import { useRouter, useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useState } from "react";
 import { useAppLanguage } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import { patientBillingTotals, cappedPaidAmount, invoiceBalanceAmount, serviceAppliedAmount as calculateServiceAppliedAmount, serviceRemainingInvoiceCapacity as calculateServiceRemainingInvoiceCapacity, serviceUninvoicedAmount as calculateServiceUninvoicedAmount } from "@/lib/billing-calculations";
 import { type Appointment, type Clinic, type Invoice, type Patient } from "@/lib/data";
 import type { BillingWorkspace } from "@/lib/billing-types";
@@ -24,7 +23,7 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
     const { language } = useAppLanguage();
     const bt = billingText[language];
     const requestedBillingPatientId = searchParams.get("patientId") ?? "";
-    const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+    const notice = useNoticeText(searchParams.get("notice"));
     const canMutate = billingWorkspace?.canMutate ?? false;
     const [receiptDrafts, setReceiptDrafts] = useState<JourneyReceiptDraftStore>({});
     const journeyCreditAllocations: JourneyCreditAllocation[] = [];
@@ -79,6 +78,12 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
     const effectiveBillingPatientId = scopedBillingPatients.some((patient) => patient.id === selectedBillingPatientId)
         ? selectedBillingPatientId
         : "";
+    // An open record is read for that patient only. When a filter leaves it out, the list needs everyone again.
+    const recordLeftScope = Boolean(billingWorkspace && requestedBillingPatientId && requestedBillingPatientId === selectedBillingPatientId && !effectiveBillingPatientId);
+    useEffect(() => {
+        if (recordLeftScope) selectBillingPatient("");
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [recordLeftScope]);
     const selectedBillingPatient = scopedBillingPatients.find((patient) => patient.id === effectiveBillingPatientId) ??
         null;
     const visiblePatientIdsForForm = new Set(scopedBillingPatients.map((patient) => patient.id));
@@ -99,6 +104,7 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
         {
             collectedAmount: service.collectedAmount,
             creditAllocatedAmount: service.creditAllocatedAmount,
+            refundedAmount: service.refundedAmount,
             invoicedAmount: service.invoicedAmount,
         },
     ])), [billingWorkspace?.treatmentServices]);
@@ -190,6 +196,8 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
             .filter((allocation) => allocation.toServiceId === serviceId)
             .reduce((total, allocation) => total + allocation.amount, 0);
     const serviceAppliedAmount = (serviceId: string) => calculateServiceAppliedAmount(serviceCollectedAmount(serviceId), serviceCreditAllocationAmount(serviceId));
+    // What the patient still owes counts a refund as money not received.
+    const serviceNetPaidAmount = (serviceId: string) => calculateServiceAppliedAmount(serviceCollectedAmount(serviceId) - (databaseServiceBillingById.get(serviceId)?.refundedAmount ?? 0), serviceCreditAllocationAmount(serviceId));
     const serviceIsStarted = (service: JourneyServiceRow) => !serviceProgressIsCancelled(service.progress) &&
         serviceProgressPercent(service.progress) > 0;
     const journeyServicesById = new Map(journeyServices.map((service) => [service.id, service]));
@@ -539,7 +547,7 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
     const selectedPatientAmountDue = selectedBillingPatient && billingWorkspace
         ? patientBillingTotals(billingWorkspace.treatmentServices
             .filter((service) => service.patientId === selectedBillingPatient.id)
-            .map((service) => ({ ...service, progress: serviceProgressLabelFromPercent(service.currentProgressPercent, service.status) })), (service) => serviceAppliedAmount(service.id)).dueAmount
+            .map((service) => ({ ...service, progress: serviceProgressLabelFromPercent(service.currentProgressPercent, service.status) })), (service) => serviceNetPaidAmount(service.id), billingWorkspace.invoices.filter((invoice) => invoice.patientId === selectedBillingPatient.id)).dueAmount
         : undefined;
     const patientBillingRows = scopedBillingPatients
         .map((patient) => {
@@ -551,7 +559,7 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
         const creditBalance = visibleCreditBalances.find((balance) => balance.patientId === patient.id)?.amount ??
             0;
         const { progressedServices, minimumDueAmount, paidAmount, dueAmount } =
-            patientBillingTotals(services, (service) => serviceAppliedAmount(service.id));
+            patientBillingTotals(services, (service) => serviceNetPaidAmount(service.id), invoices);
         const directReceiptAmount = receipts.reduce((total, receipt) => total + receipt.amount, 0);
         const hasBillingActivity = services.length > 0 ||
             invoices.length > 0 ||
@@ -598,9 +606,6 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
             Boolean(billingPeriodRange &&
                 isDateKeyInRange(vietnamDateKey(plan.createdAt), billingPeriodRange)))) ?? [];
     const billingAdvancedLabels = getBillingAdvancedLabels({ language });
-    const remainingJourneyTotal = metricJourneyServices.reduce((total, service) => !serviceIsStarted(service)
-        ? total
-        : total + Math.max(service.finalPrice - serviceAppliedAmount(service.id), 0), 0);
     const billingResultScopeActive = Boolean(billingSearchQuery) ||
         journeyServiceFilterActive ||
         invoiceFilterActive ||
@@ -666,6 +671,6 @@ export function useBillingPanelModel({ billingSearch, billingWorkspace, journeyI
         ];
     const billingClinicLabel = language === "vi" ? "Chi nhánh" : "Clinic";
     const billingTimeLabel = language === "vi" ? "Thời gian" : "Time";
-    return { billingWorkspace, journeyInvoiceIds, visibleClinics, language, bt, notice, canMutate, receiptDrafts, journeyServiceFilter, setJourneyServiceFilter, billingClinicFilter, setBillingClinicFilter, billingPeriodFilter, setBillingPeriodFilter, billingInvoiceFilter, setBillingInvoiceFilter, billingSection, setBillingSection, selectBillingPatient, billingClinicOptions, periodAppointments, scopedBillingPatients, selectedBillingPatient, formPatients, formReady, dueDate, visiblePatientsById, periodJourneyServices, serviceCollectedAmount, serviceCreditAllocationAmount, serviceAppliedAmount, journeyServicesById, journeyServicesByInvoiceId, activeServiceInvoices, serviceInvoicedAmount, serviceRemainingInvoiceCapacity, serviceUninvoicedAmount, updateReceiptDraft, billingInvoiceAmount, billingInvoicePaidAmount, billingInvoiceBalance, journeyServiceInvoiceSnapshot, journeyFilterOptions, filteredJourneyServices, invoiceFilterOptions, filteredInvoices, openTotal, allocatedTotal, issuedInvoiceTotal, overdueInvoices, overdueInvoiceTotal, plannedDepositServices, plannedDepositTotal, receiptTotal, unappliedReceiptTotal, creditBalanceAllocationReceipts, recentDatabaseReceipts, activeCreditBalances, selectedBillingPatientBalanceAmount, selectedPatientAmountDue, selectedBillingPatientDirectReceiptTotal, patientBillingRows, adjustableInvoices, refundableInvoices, visibleStatementLines, visiblePaymentPlanReminders, visiblePaymentPlans, billingAdvancedLabels, remainingJourneyTotal, billingResultScopeActive, billingSearchSummary, billingSectionOptions, billingPeriodOptions, billingClinicLabel, billingTimeLabel };
+    return { billingWorkspace, journeyInvoiceIds, visibleClinics, language, bt, notice, canMutate, receiptDrafts, journeyServiceFilter, setJourneyServiceFilter, billingClinicFilter, setBillingClinicFilter, billingPeriodFilter, setBillingPeriodFilter, billingInvoiceFilter, setBillingInvoiceFilter, billingSection, setBillingSection, selectBillingPatient, billingClinicOptions, periodAppointments, scopedBillingPatients, selectedBillingPatient, formPatients, formReady, dueDate, visiblePatientsById, periodJourneyServices, serviceCollectedAmount, serviceCreditAllocationAmount, serviceAppliedAmount, journeyServicesById, journeyServicesByInvoiceId, activeServiceInvoices, serviceInvoicedAmount, serviceRemainingInvoiceCapacity, serviceUninvoicedAmount, updateReceiptDraft, billingInvoiceAmount, billingInvoicePaidAmount, billingInvoiceBalance, journeyServiceInvoiceSnapshot, journeyFilterOptions, filteredJourneyServices, invoiceFilterOptions, filteredInvoices, openTotal, allocatedTotal, issuedInvoiceTotal, overdueInvoices, overdueInvoiceTotal, plannedDepositServices, plannedDepositTotal, receiptTotal, unappliedReceiptTotal, creditBalanceAllocationReceipts, recentDatabaseReceipts, activeCreditBalances, selectedBillingPatientBalanceAmount, selectedPatientAmountDue, selectedBillingPatientDirectReceiptTotal, patientBillingRows, adjustableInvoices, refundableInvoices, visibleStatementLines, visiblePaymentPlanReminders, visiblePaymentPlans, billingAdvancedLabels, billingResultScopeActive, billingSearchSummary, billingSectionOptions, billingPeriodOptions, billingClinicLabel, billingTimeLabel };
 }
 export type BillingPanelModel = ReturnType<typeof useBillingPanelModel>;

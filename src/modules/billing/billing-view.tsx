@@ -2,7 +2,7 @@ import { BillingCollectionSection } from "./BillingCollectionSection";
 import { BillingAdjustmentsSection } from "./BillingAdjustmentsSection";
 import { BillingInvoicesSection } from "./BillingInvoicesSection";
 import { BillingBalancesSection } from "./BillingBalancesSection";
-import { Button, EmptyState, FilterBar, MetricCard, PanelHeader, RecordTile, WorkspaceTabs } from "@/shared/ui";
+import { Button, EmptyState, FilterBar, MetricCard, PanelHeader, RecordTile, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { FileText, UsersRound, WalletCards } from "lucide-react";
 import { createInvoiceAction, recordPatientReceiptAction, } from "@/spa/actions/billing";
 import { MoneyInput } from "@/components/MoneyInput";
@@ -12,7 +12,7 @@ import type { BillingPanelModel } from "./billing-model";
 import { PatientDirectoryTabs } from "@/workspaces/patients/PatientDirectoryTabs";
 import { PatientRecordHeader } from "@/workspaces/patients/PatientRecordHeader";
 export function BillingPanelView({ permittedViews, ...model }: BillingPanelModel & { permittedViews: ReadonlySet<string> }) {
-    const { billingWorkspace, visibleClinics, language, bt, notice, canMutate, billingClinicFilter, setBillingClinicFilter, billingPeriodFilter, setBillingPeriodFilter, billingInvoiceFilter, setBillingInvoiceFilter, billingSection, setBillingSection, selectBillingPatient, billingClinicOptions, periodAppointments, scopedBillingPatients, selectedBillingPatient, formPatients, formReady, dueDate, invoiceFilterOptions, openTotal, allocatedTotal, issuedInvoiceTotal, overdueInvoices, overdueInvoiceTotal, plannedDepositServices, plannedDepositTotal, recentDatabaseReceipts, selectedBillingPatientBalanceAmount, selectedPatientAmountDue, selectedBillingPatientDirectReceiptTotal, patientBillingRows, billingAdvancedLabels, remainingJourneyTotal, billingResultScopeActive, billingSearchSummary, billingSectionOptions, billingPeriodOptions, billingClinicLabel, billingTimeLabel } = model;
+    const { billingWorkspace, visibleClinics, language, bt, notice, canMutate, billingClinicFilter, setBillingClinicFilter, billingPeriodFilter, setBillingPeriodFilter, billingInvoiceFilter, setBillingInvoiceFilter, billingSection, setBillingSection, selectBillingPatient, billingClinicOptions, periodAppointments, scopedBillingPatients, selectedBillingPatient, formPatients, formReady, dueDate, invoiceFilterOptions, openTotal, allocatedTotal, issuedInvoiceTotal, overdueInvoices, overdueInvoiceTotal, plannedDepositServices, plannedDepositTotal, recentDatabaseReceipts, selectedBillingPatientBalanceAmount, selectedPatientAmountDue, selectedBillingPatientDirectReceiptTotal, patientBillingRows, billingAdvancedLabels, billingResultScopeActive, billingSearchSummary, billingSectionOptions, billingPeriodOptions, billingClinicLabel, billingTimeLabel } = model;
     return (<section className="view-stack">
       {selectedBillingPatient ? (<PatientRecordHeader active="billing" amountDue={selectedPatientAmountDue} backLink={<Button className="patient-record-back" onClick={() => selectBillingPatient("")}>{language === "vi" ? "Danh sách" : "All patients"}</Button>} clinicName={visibleClinics.find((clinic) => clinic.id === selectedBillingPatient.clinicId)?.name} patient={selectedBillingPatient} permittedViews={permittedViews}/>) : <PatientDirectoryTabs active="payments" permittedViews={permittedViews}/>}
 
@@ -65,9 +65,7 @@ export function BillingPanelView({ permittedViews, ...model }: BillingPanelModel
         </label>
       </FilterBar>
 
-      {(billingWorkspace?.message || notice) && (<div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(billingWorkspace?.message, language)}
-        </div>)}
+      <WorkspaceNotice message={workspaceMessageText(billingWorkspace?.message, language)} notice={notice}/>
 
       {bt.alert ? <div className="schedule-alert billing-rule-note">{bt.alert}</div> : null}
 
@@ -117,7 +115,7 @@ export function BillingPanelView({ permittedViews, ...model }: BillingPanelModel
         <div className="record-grid">
           <RecordTile title={bt.receiptTotal} value={formatVnd(selectedBillingPatientDirectReceiptTotal)}/>
           <RecordTile title={bt.allocatedTotal} value={formatVnd(allocatedTotal)}/>
-          <RecordTile title={bt.amountDue} value={formatVnd(remainingJourneyTotal)}/>
+          <RecordTile title={bt.amountDue} value={formatVnd(selectedPatientAmountDue ?? 0)}/>
         </div>
         <form action={recordPatientReceiptAction} className="billing-balance-form">
           <input name="patientId" type="hidden" value={selectedBillingPatient.id}/>

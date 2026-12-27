@@ -246,6 +246,7 @@ async fn load_categories(scope: &Scope<'_>) -> ApiResult<Vec<AccountingCategoryS
         .collect())
 }
 
+/// Every entry of the month: the totals are added up from these rows, so none may be left out.
 async fn load_manual_entries(scope: &Scope<'_>) -> ApiResult<Vec<AccountingEntrySummary>> {
     let Scope {
         db,
@@ -286,8 +287,7 @@ async fn load_manual_entries(scope: &Scope<'_>) -> ApiResult<Vec<AccountingEntry
                  AND e."occurredAt" >= $2
                  AND e."occurredAt" < $3
                  AND (e."clinicId" IS NULL OR e."clinicId" = ANY($4))
-               ORDER BY e."occurredAt" DESC
-               LIMIT 400"#,
+               ORDER BY e."occurredAt" DESC"#,
             &[org_id, &start_prim, &end_prim, clinic_ids],
         )
         .await?;
@@ -374,8 +374,7 @@ async fn receipt_income(
                      AND r."method" <> 'credit_balance'
                      AND r."receivedAt" >= $3
                      AND r."receivedAt" < $4
-                   ORDER BY r."receivedAt" DESC
-                   LIMIT 500"#,
+                   ORDER BY r."receivedAt" DESC"#,
                 &[org_id, clinic_ids, &start_prim, &end_prim],
             )
             .await?;

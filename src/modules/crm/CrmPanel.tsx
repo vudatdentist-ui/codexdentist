@@ -1,4 +1,4 @@
-import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill } from "@/shared/ui";
+import { Button, EmptyState, IconButton, MetricCard, OperationalDialog, PanelHeader, RecordTile, StatusPill as BaseStatusPill, WorkspaceNotice } from "@/shared/ui";
 
 import { Bell, Inbox, MessageSquareText, X } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
@@ -11,7 +11,6 @@ import {
   updateCrmLeadStatusAction,
 } from "@/spa/actions/crm";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import { visibleActionNoticeParam } from "@/lib/action-notices";
 import type { CrmWorkspace } from "@/lib/crm-types";
 import type { PatientWorkspace } from "@/lib/patient-types";
 
@@ -94,7 +93,7 @@ export function CrmPanel({
 }) {
   const { language } = useAppLanguage();
   const searchParams = useSearchParams();
-  const notice = useNoticeText(visibleActionNoticeParam(searchParams.get("notice")));
+  const notice = useNoticeText(searchParams.get("notice"));
   const canMutate = crmWorkspace?.canMutate ?? false;
   const patients = (
     crmWorkspace?.patients ??
@@ -233,11 +232,7 @@ export function CrmPanel({
         </div>
       </div>
 
-      {(crmWorkspace?.message || notice) && (
-        <div className={notice ? "schedule-alert action" : "schedule-alert"}>
-          {notice ?? workspaceMessageText(crmWorkspace?.message, language)}
-        </div>
-      )}
+      <WorkspaceNotice message={workspaceMessageText(crmWorkspace?.message, language)} notice={notice}/>
 
       <div className="schedule-alert">
         {labels.channelCaveat}
