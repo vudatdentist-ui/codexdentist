@@ -1,10 +1,11 @@
+import { PatientReceiptForm } from "./PatientReceiptForm";
 import { BillingCollectionSection } from "./BillingCollectionSection";
 import { BillingAdjustmentsSection } from "./BillingAdjustmentsSection";
 import { BillingInvoicesSection } from "./BillingInvoicesSection";
 import { BillingBalancesSection } from "./BillingBalancesSection";
 import { Button, EmptyState, FilterBar, MetricCard, PanelHeader, RecordTile, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { FileText, UsersRound, WalletCards } from "lucide-react";
-import { createInvoiceAction, recordPatientReceiptAction, } from "@/spa/actions/billing";
+import { createInvoiceAction } from "@/spa/actions/billing";
 import { MoneyInput } from "@/components/MoneyInput";
 import { formatVnd } from "@/lib/data";
 import { BillingPeriodFilter, BillingInvoiceFilter, workspaceMessageText, isJourneyCollectionMethod, collectionMethodLabel, patientCodeFor, } from "./billing-shared";
@@ -117,27 +118,7 @@ export function BillingPanelView({ permittedViews, ...model }: BillingPanelModel
           <RecordTile title={bt.allocatedTotal} value={formatVnd(allocatedTotal)}/>
           <RecordTile title={bt.amountDue} value={formatVnd(selectedPatientAmountDue ?? 0)}/>
         </div>
-        <form action={recordPatientReceiptAction} className="billing-balance-form">
-          <input name="patientId" type="hidden" value={selectedBillingPatient.id}/>
-          <label>
-            {bt.patientReceiptTitle}
-            <MoneyInput name="amount" placeholder={bt.collectionAmount} required/>
-          </label>
-          <label>
-            {bt.collectionMethod}
-            <select name="method" defaultValue="cash" required>
-              <option value="cash">{collectionMethodLabel("cash", language)}</option>
-              <option value="card">{collectionMethodLabel("card", language)}</option>
-              <option value="bank_transfer">
-                {collectionMethodLabel("bank_transfer", language)}
-              </option>
-            </select>
-          </label>
-          <label>{billingAdvancedLabels.reason}<input name="reference" placeholder={billingAdvancedLabels.reason}/></label>
-          <Button variant="primary" type="submit" disabled={!canMutate}>
-            {bt.recordReceiptOnly}
-          </Button>
-        </form>
+        <PatientReceiptForm key={`${selectedBillingPatient.id}:${selectedBillingPatientDirectReceiptTotal}`} patientId={selectedBillingPatient.id} bt={bt} reasonLabel={billingAdvancedLabels.reason} canMutate={canMutate} language={language}/>
       </section>
 
       <p className="billing-metric-scope">

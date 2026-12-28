@@ -1,17 +1,18 @@
-use super::settings::{
-    BANK_TRANSFER_PROVIDER, BankTransferAccount, validate_bank_transfer_account,
+use super::accounts::{
+    BANK_TRANSFER_PROVIDER, BankAccountLabel, BankTransferAccount, SavedAccount, bank_name,
+    load_accounts, validate_bank_transfer_account,
 };
-use super::vault::{VAULT_SECRET_REF, VaultScope, derive_vault_key, open_integration_secrets};
+use super::vault::derive_vault_key;
 use crate::AppState;
 use crate::access::find_accessible_patient_in_clinics;
 use crate::dates::iso_utc;
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{ActionKey, RoleContext, can_perform_action};
+use crate::routes::treatment::services::patient_code_from_id;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 
 pub const MAX_BANK_TRANSFER_VND: i64 = 499_999_999;
@@ -20,19 +21,26 @@ pub const MAX_BANK_TRANSFER_VND: i64 = 499_999_999;
 #[serde(rename_all = "camelCase")]
 pub struct GenerateBankTransferQrRequest {
     pub patient_id: String,
-    pub invoice_no: String,
+    /// Without an invoice the money is an advance on the patient's balance.
+    pub invoice_no: Option<String>,
+    /// Without an account the first one of the clinic is used.
+    pub account_id: Option<String>,
     pub amount: i64,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BankTransferInstructionsResponse {
+    /// Every account that may be chosen for this patient.
+    pub accounts: Vec<BankAccountLabel>,
+    pub account_id: String,
     pub bank_bin: String,
+    pub bank_name: String,
     pub account_number: String,
     pub recipient_name: String,
     pub payload: String,
     pub amount: i64,
-    pub balance: f64,
+    pub balance: Option<f64>,
     pub memo: String,
     pub generated_at: String,
     pub bank_account_verified: bool,
@@ -50,18 +58,17 @@ pub async fn generate_bank_transfer_qr(
     }
 
     let patient_id = payload.patient_id.as_str();
-    let invoice_no = payload.invoice_no.as_str();
+    let invoice_no = payload.invoice_no.as_deref();
     let amount = payload.amount;
 
     if patient_id.is_empty()
         || patient_id.len() > 128
-        || invoice_no.is_empty()
-        || invoice_no.len() > 128
+        || invoice_no.is_some_and(|no| no.is_empty() || no.len() > 128)
         || amount <= 0
         || amount > MAX_BANK_TRANSFER_VND
     {
         return Err(ApiError::BadRequest(
-            "Valid patientId, invoiceNo, and VND amount are required.",
+            "Valid patientId and VND amount are required.",
         ));
     }
 
@@ -82,121 +89,55 @@ pub async fn generate_bank_transfer_qr(
         return Err(ApiError::Forbidden);
     }
 
-    let invoice_row = tx
-        .query_opt(
-            r#"SELECT
-                 "id",
-                 ROUND("amount" * 100)::bigint,
-                 ROUND("paidAmount" * 100)::bigint,
-                 "status"::text
-               FROM "Invoice"
-               WHERE "organizationId" = $1
-                 AND "clinicId" = $2
-                 AND "patientId" = $3
-                 AND "invoiceNo" = $4
-               LIMIT 1"#,
-            &[
-                &auth.session.organization_id,
-                &patient.clinic_id,
-                &patient.id,
-                &invoice_no,
-            ],
-        )
-        .await?
-        .ok_or(ApiError::NotFound)?;
-
-    let invoice_id: String = invoice_row.get(0);
-    let amount_cents: i64 = invoice_row.get(1);
-    let paid_cents: i64 = invoice_row.get(2);
-    let invoice_status: String = invoice_row.get(3);
-
-    if invoice_status == "VOID" {
-        return Err(ApiError::NotFound);
-    }
-
-    let balance_cents = amount_cents.saturating_sub(paid_cents);
-    let requested_cents = amount.saturating_mul(100);
-    if balance_cents <= 0 || requested_cents > balance_cents {
-        return Err(ApiError::Conflict(
-            "Invoice balance changed or transfer amount exceeds remaining balance.",
-        ));
-    }
-
-    // A disabled clinic override must not silently fall back to a global account.
-    let connection_row = tx
-        .query_opt(
-            r#"SELECT "id", "organizationId", "clinicId", "provider", "status", "secretRef"
-               FROM "IntegrationConnection"
-               WHERE "organizationId" = $1
-                 AND "provider" = $2
-                 AND ("clinicId" = $3 OR "clinicId" IS NULL)
-               ORDER BY CASE WHEN "clinicId" = $3 THEN 0 ELSE 1 END
-               LIMIT 1"#,
-            &[
-                &auth.session.organization_id,
-                &BANK_TRANSFER_PROVIDER,
-                &patient.clinic_id,
-            ],
-        )
-        .await?
-        .ok_or(ApiError::Conflict("Bank transfer is not configured."))?;
-
-    let conn_id: String = connection_row.get(0);
-    let conn_org_id: String = connection_row.get(1);
-    let conn_clinic_id: Option<String> = connection_row.get(2);
-    let conn_provider: String = connection_row.get(3);
-    let conn_status: String = connection_row.get(4);
-    let conn_secret_ref: Option<String> = connection_row.get(5);
-
-    if conn_org_id != auth.session.organization_id
-        || conn_provider != BANK_TRANSFER_PROVIDER
-        || (conn_clinic_id.is_some() && conn_clinic_id.as_deref() != Some(&patient.clinic_id))
-        || conn_status != "ACTIVE"
-        || conn_secret_ref.as_deref() != Some(VAULT_SECRET_REF)
-    {
-        return Err(ApiError::Conflict("Bank transfer is not configured."));
-    }
-
-    let cred_row = tx
-        .query_opt(
-            r#"SELECT s."ciphertext"
-               FROM "IntegrationConnection" c
-               LEFT JOIN "IntegrationCredential" s
-                 ON s."connectionId" = c."id"
-                AND s."organizationId" = c."organizationId"
-               WHERE c."id" = $1
-                 AND c."organizationId" = $2
-                 AND c."provider" = $3
-               LIMIT 1"#,
-            &[
-                &conn_id,
-                &auth.session.organization_id,
-                &BANK_TRANSFER_PROVIDER,
-            ],
-        )
-        .await?
-        .ok_or(ApiError::Conflict("Bank transfer is not configured."))?;
-
-    let ciphertext: String = cred_row
-        .get::<_, Option<String>>(0)
-        .ok_or(ApiError::Conflict("Bank transfer is not configured."))?;
-
-    let scope = VaultScope {
-        organization_id: &auth.session.organization_id,
-        connection_id: &conn_id,
-        provider: BANK_TRANSFER_PROVIDER,
+    let (reference, balance_cents) = match invoice_no {
+        Some(invoice_no) => {
+            let invoice = tx
+                .query_opt(
+                    r#"SELECT
+                         ROUND("amount" * 100)::bigint,
+                         ROUND("paidAmount" * 100)::bigint,
+                         "status"::text
+                       FROM "Invoice"
+                       WHERE "organizationId" = $1
+                         AND "clinicId" = $2
+                         AND "patientId" = $3
+                         AND "invoiceNo" = $4
+                       LIMIT 1"#,
+                    &[
+                        &auth.session.organization_id,
+                        &patient.clinic_id,
+                        &patient.id,
+                        &invoice_no,
+                    ],
+                )
+                .await?
+                .ok_or(ApiError::NotFound)?;
+            if invoice.get::<_, String>(2) == "VOID" {
+                return Err(ApiError::NotFound);
+            }
+            let balance_cents = invoice
+                .get::<_, i64>(0)
+                .saturating_sub(invoice.get::<_, i64>(1));
+            if balance_cents <= 0 || amount.saturating_mul(100) > balance_cents {
+                return Err(ApiError::Conflict(
+                    "Invoice balance changed or transfer amount exceeds remaining balance.",
+                ));
+            }
+            (invoice_no.to_owned(), Some(balance_cents))
+        }
+        None => (patient_code_from_id(&patient.id), None),
     };
-    let vault_key = derive_vault_key(state.config.auth_secret.as_str())?;
-    let secrets = open_integration_secrets(&vault_key, scope, &ciphertext)?;
 
-    let account = BankTransferAccount {
-        bank_bin: secrets.get("bankBin").cloned().unwrap_or_default(),
-        account_number: secrets.get("accountNumber").cloned().unwrap_or_default(),
-        recipient_name: secrets.get("recipientName").cloned().unwrap_or_default(),
-    };
-    validate_bank_transfer_account(&account)?;
+    let accounts = clinic_accounts(&tx, &state, &auth, &patient.clinic_id).await?;
+    let chosen = match payload.account_id.as_deref() {
+        // Never answer with another account than the one on the screen.
+        Some(id) => accounts.iter().find(|saved| saved.id == id),
+        None => accounts.first(),
+    }
+    .ok_or(ApiError::Conflict("Bank transfer is not configured."))?;
+    let account = chosen.account.clone();
 
-    let memo = build_bank_transfer_memo(&auth.session.organization_id, &invoice_id)?;
+    let memo = build_bank_transfer_memo(&reference);
     let qr_payload = create_bank_transfer_payload(&account, amount, &memo)?;
 
     tx.commit().await?;
@@ -204,16 +145,67 @@ pub async fn generate_bank_transfer_qr(
     let generated_at = iso_utc(OffsetDateTime::now_utc());
 
     Ok(Json(BankTransferInstructionsResponse {
+        account_id: chosen.id.clone(),
+        accounts: accounts.iter().map(SavedAccount::label).collect(),
+        bank_name: bank_name(&account.bank_bin),
         bank_bin: account.bank_bin,
         account_number: account.account_number,
         recipient_name: account.recipient_name,
         payload: qr_payload,
         amount,
-        balance: (balance_cents as f64) / 100.0,
+        balance: balance_cents.map(|cents| (cents as f64) / 100.0),
         memo,
         generated_at,
         bank_account_verified: false,
     }))
+}
+
+/// The accounts of the clinic, then those of the whole organization. A clinic that turned
+/// transfers off gets none: it must not silently fall back to the shared accounts.
+async fn clinic_accounts(
+    tx: &deadpool_postgres::Transaction<'_>,
+    state: &AppState,
+    auth: &AuthContext,
+    clinic_id: &str,
+) -> ApiResult<Vec<SavedAccount>> {
+    let connections = tx
+        .query(
+            r#"SELECT "id", "clinicId" IS NOT NULL, "status" = 'ACTIVE'
+               FROM "IntegrationConnection"
+               WHERE "organizationId" = $1
+                 AND "provider" = $2
+                 AND ("clinicId" = $3 OR "clinicId" IS NULL)
+                 AND "secretRef" IS NOT NULL
+               ORDER BY "clinicId" NULLS LAST"#,
+            &[
+                &auth.session.organization_id,
+                &BANK_TRANSFER_PROVIDER,
+                &clinic_id,
+            ],
+        )
+        .await?;
+
+    let vault_key = derive_vault_key(state.config.auth_secret.as_str())?;
+    let mut accounts: Vec<SavedAccount> = Vec::new();
+    for connection in connections {
+        let (id, own, active): (String, bool, bool) =
+            (connection.get(0), connection.get(1), connection.get(2));
+        if !active {
+            if own {
+                break;
+            }
+            continue;
+        }
+        for saved in load_accounts(tx, &vault_key, &auth.session.organization_id, &id).await? {
+            if !accounts.iter().any(|kept| {
+                kept.account.bank_bin == saved.account.bank_bin
+                    && kept.account.account_number == saved.account.account_number
+            }) {
+                accounts.push(saved);
+            }
+        }
+    }
+    Ok(accounts)
 }
 
 pub fn bank_transfer_tlv(tag: &str, value: &str) -> ApiResult<String> {
@@ -292,12 +284,15 @@ pub fn create_bank_transfer_payload(
     Ok(format!("{payload}{crc}"))
 }
 
-pub fn build_bank_transfer_memo(organization_id: &str, invoice_id: &str) -> ApiResult<String> {
-    let encoded = serde_json::to_string(&[organization_id, invoice_id])
-        .map_err(|err| ApiError::from_internal("bank_transfer_memo_serialize", err))?;
-    let digest_hex = hex::encode(Sha256::digest(encoded.as_bytes()));
-    let prefix: String = digest_hex.chars().take(20).collect();
-    Ok(format!("CD {}", prefix.to_ascii_uppercase()))
+/// What the patient's bank shows and staff look for on the statement. It names the invoice or
+/// the patient code, never the person.
+pub fn build_bank_transfer_memo(reference: &str) -> String {
+    let code: String = reference
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(22)
+        .collect();
+    format!("TT {}", code.to_ascii_uppercase())
 }
 
 #[cfg(test)]

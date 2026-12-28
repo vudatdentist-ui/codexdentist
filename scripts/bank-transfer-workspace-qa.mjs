@@ -1,5 +1,5 @@
-// Bank transfer in the real app: the owner saves an account in Settings, billing staff
-// create a code for an open invoice. Nothing leaves the clinic's own server.
+// Bank transfer in the real app: the owner adds accounts in Settings, then an amount and an
+// account are enough for a code. Nothing leaves the clinic's own server.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
@@ -35,62 +35,82 @@ try {
   };
 
   await page.goto(`${baseUrl}/settings?section=providers`, { waitUntil: "networkidle" });
-  const bin = page.getByLabel("Mã BIN ngân hàng (6 chữ số)");
+  const bin = page.getByLabel(/^Ngân hàng/);
   const account = page.getByLabel("Số tài khoản", { exact: true });
-  const save = page.getByRole("button", { name: "Lưu tài khoản", exact: true });
+  const save = page.getByRole("button", { name: "Thêm tài khoản", exact: true });
   await bin.waitFor();
   assert.equal(await account.inputValue(), "");
   assert.equal(await save.isDisabled(), true, "an account must be confirmed first");
   await bin.scrollIntoViewIfNeeded();
   await capture("settings-empty");
-  await bin.fill("970436");
-  await account.fill("000000000000");
-  await page.getByLabel("Tên người nhận theo ngân hàng").fill("SYNTHETIC TEST ONLY");
-  await page.getByRole("checkbox", { name: /Tôi đã đối chiếu/ }).check();
-  await save.click();
-  await page.getByRole("status").filter({ hasText: "chưa được xác minh tự động" }).waitFor();
-  assert.equal(await account.inputValue(), "", "a saved account is not shown again");
+  const add = async (bank, number, listed) => {
+    await bin.selectOption({ label: bank });
+    await account.fill(number);
+    await page.getByLabel("Chủ tài khoản", { exact: true }).fill("SYNTHETIC TEST ONLY");
+    await page.getByRole("checkbox", { name: /Tôi đã đối chiếu/ }).check();
+    await save.click();
+    await page.getByRole("list", { name: "Tài khoản đã thêm" }).getByText(listed).waitFor();
+    assert.equal(await account.inputValue(), "", "a saved account is not shown again");
+  };
+  await add("Vietcombank", "0000 0000 0011", "Vietcombank · …0011");
+  await add("KienlongBank", "000000000022", "KienlongBank · …0022");
+  await add("ACB", "000000000033", "ACB · …0033");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Xóa ACB …0033", exact: true }).click();
+  await page.getByText("ACB · …0033").waitFor({ state: "detached" });
+  await capture("settings-accounts");
 
   const openInvoice = async (patientId) => {
     await page.goto(`${baseUrl}/billing?patientId=${patientId}`, { waitUntil: "networkidle" });
     await page.getByRole("tab", { name: /^Hóa đơn/ }).click();
     await page.getByRole("button", { name: "QR chuyển khoản", exact: true }).first().click();
   };
-  const create = page.getByRole("button", { name: "Tạo QR chuyển khoản", exact: true });
   const code = page.locator('img[src^="data:image/png;base64,"]');
+  const amount = page.getByLabel("Số tiền chuyển (VND)");
+  const choice = page.getByLabel("Tài khoản nhận tiền");
+  const details = page.getByRole("group", { name: "Mã QR chuyển khoản" });
   await openInvoice(patient.id);
-  await create.first().scrollIntoViewIfNeeded();
-  await create.first().click();
-  await page.getByRole("status").filter({ hasText: "chưa xác nhận thanh toán" }).waitFor();
-  assert.equal(await code.count(), 1);
-  await code.scrollIntoViewIfNeeded();
+  await code.waitFor();
+  assert.match(await details.innerText(), /150\.000 ₫[\s\S]*TT INV\d+/, "the balance and a message are filled in");
+  const first = await code.getAttribute("src");
   await capture("invoice-qr");
-  const amount = page.getByLabel("Số tiền chuyển (VND)").first();
+  await choice.selectOption({ label: "KienlongBank · …0022" });
+  await details.getByText("000000000022").waitFor();
+  assert.notEqual(await code.getAttribute("src"), first, "another account is another code");
   await amount.fill("150001");
   assert.equal(await code.count(), 0, "a changed amount removes the old code");
-  assert.ok(await create.first().isDisabled());
-  await amount.fill("100000");
+  await page.getByRole("alert").filter({ hasText: "chỉ còn" }).waitFor();
   await act(clinic.owner.cookie, "billing/recordPaymentAction", { invoiceNo: invoice.invoiceNo, amount: 100000, method: "cash" });
-  await create.first().click();
-  await page.getByRole("alert").first().waitFor();
+  await amount.fill("100000");
+  await page.getByRole("alert").filter({ hasText: "Chưa tạo được mã" }).waitFor();
   assert.equal(await code.count(), 0, "no code for more than is still owed");
   await capture("balance-changed");
+
+  // Taking money without an invoice: the code appears beside the receipt form.
+  await page.goto(`${baseUrl}/billing?patientId=${patient.id}`, { waitUntil: "networkidle" });
+  const receipt = page.locator("form.billing-balance-form");
+  await receipt.locator('select[name="method"]').selectOption("bank_transfer");
+  await receipt.locator('input[inputmode="decimal"]').fill("2500000");
+  await code.waitFor();
+  assert.match(await details.innerText(), /2\.500\.000 ₫[\s\S]*TT PT\d{6}/);
+  await capture("receipt-qr");
+  await receipt.locator('select[name="method"]').selectOption("cash");
+  assert.equal(await code.count(), 0);
 
   await page.goto(`${baseUrl}/billing?patientId=${patient.id}`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "EN", exact: true }).click();
   await page.getByRole("tab", { name: /^Invoices/ }).click();
   await page.getByRole("button", { name: "Bank transfer QR", exact: true }).first().click();
-  await page.getByRole("button", { name: "Generate transfer QR", exact: true }).first().waitFor();
+  await page.getByText("Account holder").waitFor();
   await capture("english");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "VI", exact: true }).click();
 
   // An answer that arrives after the person moved to another patient is not shown there.
-  await openInvoice(patient.id);
   let release;
   await page.route("**/bank-transfer/qr", async (route) => { await new Promise((resolve) => { release = resolve; }); await route.continue().catch(() => {}); });
   const pending = page.waitForRequest("**/bank-transfer/qr");
-  await create.first().click();
+  await openInvoice(patient.id);
   await pending;
   await page.evaluate((id) => history.pushState(null, "", `/billing?patientId=${id}`), other.id);
   await page.getByText(other.fullName).first().waitFor();
@@ -101,7 +121,7 @@ try {
   const payments = await prisma.payment.findMany({ where: { invoice: { organizationId: clinic.organizationId } } });
   assert.deepEqual(payments.map((payment) => Number(payment.amount)), [100000], "a code never records a payment");
   assert.deepEqual([errors, external], [[], []]);
-  console.log("PASS bank transfer: account saved and hidden, code on this server, changed balance, late answer, vi/en, 1440/390/320");
+  console.log("PASS bank transfer: accounts added and removed, code for an invoice and an advance, changed amount, account and balance, late answer, vi/en, 1440/390/320");
 } catch (error) {
   for (const page of browser.contexts().flatMap((context) => context.pages())) await page.screenshot({ path: `${out}/failure.png`, fullPage: true }).catch(() => {});
   throw error;
