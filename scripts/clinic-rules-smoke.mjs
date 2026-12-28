@@ -155,9 +155,11 @@ try {
     await act(owner.cookie, "inventory/recordInventoryMovementAction", { itemId: here.id, type: "PURCHASE", quantity: 2, unitCost: 3000 });
     assert.equal(Number((await prisma.inventoryItem.findUniqueOrThrow({ where: { id: here.id } })).averageUnitCost), 2000, "the cost is the average of what is on the shelf");
 
-    // A new clinic has no service groups of its own and can still set up its first service.
+    // The first service of a clinic needs nothing but a group. platform-rules covers the groups a new clinic
+    // gets; this one was written straight to the database.
+    await prisma.serviceCategory.create({ data: { organizationId, code: "GENERAL", name: "Khám, tư vấn" } });
     const { categories } = (await workspace(owner.cookie, "services")).json;
-    assert.ok(categories.length > 0, "a clinic starts with service groups");
+    assert.equal(categories.length, 1);
     await act(owner.cookie, "services/createServiceCatalogItemAction", { code: `N${suffix}`, name: "First service", categoryId: categories[0].id, defaultPrice: 1000 });
 
     await act(owner.cookie, "journey/deleteJourneyTreatmentServiceAction", { treatmentServiceId: again }).catch(() => undefined);

@@ -13,6 +13,7 @@ use crate::input::{MAX_NAME_LEN, required_text};
 use crate::notification_delivery::deliver_credential_now;
 use crate::permissions::ViewKey;
 use crate::routes::accounting::categories::ensure_accounting_categories;
+use crate::routes::services::categories::add_service_categories;
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use crate::tenant_slug::is_valid_tenant_slug;
@@ -141,6 +142,7 @@ pub async fn create_organization(
     .await?;
 
     ensure_accounting_categories(&tx, &org_id, now_p).await?;
+    add_service_categories(&tx, &org_id, now_p).await?;
 
     write_audit_log(
         &tx,

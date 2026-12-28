@@ -1,6 +1,7 @@
-use crate::db::{generate_id, to_utc_primitive};
+use crate::db::generate_id;
 use crate::error::ApiResult;
-use time::OffsetDateTime;
+use time::PrimitiveDateTime;
+use tokio_postgres::Transaction;
 
 /// Code, Vietnamese name and English name.
 const DEFAULT_CATEGORIES: &[(&str, &str, &str)] = &[
@@ -22,13 +23,13 @@ const DEFAULT_CATEGORIES: &[(&str, &str, &str)] = &[
     ("OTHER", "Khác", "Other"),
 ];
 
-/// A service belongs to a group and no screen creates groups, so a clinic that has none starts
-/// with these.
-pub(super) async fn add_default_categories(
-    db: &deadpool_postgres::Client,
+/// A service belongs to a group and no screen creates groups, so every new clinic starts with
+/// these.
+pub(crate) async fn add_service_categories(
+    db: &Transaction<'_>,
     org_id: &str,
+    now: PrimitiveDateTime,
 ) -> ApiResult<()> {
-    let now = to_utc_primitive(OffsetDateTime::now_utc());
     for (order, (code, name, name_en)) in (1_i32..).zip(DEFAULT_CATEGORIES) {
         db.execute(
             r#"INSERT INTO "ServiceCategory"

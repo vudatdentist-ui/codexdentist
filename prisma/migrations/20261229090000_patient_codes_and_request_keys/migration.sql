@@ -68,3 +68,23 @@ UPDATE "ReceiptAllocation" ra SET "treatmentServiceId" = line."treatmentServiceI
 FROM "InvoiceItem" line
 WHERE ra."invoiceId" = line."invoiceId" AND ra."treatmentServiceId" IS NULL AND line."treatmentServiceId" IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM "InvoiceItem" other WHERE other."invoiceId" = line."invoiceId" AND other."id" <> line."id");
+
+-- A service belongs to a group and no screen creates groups. New clinics get these when they are created; clinics that
+-- have none could not add a service, so they get them here.
+INSERT INTO "ServiceCategory" ("id", "organizationId", "code", "name", "nameEn", "sortOrder", "active", "createdAt", "updatedAt")
+SELECT 'scat_' || md5(o."id" || '/' || g.code), o."id", g.code, g.name, g.name_en, g.place * 10, true, now(), now()
+FROM "Organization" o CROSS JOIN (VALUES
+  (1, 'GENERAL', 'Khám, tư vấn', 'Exams and consultation'),
+  (2, 'PREVENTIVE', 'Cạo vôi, dự phòng', 'Cleaning and prevention'),
+  (3, 'RESTORATIVE', 'Trám, phục hồi', 'Fillings and restoration'),
+  (4, 'ENDO', 'Nội nha', 'Endodontics'),
+  (5, 'PERIO', 'Nha chu', 'Periodontics'),
+  (6, 'SURGERY', 'Nhổ răng, tiểu phẫu', 'Extractions and minor surgery'),
+  (7, 'PROSTHO', 'Phục hình, răng sứ', 'Crowns and prosthetics'),
+  (8, 'IMPLANT', 'Implant', 'Implants'),
+  (9, 'ORTHO', 'Chỉnh nha', 'Orthodontics'),
+  (10, 'PEDO', 'Răng trẻ em', 'Children''s dentistry'),
+  (11, 'COSMETIC', 'Tẩy trắng, thẩm mỹ', 'Whitening and cosmetic'),
+  (12, 'OTHER', 'Khác', 'Other')
+) AS g(place, code, name, name_en)
+WHERE NOT EXISTS (SELECT 1 FROM "ServiceCategory" c WHERE c."organizationId" = o."id");

@@ -45,6 +45,8 @@ try {
   assert.deepEqual(await rights(owner, new Date(Date.now() + 86_400_000)), [false, false, 0], "a trial owner is not a platform operator");
   assert.deepEqual(await rights(manager, null), [false, false, 0], "an employee is not a platform operator");
   assert.deepEqual(await rights(owner, null), [true, true, 1]);
+  const added = await prisma.organization.findFirstOrThrow({ where: { name: `${suffix} ${owner.id}` } });
+  assert.equal(await prisma.serviceCategory.count({ where: { organizationId: added.id, active: true } }), 12, "a new clinic can add services at once");
   const { setCookie } = await tryLogin("owner@nhavista.vn");
   assert.match(setCookie, /HttpOnly/);
   assert.match(setCookie, /SameSite=Lax/);
