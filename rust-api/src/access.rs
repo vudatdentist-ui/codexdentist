@@ -12,6 +12,7 @@ use tokio_postgres::Transaction;
 pub struct ScopedPatient {
     pub id: String,
     pub clinic_id: String,
+    pub code: String,
 }
 /// Patients see themselves. Clinicians see their clinics' patients and the people they
 /// treat elsewhere; everyone else sees their clinics' patients.
@@ -25,7 +26,7 @@ pub async fn find_accessible_patient(
 
     let row = if auth.session.role == AppRole::Patient {
         tx.query_opt(
-            r#"SELECT "id", "clinicId"
+            r#"SELECT "id", "clinicId", COALESCE("patientCode", '')
                FROM "Patient"
                WHERE "id" = $1
                  AND "organizationId" = $2
@@ -38,7 +39,7 @@ pub async fn find_accessible_patient(
         let window_from = to_utc_primitive(now - Duration::days(30));
         let window_to = to_utc_primitive(now + Duration::days(7));
         tx.query_opt(
-            r#"SELECT p."id", p."clinicId"
+            r#"SELECT p."id", p."clinicId", COALESCE(p."patientCode", '')
                FROM "Patient" p
                WHERE p."id" = $1
                  AND p."organizationId" = $2
@@ -89,7 +90,7 @@ pub async fn find_accessible_patient(
         .await?
     } else {
         tx.query_opt(
-            r#"SELECT "id", "clinicId"
+            r#"SELECT "id", "clinicId", COALESCE("patientCode", '')
                FROM "Patient"
                WHERE "id" = $1
                  AND "organizationId" = $2
@@ -102,6 +103,7 @@ pub async fn find_accessible_patient(
     Ok(row.map(|r| ScopedPatient {
         id: r.get(0),
         clinic_id: r.get(1),
+        code: r.get(2),
     }))
 }
 /// Work that belongs to one of the reader's own clinics.
@@ -115,7 +117,7 @@ pub async fn find_accessible_patient_in_clinics(
 
     let row = if auth.session.role == AppRole::Patient {
         tx.query_opt(
-            r#"SELECT "id", "clinicId"
+            r#"SELECT "id", "clinicId", COALESCE("patientCode", '')
                FROM "Patient"
                WHERE "id" = $1
                  AND "organizationId" = $2
@@ -126,7 +128,7 @@ pub async fn find_accessible_patient_in_clinics(
         .await?
     } else {
         tx.query_opt(
-            r#"SELECT "id", "clinicId"
+            r#"SELECT "id", "clinicId", COALESCE("patientCode", '')
                FROM "Patient"
                WHERE "id" = $1
                  AND "organizationId" = $2
@@ -139,6 +141,7 @@ pub async fn find_accessible_patient_in_clinics(
     Ok(row.map(|r| ScopedPatient {
         id: r.get(0),
         clinic_id: r.get(1),
+        code: r.get(2),
     }))
 }
 

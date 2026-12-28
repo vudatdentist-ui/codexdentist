@@ -9,6 +9,14 @@ export async function createAccountingEntryAction(formData: FormData) {
   });
 }
 
+export async function voidAccountingEntryAction(formData: FormData) {
+  await runFormAction("/actions/accounting/voidAccountingEntryAction", formData, {
+    basePath: "/accounting",
+    successNotice: "accounting-entry-voided",
+    errorNotice: "accounting-database",
+  });
+}
+
 export async function updateAccountingBudgetTargetAction(formData: FormData) {
   await runFormAction("/actions/accounting/updateAccountingBudgetTargetAction", formData, {
     basePath: "/accounting",

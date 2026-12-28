@@ -232,6 +232,85 @@ pub async fn create_accounting_entry(
     ))
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoidAccountingEntryRequest {
+    pub entry_id: String,
+    pub reason: String,
+}
+
+/// Strikes out an entry that was typed wrong. The row stays, with who did it and why.
+pub async fn void_accounting_entry(
+    State(state): State<AppState>,
+    auth: AuthContext,
+    headers: HeaderMap,
+    Json(payload): Json<VoidAccountingEntryRequest>,
+) -> ApiResult<Json<VoidAccountingEntryResponse>> {
+    auth.require_view(ViewKey::Accounting)?;
+    if !has_any_role(auth.session.role_context(), MUTABLE_ACCOUNTING_ROLES) {
+        return Err(ApiError::Forbidden);
+    }
+    let entry_id = required_text(&payload.entry_id, MAX_ID_LEN, "Entry ID is required.")?;
+    let reason = required_text(&payload.reason, MAX_TEXT_LEN, "A reason is required.")?;
+
+    let org_id = &auth.session.organization_id;
+    let actor_id = database_actor_id(&auth.session.user_id);
+    let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
+    let now = to_utc_primitive(OffsetDateTime::now_utc());
+    let mut db = state.pool.get().await?;
+    let tx = db.transaction().await?;
+    let row = tx
+        .query_opt(
+            r#"UPDATE "AccountingEntry"
+               SET "voidedAt" = $1, "voidedById" = $2, "voidReason" = $3, "updatedAt" = $1
+               WHERE "id" = $4
+                 AND "organizationId" = $5
+                 AND ("clinicId" IS NULL OR "clinicId" = ANY($6))
+                 AND "sourceType" = 'manual'
+                 AND "voidedAt" IS NULL
+               RETURNING "kind", round("amount" * 100)::bigint"#,
+            &[
+                &now,
+                &actor_id,
+                &reason,
+                &entry_id,
+                org_id,
+                &auth.accessible_clinic_ids,
+            ],
+        )
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    write_audit_log(
+        &tx,
+        AuditLogEntry {
+            organization_id: org_id,
+            actor_id,
+            action: "accounting.entry_voided",
+            entity_type: "AccountingEntry",
+            entity_id: Some(&entry_id),
+            ip_address: client_ip.as_deref(),
+            metadata: Some(json!({
+                "kind": row.get::<_, String>(0),
+                "amount": cents_to_f64(row.get(1)),
+                "reason": reason,
+            })),
+        },
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(VoidAccountingEntryResponse {
+        ok: true,
+        id: entry_id,
+    }))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VoidAccountingEntryResponse {
+    pub ok: bool,
+    pub id: String,
+}
+
 fn parse_accounting_kind(raw: &str) -> ApiResult<&'static str> {
     match raw.trim().to_ascii_uppercase().as_str() {
         "INCOME" => Ok("INCOME"),

@@ -1,0 +1,20 @@
+{
+  "noAllergy": ["khong co di ung", "khong di ung", "khong ghi nhan", "khong co", "chua ghi nhan", "no known", "no drug", "no allerg", "none"],
+  "ignoredWords": ["natri", "sodium", "potassium", "calcium", "extra", "forte", "vitamin", "thuoc", "nuoc", "sirup", "tablet", "capsule"],
+  "classes": [
+    { "vi": "nhóm penicillin", "en": "penicillins", "words": ["penicil", "amoxicil", "ampicil", "oxacil", "piperacil", "augmentin", "clavulan", "sultamicil", "unasyn", "beta lactam", "beta-lactam"] },
+    { "vi": "nhóm cephalosporin", "en": "cephalosporins", "words": ["cephal", "cefa", "cefu", "cefi", "cefo", "cefp", "cefd", "ceft", "cefe", "zinnat", "haginat", "beta lactam", "beta-lactam"] },
+    { "vi": "nhóm macrolid", "en": "macrolides", "words": ["macrolid", "erythromycin", "azithromycin", "clarithromycin", "roxithromycin", "spiramycin", "rodogyl", "naphacogyl", "zithromax", "klacid"] },
+    { "vi": "nhóm nitroimidazol", "en": "nitroimidazoles", "words": ["nidazol", "rodogyl", "naphacogyl", "flagyl"] },
+    { "vi": "nhóm lincosamid", "en": "lincosamides", "words": ["lincosamid", "clindamycin", "lincomycin", "dalacin"] },
+    { "vi": "nhóm tetracyclin", "en": "tetracyclines", "words": ["cyclin"] },
+    { "vi": "nhóm quinolon", "en": "quinolones", "words": ["quinolon", "floxacin"] },
+    { "vi": "nhóm sulfamid", "en": "sulfonamides", "words": ["sulfamid", "sulfonamid", "sulfameth", "sulfa", "bactrim", "biseptol", "trimoxazol", "trimethoprim"] },
+    { "vi": "nhóm giảm đau kháng viêm không steroid", "en": "NSAIDs", "words": ["nsaid", "khong steroid", "aspirin", "acetylsalicylic", "ibuprofen", "ketoprofen", "naproxen", "diclofenac", "aceclofenac", "voltaren", "meloxicam", "piroxicam", "celecoxib", "etoricoxib", "mefenamic", "ketorolac", "alaxan", "gofen"] },
+    { "vi": "paracetamol", "en": "paracetamol", "words": ["paracetamol", "acetaminophen", "panadol", "efferalgan", "hapacol", "tylenol", "alaxan", "ultracet"] },
+    { "vi": "nhóm opioid", "en": "opioids", "words": ["opioid", "codein", "tramadol", "morphin", "ultracet"] },
+    { "vi": "nhóm corticoid", "en": "corticosteroids", "words": ["corticoid", "corticosteroid", "prednisolon", "prednison", "dexamethason", "betamethason", "medrol"] },
+    { "vi": "nhóm thuốc tê", "en": "local anaesthetics", "words": ["thuoc te", "gay te", "lidocain", "lignocain", "articain", "mepivacain", "bupivacain", "septodont"] },
+    { "vi": "chlorhexidin", "en": "chlorhexidine", "words": ["chlorhexidin", "clorhexidin", "kin gingival"] }
+  ]
+}

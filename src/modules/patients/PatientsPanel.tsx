@@ -60,6 +60,9 @@ function noticeText(notice: string | null, language: Language) {
     "patient-duplicate-national-id": { vi: "Số giấy tờ này đã được dùng cho bệnh nhân khác.", en: "Another patient already uses that national ID." },
     "patient-not-found": { vi: "Không tìm thấy bệnh nhân trong phạm vi phòng khám này.", en: "The patient could not be found in this clinic scope." },
     "patient-clinic-inactive": { vi: "Chọn chi nhánh đang hoạt động khi tạo bệnh nhân.", en: "Choose an active clinic branch for patient intake." },
+    "patient-phone-exists": { vi: "Số điện thoại này đã có trong một hồ sơ khác. Người nhà dùng chung số thì ghi thêm sau số, ví dụ 0901234567 (con Nam).", en: "Another record already has this phone number. For family members sharing it, add a note after the number, such as 0901234567 (son Nam)." },
+    "patient-national-id-exists": { vi: "Số CCCD này đã có trong một hồ sơ khác.", en: "Another record already has this national ID." },
+    "patient-changed-conflict": { vi: "Hồ sơ vừa được người khác sửa nên thay đổi này chưa được lưu. Mở lại hồ sơ rồi sửa tiếp.", en: "Someone else has just changed this record, so your change was not saved. Reopen the record and edit it again." },
     "patient-database": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },
   };
 
@@ -610,6 +613,7 @@ export function PatientsPanel({
                       onSubmit={() => setEditPatientModalOpen(false)}
                     >
                       <input name="patientId" type="hidden" value={selectedPatient.id} />
+                      <input name="expectedUpdatedAt" type="hidden" value={selectedPatient.updatedAt ?? ""} />
                       <label>
                         {text.clinic}
                         <select

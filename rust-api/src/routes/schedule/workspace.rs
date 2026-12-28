@@ -61,6 +61,7 @@ pub struct ScheduleClinicSummary {
 #[serde(rename_all = "camelCase")]
 pub struct SchedulePatientOption {
     pub id: String,
+    pub patient_code: Option<String>,
     pub name: String,
     pub clinic_id: String,
     pub phone: String,
@@ -285,7 +286,7 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<SchedulePatientOption
     } = *scope;
     let patient_rows = if let Some(pid) = patient_id {
         db.query(
-            r#"SELECT "id", "fullName", "clinicId", "phone"
+            r#"SELECT "id", "fullName", "clinicId", "phone", "patientCode"
                FROM "Patient"
                WHERE "organizationId" = $1
                  AND "id" = $2
@@ -295,7 +296,7 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<SchedulePatientOption
         .await?
     } else {
         db.query(
-            r#"SELECT "id", "fullName", "clinicId", "phone"
+            r#"SELECT "id", "fullName", "clinicId", "phone", "patientCode"
                FROM "Patient"
                WHERE "organizationId" = $1
                ORDER BY "fullName" ASC"#,
@@ -308,6 +309,7 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<SchedulePatientOption
         .into_iter()
         .map(|row| SchedulePatientOption {
             id: row.get(0),
+            patient_code: row.get(4),
             name: row.get(1),
             clinic_id: row.get(2),
             phone: row.get(3),

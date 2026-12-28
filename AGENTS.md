@@ -1,6 +1,6 @@
 # Codexdentist Agent Guide
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 This repository intentionally keeps active documentation small. Before substantial work, read:
 

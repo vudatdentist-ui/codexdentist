@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { act, action, call } from "./api-client.mjs";
+import { act, action, call, workspace } from "./api-client.mjs";
 import { createTestClinic, openTestDatabase } from "./test-clinic.mjs";
 
 const prisma = await openTestDatabase();
@@ -247,6 +247,60 @@ try {
   const drift = await prisma.$queryRaw`SELECT i."invoiceNo" FROM "Invoice" i LEFT JOIN "Payment" p ON p."invoiceId" = i.id
     WHERE i."organizationId" = ${organizationId} GROUP BY i.id HAVING COALESCE(SUM(p.amount), 0) <> i."paidAmount"`;
   assert.deepEqual(drift, [], "every invoice equals its payments");
+
+  // Money given back is owed again, can be collected again, and is gone from every total.
+  {
+    const books = await createTestClinic(prisma, "books");
+    const post = (name, body) => act(books.owner.cookie, `billing/${name}Action`, body);
+    const { id: patientId } = await books.addPatient();
+    const service = await prisma.treatmentService.create({ data: { organizationId: books.organizationId, clinicId: books.clinicId, patientId, createdById: books.owner.id, serviceCode: `RF-${books.suffix}`, serviceName: "Service", targetSummary: "R11", teeth: ["R11"], finalPrice: 1000000, currentProgressPercent: 100, status: "COMPLETED" } });
+    const collect = (amount, over) => post("recordServiceReceipt", { treatmentServiceId: service.id, amount, method: "cash", ...over });
+    const { invoiceNo } = (await post("recordServiceReceiptAndInvoice", { treatmentServiceId: service.id, amount: 1000000, method: "cash" }));
+    const refund = (amount) => post("recordInvoiceRefund", { invoiceNo, amount, method: "cash", idempotencyKey: randomUUID() });
+    const owed = async () => (await workspace(books.owner.cookie, `patients?includeAmountDue=true`)).json.amountDueByPatient[patientId] ?? 0;
+    const paid = async () => Number((await prisma.invoice.findUniqueOrThrow({ where: { organizationId_invoiceNo: { organizationId: books.organizationId, invoiceNo } } })).paidAmount);
+    await refund(400000);
+    assert.deepEqual([await owed(), await paid()], [400000, 600000]);
+    await collect(300000);
+    assert.deepEqual([await owed(), await paid()], [100000, 900000], "new money for the treatment settles its invoice");
+    await post("recordPayment", { invoiceNo, amount: 100000, method: "cash" });
+    assert.deepEqual([await owed(), await paid()], [0, 1000000], "so does paying the invoice");
+    assert.equal(await prisma.patientCreditBalance.count({ where: { patientId, amount: { gt: 0 } } }), 0);
+
+    // The same save sent again, at once and later.
+    const requestKey = randomUUID();
+    const advance = (over) => action(books.owner.cookie, "billing/recordPatientReceiptAction", { patientId, amount: 50000, method: "cash", requestKey, ...over });
+    const replies = await together(4, () => advance());
+    assert.equal(new Set(replies.map((reply) => reply.json?.receiptNo)).size, 1, JSON.stringify(replies.map((reply) => reply.text)));
+    assert.equal((await advance({ amount: 60000 })).status, 409, "a key belongs to one amount");
+    assert.equal(await prisma.receipt.count({ where: { patientId, requestKey } }), 1);
+    for (const method of ["transfer", "credit_balance"]) assert.equal((await advance({ method, requestKey: randomUUID() })).status, 400, `${method} is not a way to receive money`);
+
+    const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+    const month = day.slice(0, 7);
+    const run = (name, body) => act(books.owner.cookie, `accounting/${name}Action`, body);
+    const accounts = async () => (await workspace(books.owner.cookie, `accounting?periodMonth=${month}`)).json;
+    await action(books.owner.cookie, "accounting/createAccountingEntryAction", { categoryId: "none", kind: "EXPENSE", amount: 1, occurredAt: day, description: "x" });
+    await prisma.accountingCategory.createMany({ data: [["COLLECTIONS", "INCOME"], ["OTHER_EXPENSE", "EXPENSE"]].map(([code, kind]) => ({ organizationId: books.organizationId, code, kind, name: code, nameEn: code })), skipDuplicates: true });
+    const kept = 1000000 - 400000 + 300000 + 100000 + 50000;
+    assert.equal((await accounts()).summary.collections, kept, "accounting");
+    const report = (await workspace(books.owner.cookie, `reports?from=${day}&to=${day}`)).json;
+    assert.deepEqual([report.summary.collection, report.summary.operatingProfit], [kept, kept], "reports");
+    const today = (await workspace(books.owner.cookie, "dashboard")).text;
+    assert.ok(today.includes(new Intl.NumberFormat("vi-VN").format(kept)), "dashboard");
+
+    // A mistaken entry leaves the totals and stays on record.
+    const category = await prisma.accountingCategory.findFirstOrThrow({ where: { organizationId: books.organizationId, code: "OTHER_EXPENSE" } });
+    const entry = (await run("createAccountingEntry", { clinicId: books.clinicId, categoryId: category.id, kind: "EXPENSE", amount: 700000, occurredAt: day, description: "Typed wrong" })).id;
+    assert.equal((await accounts()).summary.totalExpenses, 700000);
+    assert.equal((await action(cookie, "accounting/voidAccountingEntryAction", { entryId: entry, reason: "Not mine" })).status, 404, "another tenant's entry");
+    await run("voidAccountingEntry", { entryId: entry, reason: "Sai số tiền" });
+    assert.equal((await accounts()).summary.totalExpenses, 0);
+    const struck = await prisma.accountingEntry.findUniqueOrThrow({ where: { id: entry } });
+    assert.deepEqual([struck.voidReason, struck.voidedById, Number(struck.amount)], ["Sai số tiền", books.owner.id, 700000]);
+    console.log("ok refunds leave every total and can be collected again");
+  }
+
   console.log("ok money rules");
 } finally {
   await prisma.$disconnect();

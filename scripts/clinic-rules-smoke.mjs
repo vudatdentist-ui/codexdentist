@@ -41,7 +41,51 @@ try {
     expectStatus(await book(1, { startTime: "09:45" }), 409, "a partial overlap is a conflict");
     assert.equal(await prisma.appointment.count({ where: { providerId: dentist.id } }), 2);
     assert.ok((await book(0, { patientId: strangerPatient.id, startTime: "15:00" })).status >= 400, "another clinic's patient cannot be booked");
+    const twice = { patientId: patients[2].id, date: "2034-05-11" };
+    expectStatus(await book(2, twice), 201, "a visit");
+    expectStatus(await book(3, { ...twice, providerId: (await clinic.addUser("DENTIST")).id }), 409, "one person cannot be in two chairs");
     console.log("ok simultaneous bookings never overlap");
+
+    // A cancelled visit gave its time away; it comes back only while that time is still free.
+    const slot = { date: "2034-05-12" };
+    const first = (await book(0, slot)).json.id;
+    await act(owner.cookie, "schedule/cancelAppointmentAction", { appointmentId: first });
+    const second = (await book(1, slot)).json.id;
+    const revive = () => action(owner.cookie, "schedule/updateAppointmentStatusAction", { appointmentId: first, status: "CONFIRMED" });
+    expectStatus(await revive(), 409, "the time was given to someone else");
+    await act(owner.cookie, "schedule/cancelAppointmentAction", { appointmentId: second });
+    expectStatus(await revive(), 200, "the time is free again");
+
+    const ready = async () => [(await prisma.chair.findUniqueOrThrow({ where: { id: chairs[0].id } })).operationalStatus, (await prisma.user.findUniqueOrThrow({ where: { id: dentist.id } })).operationalStatus];
+    await act(owner.cookie, "schedule/updateAppointmentStatusAction", { appointmentId: first, status: "IN_CHAIR", chairId: chairs[0].id });
+    assert.deepEqual(await ready(), ["BUSY", "BUSY"]);
+    await act(owner.cookie, "schedule/updateAppointmentStatusAction", { appointmentId: first, status: "COMPLETED" });
+    assert.deepEqual(await ready(), ["READY", "READY"], "chair and dentist are free after the visit");
+    console.log("ok a cancelled visit cannot push in and a finished one frees the chair");
+  }
+
+  // One number is written one way, codes are never shared, and nobody's change is undone unseen.
+  {
+    const phone = `09${String(Date.now()).slice(-8)}`;
+    const add = (fullName, typed) => action(owner.cookie, "patients/createPatientAction", { clinicId, fullName, phone: typed });
+    const mother = (await add("Mẹ", phone)).json.id;
+    expectStatus(await add("Mẹ", `+84 ${phone.slice(1, 4)} ${phone.slice(4)}`), 409, "the same number typed another way");
+    const child = (await add("Con", `${phone} con Nam`)).json.id;
+    assert.equal((await prisma.patient.findUniqueOrThrow({ where: { id: child } })).phone, `${phone} (con Nam)`, "family members share a number");
+    const { updatedAt } = await prisma.patient.findUniqueOrThrow({ where: { id: mother } });
+    const edit = (over) => action(owner.cookie, "patients/updatePatientAction", { patientId: mother, clinicId, fullName: "Mẹ", phone, expectedUpdatedAt: updatedAt.toISOString(), ...over });
+    expectStatus(await edit({ medicalAlerts: "Dị ứng penicillin" }), 200, "a new allergy");
+    expectStatus(await edit({ address: "Hà Nội" }), 409, "a form opened before that");
+    assert.deepEqual((await prisma.patient.findUniqueOrThrow({ where: { id: mother } })).medicalAlerts, ["Dị ứng penicillin"]);
+    await together(5, (index) => add(`Người ${index}`, `${phone} ${"abcde"[index]}`));
+    const people = await prisma.patient.findMany({ where: { organizationId }, select: { patientCode: true } });
+    assert.ok(people.every((person) => /^PT\d{6}$/.test(person.patientCode)) && new Set(people.map((person) => person.patientCode)).size === people.length, "each patient has a code of their own");
+
+    const prescribe = (over) => action(dentist.cookie, "pharmacy/createPrescriptionAction", { patientId: mother, intent: "sign", items: [{ drugName: "Amoxicillin 500mg", sig: "Ngày 2 lần" }], ...over });
+    expectStatus(await prescribe({}), 409, "a medicine of the class the patient reacts to");
+    expectStatus(await prescribe({ allergyOverrideReason: "Đã thử phản ứng" }), 201, "with a reason");
+    expectStatus(await prescribe({ items: [{ drugName: "Paracetamol 500mg", sig: "Khi đau" }] }), 201, "another medicine");
+    console.log("ok patient records keep their code, their allergies and their owner");
   }
 
   // A recall is a call to one's own patient, once, while nothing is booked.
@@ -84,6 +128,58 @@ try {
     const codes = (await prisma.inventoryItem.findMany({ where: { organizationId } })).map((row) => row.code);
     assert.equal(new Set(codes).size, 6);
     console.log("ok stock is never issued twice");
+
+    // Lots, treatment and the value of what is left.
+    const make = async (name, over = {}) => prisma.inventoryItem.create({ data: { organizationId, clinicId, code: `${name}-${suffix}`, name, category: "QA", unit: "unit", onHandQuantity: 10, minimumStock: 20, averageUnitCost: 1000, ...over } });
+    const composite = await make("Composite", { lotTracked: true });
+    const lot = (lotNo, expiresAt) => prisma.inventoryLot.create({ data: { organizationId, clinicId, itemId: composite.id, lotNo, expiresAt: new Date(expiresAt), quantityOnHand: 5 } });
+    await lot("EXPIRED", "2020-01-01");
+    await lot("GOOD", "2035-01-01");
+    const away = await make("Bond", { code: `away-${suffix}`, clinicId: otherClinicId, onHandQuantity: 1 });
+    const here = await make("Bond");
+    const only = await make("Rare", { clinicId: otherClinicId, onHandQuantity: 1 });
+    const filling = await prisma.serviceCatalogItem.create({ data: { organizationId, code: `F${suffix}`, name: "Filling", defaultPrice: 1000, status: "ACTIVE" } });
+    await prisma.serviceMaterial.createMany({ data: [composite, away, only].map((used) => ({ organizationId, serviceId: filling.id, inventoryItemId: used.id, name: used.name, quantity: 4 })) });
+    const [serviceId, again] = (await act(owner.cookie, "journey/createJourneyTreatmentServicesAction", { patientId: patient.id, serviceCatalogItemId: filling.id, targets: ["R11", "R12"], diagnosis: "QA" })).serviceIds;
+    await prisma.userRoleAssignment.create({ data: { organizationId, userId: dentist.id, clinicId, scopeKey: clinicId, role: "DENTIST" } });
+    const progress = (treatmentServiceId, toProgressPercent) => act(owner.cookie, "journey/recordJourneyServiceProgressAction", { treatmentServiceId, consultantId: dentist.id, performedById: dentist.id, toProgressPercent });
+    for (const percent of [33, 66, 100]) await progress(serviceId, percent);
+    await progress(again, 100);
+    const lots = async () => Object.fromEntries((await prisma.inventoryLot.findMany({ where: { itemId: composite.id } })).map((row) => [row.lotNo, Number(row.quantityOnHand)]));
+    const onHand = async (row) => Number((await prisma.inventoryItem.findUniqueOrThrow({ where: { id: row.id } })).onHandQuantity);
+    assert.deepEqual(await lots(), { EXPIRED: 5, GOOD: 0 }, "an expired lot never goes into a patient");
+    assert.deepEqual(await Promise.all([composite, here, away, only].map(onHand)), [5, 2, 1, 1], "each clinic uses its own stock, never below zero");
+    assert.equal(await prisma.workItem.count({ where: { sourceKind: "inventory", sourceId: composite.id } }), 1, "one task asks for more");
+    await act(owner.cookie, "inventory/recordInventoryMovementAction", { itemId: composite.id, type: "WASTE", quantity: 5, note: "Expired" });
+    assert.deepEqual([await lots(), await onHand(composite)], [{ EXPIRED: 0, GOOD: 0 }, 0], "what is thrown away leaves its lot");
+    await act(owner.cookie, "inventory/recordInventoryMovementAction", { itemId: here.id, type: "PURCHASE", quantity: 2, unitCost: 3000 });
+    assert.equal(Number((await prisma.inventoryItem.findUniqueOrThrow({ where: { id: here.id } })).averageUnitCost), 2000, "the cost is the average of what is on the shelf");
+
+    // A new clinic has no service groups of its own and can still set up its first service.
+    const { categories } = (await workspace(owner.cookie, "services")).json;
+    assert.ok(categories.length > 0, "a clinic starts with service groups");
+    await act(owner.cookie, "services/createServiceCatalogItemAction", { code: `N${suffix}`, name: "First service", categoryId: categories[0].id, defaultPrice: 1000 });
+
+    await act(owner.cookie, "journey/deleteJourneyTreatmentServiceAction", { treatmentServiceId: again }).catch(() => undefined);
+    await act(owner.cookie, "journey/createJourneyTreatmentServicesAction", { patientId: patient.id, serviceCatalogItemId: filling.id, targets: ["R13", "R14"], diagnosis: "QA" });
+    const serviceCodes = (await prisma.treatmentService.findMany({ where: { patientId: patient.id } })).map((row) => row.serviceCode);
+    assert.equal(new Set(serviceCodes).size, serviceCodes.length, "service codes are never given twice");
+    console.log("ok treatment and waste take the right lots of the right clinic");
+  }
+
+  // Someone who works in two clinics keeps both when the roles of one are changed.
+  {
+    const shared = await clinic.addUser("DENTIST", [clinicId, otherClinicId]);
+    await prisma.userRoleAssignment.createMany({ data: [clinicId, otherClinicId].map((id) => ({ organizationId, userId: shared.id, clinicId: id, scopeKey: id, role: "DENTIST" })) });
+    const roles = async () => (await prisma.userRoleAssignment.findMany({ where: { userId: shared.id } })).map((row) => `${row.clinicId === clinicId ? "here" : "there"}:${row.role}`).sort();
+    const change = (over) => act(owner.cookie, "settings/updateStaffRoleAction", { userId: shared.id, assignmentClinicId: clinicId, assignmentRoles: ["CLINIC_MANAGER"], ...over });
+    await change({});
+    assert.deepEqual(await roles(), ["here:CLINIC_MANAGER", "there:DENTIST"]);
+    assert.equal(await prisma.userClinic.count({ where: { userId: shared.id } }), 2);
+    await change({ removeOtherClinics: "true" });
+    assert.deepEqual(await roles(), ["here:CLINIC_MANAGER"]);
+    assert.equal(await prisma.userClinic.count({ where: { userId: shared.id } }), 1);
+    console.log("ok changing roles in one clinic leaves the others alone");
   }
 
   // Lab work moves forward one step at a time, inside its own clinic.

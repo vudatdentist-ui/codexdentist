@@ -210,7 +210,7 @@ export function noticeText(notice: string | null, language: Language) {
     "chair-status-updated": { vi: "Đã cập nhật trạng thái ghế.", en: "Chair status updated." },
     "provider-status-updated": { vi: "Đã cập nhật trạng thái bác sĩ.", en: "Provider status updated." },
     cancelled: { vi: "Đã hủy lịch hẹn.", en: "Appointment cancelled." },
-    conflict: { vi: "Ghế hoặc bác sĩ đã có lịch trong khung giờ này.", en: "Chair or provider is already booked." },
+    conflict: { vi: "Bệnh nhân, bác sĩ hoặc ghế đã có lịch trong khung giờ này.", en: "The patient, provider or chair is already booked at this time." },
     "database-unavailable": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },
   };
   return notice ? notices[notice]?.[language] ?? notice : null;

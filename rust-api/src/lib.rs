@@ -14,6 +14,7 @@ pub mod notification_delivery;
 pub mod object_storage;
 pub mod odontogram;
 pub mod permissions;
+pub mod phone;
 pub mod private_tls;
 pub mod retry;
 pub mod routes;
@@ -340,6 +341,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/workspaces/accounting",
             get(routes::accounting::workspace::accounting_workspace),
+        )
+        .route(
+            "/actions/accounting/voidAccountingEntryAction",
+            post(routes::accounting::entries::void_accounting_entry),
         )
         .route(
             "/actions/accounting/updateAccountingBudgetTargetAction",

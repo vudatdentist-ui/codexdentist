@@ -1,4 +1,5 @@
 use super::access::{PharmacyMutationResponse, require_pharmacy_mutation};
+use super::allergies;
 use super::medications::display_medication_name;
 use crate::AppState;
 use crate::db::{
@@ -46,6 +47,8 @@ pub struct CreatePrescriptionRequest {
     pub intent: Option<String>,
     pub diagnosis: Option<String>,
     pub notes: Option<String>,
+    /// Why a medicine is given although the patient's alerts speak against it.
+    pub allergy_override_reason: Option<String>,
     #[serde(default)]
     pub items: Vec<PrescriptionItemInput>,
 }
@@ -56,6 +59,9 @@ pub struct PrescriptionIdRequest {
     pub prescription_id: String,
     pub reason: Option<String>,
 }
+
+const ALLERGY_CONFLICT: &str =
+    "A medicine conflicts with the patient's medical alerts. Give a reason to prescribe it.";
 
 /// 3. `createPrescriptionAction`
 pub async fn create_prescription(
@@ -92,7 +98,7 @@ pub async fn create_prescription(
     // Strict patient/clinic IDOR check.
     let patient_row = tx
         .query_opt(
-            r#"SELECT "id", "clinicId"
+            r#"SELECT "id", "clinicId", COALESCE("medicalAlerts", ARRAY[]::text[])
                FROM "Patient"
                WHERE "id" = $1
                  AND "organizationId" = $2
@@ -130,6 +136,21 @@ pub async fn create_prescription(
 
     let resolved_items = resolve_prescription_items(&tx, org_id, payload.items).await?;
     validate_prescription_items(&resolved_items)?;
+
+    let alerts: Vec<String> = patient_row.get(2);
+    let drugs: Vec<String> = resolved_items
+        .iter()
+        .map(|item| item.full_name.clone())
+        .collect();
+    let allergy_conflicts = allergies::conflicts(&alerts, &drugs)?;
+    let override_reason = optional_text(
+        payload.allergy_override_reason.as_deref(),
+        MAX_DESCRIPTION_LEN,
+        "allergyOverrideReason is too long.",
+    )?;
+    if !allergy_conflicts.is_empty() && override_reason.is_none() {
+        return Err(ApiError::Conflict(ALLERGY_CONFLICT));
+    }
 
     let prescription_no = next_global_prescription_no(&tx, now.year()).await?;
     let should_sign_now = intent.as_deref() == Some("sign");
@@ -200,6 +221,8 @@ pub async fn create_prescription(
             metadata: Some(json!({
                 "prescriptionNo": prescription_no,
                 "patientId": found_patient_id,
+                "allergyConflicts": allergy_conflicts,
+                "allergyOverrideReason": override_reason,
             })),
         },
     )
@@ -235,6 +258,41 @@ pub async fn create_prescription(
             status: Some(status.to_owned()),
         }),
     ))
+}
+
+/// Alerts may have been added after the draft was written; those have no reason yet.
+async fn has_unanswered_allergy(
+    tx: &Transaction<'_>,
+    org_id: &str,
+    prescription_id: &str,
+) -> ApiResult<bool> {
+    let row = tx
+        .query_one(
+            r#"SELECT COALESCE(p."medicalAlerts", ARRAY[]::text[]),
+                      ARRAY(
+                          SELECT concat_ws(' ', i."drugName", NULLIF(m."genericName", ''), NULLIF(m."brandName", ''))
+                          FROM "PrescriptionItem" i
+                          LEFT JOIN "MedicationCatalogItem" m ON m."id" = i."medicationId"
+                          WHERE i."prescriptionId" = r."id"
+                      ),
+                      (SELECT "metadata"->'allergyConflicts' FROM "AuditLog"
+                       WHERE "organizationId" = $2
+                         AND "entityType" = 'Prescription'
+                         AND "entityId" = r."id"
+                         AND "action" = 'prescription.created'
+                       LIMIT 1)
+               FROM "Prescription" r
+               JOIN "Patient" p ON p."id" = r."patientId"
+               WHERE r."id" = $1"#,
+            &[&prescription_id, &org_id],
+        )
+        .await?;
+    let answered: Vec<String> = row
+        .get::<_, Option<serde_json::Value>>(2)
+        .and_then(|value| serde_json::from_value(value).ok())
+        .unwrap_or_default();
+    let found = allergies::conflicts(&row.get::<_, Vec<String>>(0), &row.get::<_, Vec<String>>(1))?;
+    Ok(found.iter().any(|conflict| !answered.contains(conflict)))
 }
 
 /// 4. `signPrescriptionAction`
@@ -278,6 +336,9 @@ pub async fn sign_prescription(
         return Err(ApiError::Conflict(
             "Only draft prescriptions can be signed.",
         ));
+    }
+    if has_unanswered_allergy(&tx, org_id, &found_id).await? {
+        return Err(ApiError::Conflict(ALLERGY_CONFLICT));
     }
 
     tx.execute(
@@ -614,6 +675,7 @@ async fn next_global_prescription_no(tx: &Transaction<'_>, year: i32) -> ApiResu
 
 #[derive(Debug, Clone)]
 pub(crate) struct ResolvedPrescriptionItem {
+    full_name: String,
     pub medication_id: Option<String>,
     pub drug_name: String,
     pub strength: Option<String>,
@@ -732,7 +794,20 @@ async fn resolve_prescription_items(
             "strength is too long.",
         )?);
 
+        // The name on paper may be a brand; the substance is what a patient reacts to.
+        let mut full_name = drug_name.clone();
+        if let Some(found) = &medication {
+            for part in [Some(found.get::<_, String>(1)), found.get(2)]
+                .into_iter()
+                .flatten()
+                .filter(|part| !part.is_empty())
+            {
+                full_name = format!("{full_name} {part}");
+            }
+        }
+
         items.push(ResolvedPrescriptionItem {
+            full_name,
             medication_id,
             drug_name,
             strength,
@@ -813,6 +888,7 @@ mod tests {
         ));
 
         let item = ResolvedPrescriptionItem {
+            full_name: String::new(),
             medication_id: Some("med_1".to_owned()),
             drug_name: "Paracetamol 500mg".to_owned(),
             strength: Some("500mg".to_owned()),
@@ -832,6 +908,7 @@ mod tests {
 
         // Duplicate manual drugName (case-insensitive) rejected with Conflict
         let manual_a = ResolvedPrescriptionItem {
+            full_name: String::new(),
             medication_id: None,
             drug_name: "Amoxicillin 500mg".to_owned(),
             strength: Some("500mg".to_owned()),
@@ -842,6 +919,7 @@ mod tests {
             instructions: None,
         };
         let manual_b = ResolvedPrescriptionItem {
+            full_name: String::new(),
             drug_name: "  amoxicillin 500mg  ".to_owned(),
             ..manual_a.clone()
         };

@@ -52,6 +52,8 @@ pub struct CreateStaffPasswordSetupLinkRequest {
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStaffRoleRequest {
     pub user_id: String,
+    /// The roles are for one clinic. Work at other clinics ends only when this is ticked.
+    pub remove_other_clinics: Option<FlexibleBool>,
     pub assignment_clinic_id: Option<String>,
     #[serde(alias = "assignmentRole")]
     pub assignment_roles: StringOrList,
@@ -408,21 +410,38 @@ pub async fn update_staff_role(
         }
     }
 
-    let preserved_roles: Vec<AppRole> = if manages_all_clinics {
-        Vec::new()
-    } else {
+    let remove_others = !has_clinic_scoped_roles
+        || payload
+            .remove_other_clinics
+            .as_ref()
+            .is_some_and(FlexibleBool::as_bool);
+    let assigned_clinics = || {
         target
             .role_assignments
             .iter()
-            .filter(|(cid, _)| {
-                cid.as_ref()
-                    .is_none_or(|id| !auth.accessible_clinic_ids.contains(id))
-            })
-            .map(|(_, role)| *role)
-            .filter(|role| *role != AppRole::Patient)
+            .filter_map(|(clinic, _)| clinic.clone())
+            .chain(target.clinic_ids.iter().cloned())
+    };
+    // The clinics whose roles this form replaces, never one the manager does not manage.
+    let replaced_clinics: Vec<String> = if remove_others {
+        assigned_clinics()
+            .chain(resolved_clinic_id.clone())
+            .filter(|clinic| manages_all_clinics || auth.accessible_clinic_ids.contains(clinic))
             .collect()
+    } else {
+        resolved_clinic_id.iter().cloned().collect()
     };
 
+    let preserved_roles: Vec<AppRole> = target
+        .role_assignments
+        .iter()
+        .filter(|(clinic, _)| match clinic {
+            Some(id) => !replaced_clinics.contains(id),
+            None => !manages_all_clinics,
+        })
+        .map(|(_, role)| *role)
+        .filter(|role| *role != AppRole::Patient)
+        .collect();
     let mut combined_roles = preserved_roles;
     combined_roles.extend_from_slice(&roles);
     let derived_role = primary_staff_role(&combined_roles);
@@ -441,27 +460,19 @@ pub async fn update_staff_role(
     )
     .await?;
 
-    if manages_all_clinics {
-        tx.execute(
-            r#"DELETE FROM "UserRoleAssignment"
-               WHERE "userId" = $1 AND "organizationId" = $2"#,
-            &[&target.id, &target.organization_id],
-        )
-        .await?;
-    } else {
-        tx.execute(
-            r#"DELETE FROM "UserRoleAssignment"
-               WHERE "userId" = $1
-                 AND "organizationId" = $2
-                 AND "clinicId" = ANY($3)"#,
-            &[
-                &target.id,
-                &target.organization_id,
-                &auth.accessible_clinic_ids,
-            ],
-        )
-        .await?;
-    }
+    tx.execute(
+        r#"DELETE FROM "UserRoleAssignment"
+           WHERE "userId" = $1
+             AND "organizationId" = $2
+             AND ("clinicId" = ANY($3) OR ("clinicId" IS NULL AND $4))"#,
+        &[
+            &target.id,
+            &target.organization_id,
+            &replaced_clinics,
+            &manages_all_clinics,
+        ],
+    )
+    .await?;
 
     for assignment_role in &roles {
         let ra_id = generate_id("ura_")?;
@@ -491,21 +502,11 @@ pub async fn update_staff_role(
         .await?;
     }
 
-    if manages_all_clinics {
-        tx.execute(
-            r#"DELETE FROM "UserClinic" WHERE "userId" = $1"#,
-            &[&target.id],
-        )
-        .await?;
-    } else {
-        tx.execute(
-            r#"DELETE FROM "UserClinic"
-               WHERE "userId" = $1 AND "clinicId" = ANY($2)"#,
-            &[&target.id, &auth.accessible_clinic_ids],
-        )
-        .await?;
-    }
-
+    tx.execute(
+        r#"DELETE FROM "UserClinic" WHERE "userId" = $1 AND "clinicId" = ANY($2)"#,
+        &[&target.id, &replaced_clinics],
+    )
+    .await?;
     if has_clinic_scoped_roles && let Some(ref cid) = resolved_clinic_id {
         tx.execute(
             r#"INSERT INTO "UserClinic" ("userId", "clinicId")
@@ -515,31 +516,22 @@ pub async fn update_staff_role(
         )
         .await?;
 
-        if manages_all_clinics {
-            tx.execute(
-                r#"UPDATE "StaffProfile"
-                   SET "clinicId" = $1, "updatedAt" = $2
-                   WHERE "userId" = $3 AND "organizationId" = $4"#,
-                &[cid, &now_p, &target.id, &target.organization_id],
-            )
-            .await?;
-        } else {
-            tx.execute(
-                r#"UPDATE "StaffProfile"
-                   SET "clinicId" = $1, "updatedAt" = $2
-                   WHERE "userId" = $3
-                     AND "organizationId" = $4
-                     AND "clinicId" = ANY($5)"#,
-                &[
-                    cid,
-                    &now_p,
-                    &target.id,
-                    &target.organization_id,
-                    &auth.accessible_clinic_ids,
-                ],
-            )
-            .await?;
-        }
+        // Their own clinic, for payroll, moves along only when the old one is given up.
+        tx.execute(
+            r#"UPDATE "StaffProfile"
+               SET "clinicId" = $1, "updatedAt" = $2
+               WHERE "userId" = $3
+                 AND "organizationId" = $4
+                 AND ("clinicId" IS NULL OR "clinicId" = ANY($5))"#,
+            &[
+                cid,
+                &now_p,
+                &target.id,
+                &target.organization_id,
+                &replaced_clinics,
+            ],
+        )
+        .await?;
     }
 
     let role_names: Vec<&str> = roles.iter().map(|r| r.as_str()).collect();

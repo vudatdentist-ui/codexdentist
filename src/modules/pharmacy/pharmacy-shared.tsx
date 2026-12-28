@@ -27,6 +27,7 @@ function noticeText(notice: string | null, language: Language) {
     "pharmacy-patient-missing": { vi: "Cần chọn bệnh nhân hợp lệ cho đơn thuốc.", en: "Select a valid patient for this prescription." },
     "pharmacy-item-missing": { vi: "Cần có ít nhất một thuốc trong đơn.", en: "Add at least one medication item." },
     "pharmacy-item-invalid": { vi: "Mỗi dòng thuốc cần có tên thuốc và cách dùng rõ ràng.", en: "Every medication row needs a drug and clear directions." },
+    "pharmacy-allergy-conflict": { vi: "Đơn có thuốc trùng với cảnh báo dị ứng của bệnh nhân. Lập lại đơn với thuốc khác, hoặc ghi lý do vẫn kê.", en: "A medicine conflicts with the patient's medical alerts. Write a new prescription with another medicine, or give a reason." },
     "pharmacy-item-duplicate": { vi: "Cần bỏ dòng thuốc bị trùng trước khi lưu.", en: "Remove duplicate medication rows before saving." },
     "pharmacy-prescription-missing": { vi: "Không tìm thấy đơn thuốc.", en: "The prescription could not be found." },
     "pharmacy-database": { vi: "Chưa lưu được thay đổi. Vui lòng thử lại sau.", en: "The change could not be saved. Please try again." },

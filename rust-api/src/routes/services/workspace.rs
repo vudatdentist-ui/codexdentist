@@ -1,3 +1,4 @@
+use super::categories::add_default_categories;
 use crate::AppState;
 use crate::dates::{iso_utc, vietnam_date_key, vietnam_datetime_english};
 use crate::error::{ApiError, ApiResult};
@@ -266,7 +267,11 @@ pub async fn services_workspace(
         clinic_ids,
         patient_id: patient_id.as_deref(),
     };
-    let categories = load_categories(&scope).await?;
+    let mut categories = load_categories(&scope).await?;
+    if categories.is_empty() && has_any_role(auth.session.role_context(), MUTABLE_SERVICE_ROLES) {
+        add_default_categories(&db, org_id).await?;
+        categories = load_categories(&scope).await?;
+    }
     let policies = load_policies(&scope).await?;
     let inventory_items = load_inventory_items(&scope).await?;
     let raw_catalog_items = load_catalog(&scope).await?;

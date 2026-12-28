@@ -1,6 +1,7 @@
 use super::access::{
     InventoryMutationResponse, require_inventory_mutation, resolve_inventory_clinic_id,
 };
+use super::stock::{Lots, StockOut, take_stock};
 use crate::AppState;
 use crate::db::{
     AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
@@ -86,7 +87,8 @@ pub async fn record_inventory_movement(
     let org_id = &auth.session.organization_id;
     let actor_id = database_actor_id(&auth.session.user_id);
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
-    let now_p = to_utc_primitive(OffsetDateTime::now_utc());
+    let now = OffsetDateTime::now_utc();
+    let now_p = to_utc_primitive(now);
 
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
@@ -119,56 +121,77 @@ pub async fn record_inventory_movement(
             "Unable to resolve clinic for inventory movement.",
         ))?;
 
-    let movement_id = generate_id("imv_")?;
-    let qty_str = decimal_text(quantity);
-    let delta_str = decimal_text(signed_delta);
-    let unit_cost_str = unit_cost.map(decimal_text);
-
-    // Defense-in-depth SQL non-negative stock guard in addition to advisory + row lock.
-    let updated = tx
-        .execute(
+    let movement_id = if signed_delta < 0.0 {
+        let out = StockOut {
+            organization_id: org_id,
+            clinic_id: &movement_clinic_id,
+            item_id: &found_item_id,
+            movement_type,
+            performed_by: actor_id,
+            reference_type: reference_type.as_deref(),
+            reference_id: reference_id.as_deref(),
+            note: note.as_deref(),
+        };
+        let lots = if movement_type == "WASTE" {
+            Lots::ExpiredFirst
+        } else {
+            Lots::UsableFirst
+        };
+        take_stock(&tx, out, -signed_delta, lots, now)
+            .await?
+            .movement_id
+            .ok_or(ApiError::Conflict("Nothing in stock to take."))?
+    } else {
+        let movement_id = generate_id("imv_")?;
+        let unit_cost_str = unit_cost.map(decimal_text);
+        tx.execute(
             r#"UPDATE "InventoryItem"
-               SET "onHandQuantity" = "onHandQuantity" + $1::text::numeric,
-                   "averageUnitCost" = COALESCE($2::text::numeric, "averageUnitCost"),
+               SET "averageUnitCost" = CASE WHEN $2::text IS NULL OR $1::text::numeric = 0
+                       THEN "averageUnitCost"
+                       ELSE round(
+                           (GREATEST("onHandQuantity", 0) * COALESCE("averageUnitCost", $2::text::numeric)
+                             + $1::text::numeric * $2::text::numeric)
+                           / (GREATEST("onHandQuantity", 0) + $1::text::numeric), 2) END,
+                   "onHandQuantity" = "onHandQuantity" + $1::text::numeric,
                    "updatedAt" = $3
                WHERE "id" = $4
-                 AND "organizationId" = $5
-                 AND "onHandQuantity" + $1::text::numeric >= 0"#,
-            &[&delta_str, &unit_cost_str, &now_p, &found_item_id, org_id],
+                 AND "organizationId" = $5"#,
+            &[
+                &decimal_text(signed_delta),
+                &unit_cost_str,
+                &now_p,
+                &found_item_id,
+                org_id,
+            ],
         )
         .await?;
-
-    if updated != 1 {
-        return Err(ApiError::Conflict(
-            "Insufficient stock: movement would result in negative inventory.",
-        ));
-    }
-
-    tx.execute(
-        r#"INSERT INTO "InventoryMovement"
-            ("id", "organizationId", "clinicId", "itemId", "performedById",
-             "type", "quantity", "unitCost", "referenceType", "referenceId", "note", "createdAt")
-           VALUES (
-             $1, $2, $3, $4, $5,
-             $6::text::"InventoryMovementType", $7::text::numeric, $8::text::numeric,
-             $9, $10, $11, $12
-           )"#,
-        &[
-            &movement_id,
-            org_id,
-            &movement_clinic_id,
-            &found_item_id,
-            &actor_id,
-            &movement_type,
-            &qty_str,
-            &unit_cost_str,
-            &reference_type,
-            &reference_id,
-            &note,
-            &now_p,
-        ],
-    )
-    .await?;
+        tx.execute(
+            r#"INSERT INTO "InventoryMovement"
+                ("id", "organizationId", "clinicId", "itemId", "performedById",
+                 "type", "quantity", "unitCost", "referenceType", "referenceId", "note", "createdAt")
+               VALUES (
+                 $1, $2, $3, $4, $5,
+                 $6::text::"InventoryMovementType", $7::text::numeric, $8::text::numeric,
+                 $9, $10, $11, $12
+               )"#,
+            &[
+                &movement_id,
+                org_id,
+                &movement_clinic_id,
+                &found_item_id,
+                &actor_id,
+                &movement_type,
+                &decimal_text(quantity),
+                &unit_cost_str,
+                &reference_type,
+                &reference_id,
+                &note,
+                &now_p,
+            ],
+        )
+        .await?;
+        movement_id
+    };
 
     write_audit_log(
         &tx,

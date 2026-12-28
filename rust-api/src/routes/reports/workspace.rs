@@ -12,6 +12,7 @@ use crate::db::to_utc_primitive;
 use crate::error::{ApiError, ApiResult};
 use crate::money::format_vnd;
 use crate::permissions::ViewKey;
+use crate::routes::billing::due::CASH_REFUNDS;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -490,6 +491,26 @@ async fn load_receipts(scope: &Scope<'_>) -> ApiResult<Vec<ReportReceiptRow>> {
         )
         .await?;
 
+    // Money given back lowers what was collected on the day it was given back.
+    let refund_rows = db
+        .query(
+            &format!(
+                r#"SELECT refund.*, p."leadSource"
+                   FROM ({CASH_REFUNDS}) refund
+                   JOIN "Patient" p ON p."id" = refund."patientId""#
+            ),
+            &[org_id, &clinic_ids, &period_start_p, &period_end_p],
+        )
+        .await?;
+    let refunds = refund_rows.into_iter().map(|row| ReportReceiptRow {
+        clinic_id: row.get(0),
+        method: "refund".to_owned(),
+        amount: -row.get::<_, f64>(1),
+        unallocated_amount: 0.0,
+        received_at: row.get::<_, PrimitiveDateTime>(2).assume_utc(),
+        lead_source: row.get("leadSource"),
+    });
+
     Ok(receipt_rows
         .into_iter()
         .map(|row| ReportReceiptRow {
@@ -500,6 +521,7 @@ async fn load_receipts(scope: &Scope<'_>) -> ApiResult<Vec<ReportReceiptRow>> {
             received_at: row.get::<_, PrimitiveDateTime>(4).assume_utc(),
             lead_source: row.get(5),
         })
+        .chain(refunds)
         .collect())
 }
 
@@ -526,6 +548,10 @@ async fn load_appointments(scope: &Scope<'_>) -> ApiResult<Vec<ReportAppointment
                JOIN "User" u ON u."id" = a."providerId"
                WHERE p."organizationId" = $1
                  AND a."clinicId" = ANY($2)
+                 AND a."status" NOT IN (
+                     'CANCELLED'::"AppointmentStatus",
+                     'NO_SHOW'::"AppointmentStatus"
+                 )
                  AND a."startsAt" >= $3
                  AND a."startsAt" <= $4"#,
             &[org_id, &clinic_ids, &appointment_start_p, &period_end_p],
@@ -611,7 +637,13 @@ async fn load_invoice_items(scope: &Scope<'_>) -> ApiResult<Vec<ReportInvoiceIte
                JOIN "Invoice" i ON i."id" = ii."invoiceId"
                LEFT JOIN "TreatmentService" ts ON ts."id" = ii."treatmentServiceId"
                LEFT JOIN LATERAL (
-                   SELECT COALESCE(SUM(ra."amount"), 0)::double precision AS allocated_sum
+                   SELECT GREATEST(COALESCE(SUM(ra."amount"), 0) - COALESCE((
+                     SELECT SUM(-pay."amount") * ii."amount" / NULLIF(i."amount", 0)
+                     FROM "Payment" pay
+                     WHERE pay."invoiceId" = i."id"
+                       AND pay."amount" < 0
+                       AND pay."method" <> 'void_reversal'
+                 ), 0), 0)::double precision AS allocated_sum
                    FROM "ReceiptAllocation" ra
                    WHERE ra."invoiceItemId" = ii."id"
                ) alloc ON true
@@ -821,6 +853,7 @@ async fn load_expenses(scope: &Scope<'_>) -> ApiResult<Vec<ReportExpenseRow>> {
                FROM "AccountingEntry"
                WHERE "organizationId" = $1
                  AND "kind" IN ('INCOME', 'EXPENSE')
+                 AND "voidedAt" IS NULL
                  AND "occurredAt" >= $2
                  AND "occurredAt" <= $3
                  AND ("clinicId" IS NULL OR "clinicId" = ANY($4))"#,

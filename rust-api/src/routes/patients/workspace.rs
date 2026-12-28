@@ -1,5 +1,5 @@
 use crate::AppState;
-use crate::dates::{VIETNAM, age_in_years, english_month, vietnam_date_key, vietnam_time};
+use crate::dates::{VIETNAM, age_in_years, english_month, iso_utc, vietnam_date_key, vietnam_time};
 use crate::db::to_utc_primitive;
 use crate::demo_clinics::demo_clinic_defaults;
 use crate::error::{ApiError, ApiResult};
@@ -72,6 +72,9 @@ pub struct PatientConsentHistoryItem {
 #[serde(rename_all = "camelCase")]
 pub struct PatientSummary {
     pub id: String,
+    pub patient_code: Option<String>,
+    /// When the record was last changed; an edit sends it back.
+    pub updated_at: String,
     pub name: String,
     pub age: u32,
     pub phone: String,
@@ -111,6 +114,8 @@ pub struct PatientWorkspace {
 
 struct RawPatientRow {
     id: String,
+    patient_code: Option<String>,
+    updated_at: OffsetDateTime,
     full_name: String,
     date_of_birth: Option<OffsetDateTime>,
     phone: String,
@@ -229,6 +234,8 @@ pub async fn patients_workspace(
 
             PatientSummary {
                 id: patient.id,
+                patient_code: patient.patient_code,
+                updated_at: iso_utc(patient.updated_at),
                 name: patient.full_name,
                 age: patient
                     .date_of_birth
@@ -376,7 +383,8 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<RawPatientRow>> {
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false)
+                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false),
+                p."patientCode", p."updatedAt"
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -403,7 +411,8 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<RawPatientRow>> {
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false)
+                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false),
+                p."patientCode", p."updatedAt"
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -462,7 +471,8 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<RawPatientRow>> {
                 p."guardianName",
                 p."address",
                 p."nationalId",
-                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false)
+                COALESCE(p."medicalAlerts", ARRAY[]::text[]), COALESCE(p."reminderEmail"=p.email,false),
+                p."patientCode", p."updatedAt"
                FROM "Patient" p
                JOIN "Clinic" c ON c."id" = p."clinicId"
                WHERE p."organizationId" = $1
@@ -477,6 +487,8 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<RawPatientRow>> {
         .into_iter()
         .map(|row| RawPatientRow {
             id: row.get(0),
+            patient_code: row.get(15),
+            updated_at: row.get::<_, PrimitiveDateTime>(16).assume_utc(),
             full_name: row.get(1),
             date_of_birth: row
                 .get::<_, Option<PrimitiveDateTime>>(2)

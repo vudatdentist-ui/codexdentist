@@ -822,6 +822,32 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
+  /api/v1/actions/accounting/voidAccountingEntryAction:
+    post:
+      operationId: action_accounting_voidAccountingEntryAction
+      tags: [actions:accounting]
+      security:
+        - sessionCookie: []
+      summary: "Server action accounting.voidAccountingEntryAction"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActionPayload"
+      responses:
+        "200":
+          description: "Action succeeded"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionResult"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
   /api/v1/actions/accounting/updateAccountingBudgetTargetAction:
     post:
       operationId: action_accounting_updateAccountingBudgetTargetAction

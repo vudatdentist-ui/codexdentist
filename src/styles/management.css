@@ -36,3 +36,9 @@
   .app-shell .settings-permission-card { grid-template-columns: minmax(0, 1fr); }
   .app-shell .settings-permission-card * { min-width: 0; white-space: normal; }
 }
+
+.accounting-entry-row.invoice-row { grid-template-columns: minmax(0, 1fr) auto; }
+.accounting-entry-side { align-items: flex-end; display: flex; flex-direction: column; gap: 8px; }
+
+.settings-access-config-form .settings-other-clinics { align-items: center; display: flex; flex-direction: row; gap: 8px; }
+.settings-access-config-form .settings-other-clinics input { flex: none; min-height: 0; width: auto; }

@@ -103,6 +103,7 @@ export async function runOperations({ prisma, cookie, patientId, suffix, organiz
   // Accounting
   const accountCategory = await prisma.accountingCategory.create({ data: { organizationId, code: `AC-${tag}`, name: "Integration", kind: "EXPENSE" } });
   await run("accounting/createAccountingEntryAction", { clinicId, categoryId: accountCategory.id, kind: "EXPENSE", amount: 1000, occurredAt: "2026-01-02", description: `Entry ${suffix}` });
+  await run("accounting/voidAccountingEntryAction", { entryId: (await latest("accountingEntry", { organizationId, description: `Entry ${suffix}` })).id, reason: "Integration" });
   await run("accounting/updateAccountingBudgetTargetAction", { categoryId: accountCategory.id, periodMonth: "2026-01", targetPercent: 10, warningPercent: 8 });
   console.log("ok accounting");
 

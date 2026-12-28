@@ -1,4 +1,4 @@
-use super::booking::is_before_today_in_vietnam;
+use super::booking::{Slot, is_before_today_in_vietnam};
 use crate::AppState;
 use crate::dates::iso_utc;
 use crate::db::{
@@ -251,8 +251,24 @@ pub async fn update_appointment_status(
     } else if let Some(ref cid) = assigned_chair_id {
         Some(cid.clone())
     } else {
-        existing_chair_id
+        existing_chair_id.clone()
     };
+
+    // While it was cancelled its time was free for others.
+    if gave_up_its_time(&previous_status) && !gave_up_its_time(next_status) {
+        let slot = Slot {
+            starts_at: starts_at_p,
+            ends_at: ends_at_p,
+            provider_id: &provider_id,
+            chair_id: next_chair_id.as_deref(),
+            patient_id: &patient_id,
+        };
+        if slot.is_taken(&tx, org_id, Some(&appointment_id)).await? {
+            return Err(ApiError::Conflict(
+                "This patient, provider or chair already has an overlapping appointment.",
+            ));
+        }
+    }
 
     let updated = tx
         .execute(
@@ -275,6 +291,17 @@ pub async fn update_appointment_status(
         return Err(ApiError::NotFound);
     }
 
+    if previous_status == "IN_CHAIR" {
+        free_after_visit(
+            &tx,
+            org_id,
+            &clinic_id,
+            existing_chair_id.as_deref(),
+            &provider_id,
+            now_p,
+        )
+        .await?;
+    }
     if next_status == "IN_CHAIR"
         && let Some(ref cid) = assigned_chair_id
     {
@@ -401,7 +428,8 @@ pub async fn cancel_appointment(
 
     let row = tx
         .query_opt(
-            r#"SELECT a."clinicId", a."patientId", a."startsAt", a."status"::text
+            r#"SELECT a."clinicId", a."patientId", a."startsAt", a."status"::text,
+                      a."providerId", a."chairId"
                FROM "Appointment" a
                JOIN "Clinic" c ON c."id" = a."clinicId"
                JOIN "Patient" p ON p."id" = a."patientId"
@@ -437,6 +465,19 @@ pub async fn cancel_appointment(
     if updated != 1 {
         return Err(ApiError::NotFound);
     }
+    if previous_status == "IN_CHAIR" {
+        let provider_id: String = row.get(4);
+        let chair_id: Option<String> = row.get(5);
+        free_after_visit(
+            &tx,
+            org_id,
+            &clinic_id,
+            chair_id.as_deref(),
+            &provider_id,
+            now_p,
+        )
+        .await?;
+    }
 
     write_audit_log(
         &tx,
@@ -466,6 +507,54 @@ pub async fn cancel_appointment(
         status: "CANCELLED",
         starts_at: iso_utc(starts_at),
     }))
+}
+
+fn gave_up_its_time(status: &str) -> bool {
+    matches!(status, "CANCELLED" | "NO_SHOW")
+}
+
+/// The chair and the provider were marked busy when the visit began. They are ready again
+/// unless they are busy with another visit or someone set another state by hand.
+async fn free_after_visit(
+    tx: &tokio_postgres::Transaction<'_>,
+    org_id: &str,
+    clinic_id: &str,
+    chair_id: Option<&str>,
+    provider_id: &str,
+    now: PrimitiveDateTime,
+) -> ApiResult<()> {
+    if let Some(chair_id) = chair_id {
+        tx.execute(
+            r#"UPDATE "Chair"
+               SET "operationalStatus" = 'READY',
+                   "operationalStatusUpdatedAt" = $1
+               WHERE "id" = $2
+                 AND "clinicId" = $3
+                 AND "operationalStatus" = 'BUSY'
+                 AND NOT EXISTS (
+                     SELECT 1 FROM "Appointment"
+                     WHERE "chairId" = $2 AND "status" = 'IN_CHAIR'::"AppointmentStatus"
+                 )"#,
+            &[&now, &chair_id, &clinic_id],
+        )
+        .await?;
+    }
+    tx.execute(
+        r#"UPDATE "User"
+           SET "operationalStatus" = 'READY',
+               "operationalStatusUpdatedAt" = $1,
+               "updatedAt" = $1
+           WHERE "id" = $2
+             AND "organizationId" = $3
+             AND "operationalStatus" = 'BUSY'
+             AND NOT EXISTS (
+                 SELECT 1 FROM "Appointment"
+                 WHERE "providerId" = $2 AND "status" = 'IN_CHAIR'::"AppointmentStatus"
+             )"#,
+        &[&now, &provider_id, &org_id],
+    )
+    .await?;
+    Ok(())
 }
 
 fn parse_allowed_appointment_status(raw: &str) -> ApiResult<&'static str> {

@@ -41,7 +41,9 @@ export type Appointment = {
 
 export type Patient = {
   id: string;
-  patientCode?: string;
+  patientCode?: string | null;
+  /** When the record was last changed; an edit sends it back. */
+  updatedAt?: string;
   name: string;
   age: number;
   phone: string;

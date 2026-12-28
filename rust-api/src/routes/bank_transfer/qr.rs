@@ -8,7 +8,6 @@ use crate::access::find_accessible_patient_in_clinics;
 use crate::dates::iso_utc;
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{ActionKey, RoleContext, can_perform_action};
-use crate::routes::treatment::services::patient_code_from_id;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::State;
@@ -125,7 +124,7 @@ pub async fn generate_bank_transfer_qr(
             }
             (invoice_no.to_owned(), Some(balance_cents))
         }
-        None => (patient_code_from_id(&patient.id), None),
+        None => (patient.code.clone(), None),
     };
 
     let accounts = clinic_accounts(&tx, &state, &auth, &patient.clinic_id).await?;

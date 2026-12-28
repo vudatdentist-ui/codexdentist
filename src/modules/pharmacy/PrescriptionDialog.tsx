@@ -4,12 +4,16 @@ import { PatientSearchCombobox } from "@/components/PatientSearchCombobox";
 import { displayMedicationName as pharmacyMedicationDisplayName } from "@/lib/medication-presentation";
 import { normalizeSearchText } from "@/shared/search";
 import { Button, IconButton, OperationalDialog } from "@/shared/ui";
+import { useAppLanguage } from "@/components/AppLanguage";
+import { allergyConflicts } from "./drug-allergies";
 import { createPharmacyPrescriptionRow } from "./pharmacy-shared";
 import type { PharmacyModel } from "./pharmacy-model";
 
 type Props = Pick<PharmacyModel, "activeMedicationSearchRowId" | "applyMedicationToPrescriptionRow" | "applyPrescriptionTemplate" | "canMutate" | "canSubmitPrescription" | "medications" | "patients" | "pharmacyModal" | "prescriptionDiagnosis" | "prescriptionNotes" | "prescriptionPatientQuery" | "prescriptionPatientSearchMatches" | "prescriptionRows" | "selectedPrescriptionPatient" | "selectedPrescriptionTemplate" | "selectedPrescriptionTemplateId" | "setActiveMedicationSearchRowId" | "setPharmacyModal" | "setPrescriptionDiagnosis" | "setPrescriptionNotes" | "setPrescriptionPatientQuery" | "setPrescriptionRow" | "setPrescriptionRows" | "setSelectedPrescriptionPatientId" | "setSelectedPrescriptionTemplateId" | "templates" | "text">;
 
 export function PrescriptionDialog({ activeMedicationSearchRowId, applyMedicationToPrescriptionRow, applyPrescriptionTemplate, canMutate, canSubmitPrescription, medications, patients, pharmacyModal, prescriptionDiagnosis, prescriptionNotes, prescriptionPatientQuery, prescriptionPatientSearchMatches, prescriptionRows, selectedPrescriptionPatient, selectedPrescriptionTemplate, selectedPrescriptionTemplateId, setActiveMedicationSearchRowId, setPharmacyModal, setPrescriptionDiagnosis, setPrescriptionNotes, setPrescriptionPatientQuery, setPrescriptionRow, setPrescriptionRows, setSelectedPrescriptionPatientId, setSelectedPrescriptionTemplateId, templates, text }: Props) {
+  const { language } = useAppLanguage();
+  const conflicts = allergyConflicts(selectedPrescriptionPatient?.medicalAlerts ?? [], prescriptionRows, medications, language);
   return (
     <>
       {pharmacyModal === "prescription" && (
@@ -271,6 +275,22 @@ export function PrescriptionDialog({ activeMedicationSearchRowId, applyMedicatio
                 </Button>
               </section>
             </div>
+            {conflicts.length > 0 ? (
+              <div className="schedule-alert" role="alert">
+                <strong>{text.allergyConflict}</strong>
+                <ul>
+                  {conflicts.map((conflict) => (
+                    <li key={`${conflict.alert}|${conflict.drug}`}>{conflict.drug} ({conflict.because}) · {conflict.alert}</li>
+                  ))}
+                </ul>
+                <div className="staff-form">
+                  <label className="clinical-wide">
+                    {text.allergyReason}
+                    <input name="allergyOverrideReason" minLength={3} maxLength={500} required />
+                  </label>
+                </div>
+              </div>
+            ) : null}
             <div className="progress-modal-actions">
               <Button onClick={() => setPharmacyModal(null)}>
                 {text.cancel}
