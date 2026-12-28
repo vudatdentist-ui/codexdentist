@@ -32,6 +32,7 @@ pub struct BillingQuery {
 #[serde(rename_all = "camelCase")]
 pub struct BillingPatientOption {
     pub id: String,
+    pub patient_code: Option<String>,
     pub name: String,
     pub clinic_id: String,
 }
@@ -411,7 +412,7 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<BillingPatientOption>
     } = *scope;
     let patient_rows = db
         .query(
-            r#"SELECT "id", "fullName", "clinicId"
+            r#"SELECT "id", "fullName", "clinicId", "patientCode"
                FROM "Patient"
                WHERE "organizationId" = $1
                  AND "clinicId" = ANY($2)
@@ -425,6 +426,7 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<BillingPatientOption>
         .into_iter()
         .map(|row| BillingPatientOption {
             id: row.get(0),
+            patient_code: row.get(3),
             name: row.get(1),
             clinic_id: row.get(2),
         })
@@ -1162,6 +1164,7 @@ mod tests {
             can_mutate: true,
             message: None,
             patients: vec![BillingPatientOption {
+                patient_code: None,
                 id: "p1".to_owned(),
                 name: "Le Van A".to_owned(),
                 clinic_id: "c1".to_owned(),

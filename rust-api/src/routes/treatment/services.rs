@@ -14,6 +14,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashSet;
 use time::OffsetDateTime;
 
 #[derive(Debug, Deserialize)]
@@ -170,26 +171,29 @@ pub async fn create_journey_treatment_services(
 
     lock_resources_ordered(&tx, &[("patient_treatment_services", &patient.id)]).await?;
 
-    let existing_count: i64 = tx
-        .query_one(
-            r#"SELECT COUNT(*)::bigint
-               FROM "TreatmentService"
-               WHERE "patientId" = $1
-                 AND "serviceCatalogItemId" = $2"#,
-            &[&patient.id, &catalog_id],
+    let taken: HashSet<String> = tx
+        .query(
+            r#"SELECT "serviceCode" FROM "TreatmentService" WHERE "patientId" = $1"#,
+            &[&patient.id],
         )
         .await?
-        .get(0);
+        .iter()
+        .map(|row| row.get(0))
+        .collect();
+    let code_prefix = format!("{}-{catalog_code}", patient.code);
+    let mut free_codes = (1_u32..)
+        .map(|sequence| format!("{code_prefix}{sequence:02}"))
+        .filter(|code| !taken.contains(code));
 
     let now_p = to_utc_primitive(OffsetDateTime::now_utc());
-    let patient_code = patient_code_from_id(&patient.id);
     let price_str = decimal_text(default_price);
     let mut service_ids = Vec::with_capacity(targets.len());
     let mut service_codes = Vec::with_capacity(targets.len());
 
-    for (index, target) in targets.iter().enumerate() {
-        let sequence = existing_count + i64::try_from(index).unwrap_or(0) + 1;
-        let service_code = format!("{patient_code}-{catalog_code}{sequence:02}");
+    for target in &targets {
+        let service_code = free_codes
+            .next()
+            .ok_or(ApiError::Conflict("No service code is left."))?;
         let service_id = generate_id("tsvc_")?;
         let teeth = target_to_teeth(target);
 
@@ -554,37 +558,14 @@ fn target_to_teeth(target: &str) -> Vec<String> {
     }
 }
 
-pub(crate) fn patient_code_from_id(patient_id: &str) -> String {
-    let digits: String = patient_id
-        .chars()
-        .filter(|ch| ch.is_ascii_digit())
-        .collect();
-    let seq: u64 = if !digits.is_empty() {
-        let start = digits.len().saturating_sub(6);
-        digits[start..].parse::<u64>().unwrap_or(0)
-    } else {
-        stable_number_from_text(patient_id, 999_999)
-    };
-    format!("PT{seq:06}")
-}
-
-fn stable_number_from_text(value: &str, max: u64) -> u64 {
-    let mut hash: u64 = 0;
-    for unit in value.encode_utf16() {
-        hash = (hash * 31 + u64::from(unit)) % max;
-    }
-    hash + 1
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
     #[test]
-    fn target_to_teeth_and_patient_code_match_ts() {
+    fn target_to_teeth_matches_ts() {
         assert_eq!(target_to_teeth("R16 R17 sâu mặt nhai"), vec!["R16", "R17"]);
         assert_eq!(target_to_teeth("Toàn hàm"), vec!["Toàn hàm"]);
-        assert_eq!(patient_code_from_id("patient-42"), "PT000042");
     }
 }

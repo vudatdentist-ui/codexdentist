@@ -6,12 +6,13 @@ use crate::db::to_utc_primitive;
 use crate::error::{ApiError, ApiResult};
 use crate::money::cents_to_f64;
 use crate::permissions::{ViewKey, has_any_role};
+use crate::routes::billing::due::CASH_REFUNDS;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use time::{OffsetDateTime, PrimitiveDateTime};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -284,6 +285,7 @@ async fn load_manual_entries(scope: &Scope<'_>) -> ApiResult<Vec<AccountingEntry
                JOIN "AccountingCategory" cat ON cat."id" = e."categoryId"
                LEFT JOIN "Clinic" c ON c."id" = e."clinicId"
                WHERE e."organizationId" = $1
+                 AND e."voidedAt" IS NULL
                  AND e."occurredAt" >= $2
                  AND e."occurredAt" < $3
                  AND (e."clinicId" IS NULL OR e."clinicId" = ANY($4))
@@ -413,6 +415,53 @@ async fn receipt_income(
                 locked: true,
                 amount_cents,
                 occurred_at_ts: received_at.unix_timestamp_nanos(),
+            });
+        }
+
+        // A refund is income taken back, on the day it was paid out.
+        let last_moment = end_prim.saturating_sub(Duration::milliseconds(1));
+        let refund_rows = db
+            .query(
+                &format!(
+                    r#"SELECT refund.*, p."fullName", c."name"
+                       FROM ({CASH_REFUNDS}) refund
+                       JOIN "Patient" p ON p."id" = refund."patientId"
+                       JOIN "Clinic" c ON c."id" = refund."clinicId""#
+                ),
+                &[org_id, clinic_ids, &start_prim, &last_moment],
+            )
+            .await?;
+        for row in refund_rows {
+            let payment_id: String = row.get(6);
+            let invoice_no: String = row.get(4);
+            let patient_name: String = row.get(7);
+            let amount_cents = -(row.get::<_, f64>(1) * 100.0).round() as i64;
+            let paid_at = row.get::<_, PrimitiveDateTime>(2).assume_utc();
+            all_entries.push(AccountingEntrySummary {
+                id: format!("refund-{payment_id}"),
+                clinic_id: Some(row.get(0)),
+                clinic_name: Some(row.get(8)),
+                category_id: cat_id.to_owned(),
+                category_code: cat_code.to_owned(),
+                category_name: cat_name.to_owned(),
+                kind: "INCOME",
+                amount: cents_to_f64(amount_cents),
+                occurred_at: vietnam_date_key(paid_at),
+                occurred_at_iso: iso_utc(paid_at),
+                vendor: None,
+                description: format!("Hoàn tiền {invoice_no} - {patient_name}"),
+                payment_method: Some(row.get(5)),
+                reference: Some(invoice_no),
+                attachment_file_name: None,
+                attachment_mime_type: None,
+                attachment_size_bytes: None,
+                attachment_url: None,
+                attachment_thumbnail_url: None,
+                source_type: "billing_refund".to_owned(),
+                source_id: Some(payment_id),
+                locked: true,
+                amount_cents,
+                occurred_at_ts: paid_at.unix_timestamp_nanos(),
             });
         }
     }
@@ -724,7 +773,7 @@ fn build_pnl_lines(
         .iter()
         .filter_map(|cat| {
             let amount_cents = amount_by_cat.get(cat.id.as_str()).copied().unwrap_or(0);
-            if amount_cents <= 0 && cat.kind != "EXPENSE" {
+            if amount_cents == 0 && cat.kind != "EXPENSE" {
                 return None;
             }
             let override_target = target_by_cat.get(cat.id.as_str()).copied();

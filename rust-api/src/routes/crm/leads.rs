@@ -10,6 +10,7 @@ use crate::input::{
     optional_text, required_text,
 };
 use crate::permissions::{AppRole, ViewKey, can_use_all_clinics, has_any_role};
+use crate::phone::{self, STORED_PHONE};
 use crate::routes::patients::lead_source::PATIENT_LEAD_SOURCES;
 use crate::routes::settings::responses::ActionMutationResponse;
 use crate::security::extract_client_ip;
@@ -382,7 +383,8 @@ pub async fn convert_crm_lead_to_patient(
 
     let phone = lead
         .phone
-        .filter(|p| !p.trim().is_empty())
+        .map(|raw| phone::normalize(&raw))
+        .filter(|p| !p.is_empty())
         .ok_or(ApiError::BadRequest(
             "Lead phone number is required to convert to a patient.",
         ))?;
@@ -412,9 +414,10 @@ pub async fn convert_crm_lead_to_patient(
 
     let existing_patient = tx
         .query_opt(
-            r#"SELECT "id", "clinicId"
-               FROM "Patient"
-               WHERE "organizationId" = $1 AND "phone" = $2"#,
+            &format!(
+                r#"SELECT "id", "clinicId" FROM "Patient"
+                   WHERE "organizationId" = $1 AND {STORED_PHONE} = $2"#
+            ),
             &[org_id, &phone],
         )
         .await?;

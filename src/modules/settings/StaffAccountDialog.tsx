@@ -128,6 +128,14 @@ export function StaffAccountDialog(model: Pick<SettingsPanelModel, "language" | 
                       </option>))}
                   </select>
                 </label>
+                {selectedStaff.clinics.length > 1 && (<label className="settings-other-clinics">
+                    <input name="removeOtherClinics" type="checkbox" value="true" disabled={!formReady}/>
+                    {accountLabels.removeOtherClinics} ({selectedStaff.clinics.map((clinic) => clinic.name).join(", ")})
+                  </label>)}
+                {selectedStaff.clinics.length === 1 && activeFormClinics.length > 1 && (<label className="settings-other-clinics">
+                    <input name="removeOtherClinics" type="checkbox" value="true" disabled={!formReady}/>
+                    {accountLabels.moveClinic} {selectedStaff.clinics[0].name}
+                  </label>)}
                 <fieldset className="settings-role-assignment-fieldset">
                   <legend>{accountLabels.accessRoles}</legend>
                   <div className="settings-role-checkbox-grid">

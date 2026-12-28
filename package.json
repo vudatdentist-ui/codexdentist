@@ -48,7 +48,6 @@
     "mobile:android:sync": "cap sync android",
     "mobile:android:open": "cap open android",
     "billing:repair-ledger": "node scripts/repair-billing-ledger.mjs",
-    "data:reset-operational": "node scripts/reset-operational-data.mjs",
     "pilot:prepare": "node scripts/prepare-pilot.mjs",
     "pilot:qa": "node scripts/pilot-qa.mjs",
     "typecheck": "tsc --noEmit",

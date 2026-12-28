@@ -44,6 +44,7 @@ pub struct TaskInboxOption {
 #[serde(rename_all = "camelCase")]
 pub struct TaskInboxPatientOption {
     pub id: String,
+    pub patient_code: Option<String>,
     pub name: String,
     pub phone: String,
     pub clinic_id: String,
@@ -766,7 +767,7 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxPatientOptio
     } = *scope;
     let patient_rows = db
         .query(
-            r#"SELECT "id", "fullName", "phone", "clinicId"
+            r#"SELECT "id", "fullName", "phone", "clinicId", "patientCode"
                FROM "Patient"
                WHERE "organizationId" = $1
                  AND "clinicId" = ANY($2)
@@ -779,6 +780,7 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<TaskInboxPatientOptio
         .into_iter()
         .map(|row| TaskInboxPatientOption {
             id: row.get(0),
+            patient_code: row.get(4),
             name: row.get(1),
             phone: row.get(2),
             clinic_id: row.get(3),

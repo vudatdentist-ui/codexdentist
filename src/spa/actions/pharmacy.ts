@@ -72,6 +72,8 @@ function buildPrescriptionItems(formData: FormData) {
   return items;
 }
 
+const allergyRefusal = [[/medical alerts/, "pharmacy-allergy-conflict"]] as const;
+
 /** What the person is told when an action is refused rather than broken. */
 const refused = {
   400: "pharmacy-missing",
@@ -111,6 +113,7 @@ export async function createPrescriptionAction(formData: FormData) {
     successNotice: "pharmacy-prescription-created",
     errorNotice: "pharmacy-database",
     statusNotices: { ...refused, 404: "pharmacy-patient-missing", 409: "pharmacy-item-duplicate" },
+    messageNotices: allergyRefusal,
   });
 }
 
@@ -119,6 +122,7 @@ export async function signPrescriptionAction(formData: FormData) {
     successNotice: "pharmacy-prescription-signed",
     errorNotice: "pharmacy-database",
     statusNotices: { ...refused, 409: "pharmacy-prescription-not-draft" },
+    messageNotices: allergyRefusal,
   });
 }
 

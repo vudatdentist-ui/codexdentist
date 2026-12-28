@@ -26,6 +26,7 @@ const MUTABLE_CLINICAL_ROLES: &[AppRole] = &[
 #[serde(rename_all = "camelCase")]
 pub struct ClinicalPatientSummary {
     pub id: String,
+    pub patient_code: Option<String>,
     pub name: String,
     pub age: u32,
     pub phone: String,
@@ -108,7 +109,8 @@ pub async fn clinical_workspace(
             COALESCE(p."medicalAlerts", ARRAY[]::text[]),
             lc."status",
             lc."version",
-            lc."signedAt"
+            lc."signedAt",
+            p."patientCode"
            FROM "Patient" p
            JOIN "Clinic" c ON c."id" = p."clinicId"
            LEFT JOIN LATERAL (
@@ -149,6 +151,7 @@ pub async fn clinical_workspace(
 
             ClinicalPatientSummary {
                 id,
+                patient_code: row.get(14),
                 name: row.get(1),
                 age: dob.map_or(0, |d| age_in_years(d, now)),
                 phone: row.get(3),

@@ -47,8 +47,8 @@ pub async fn reset_password_action(
     consume_persistent_rate_limit(&db, "password-reset", &tok_key, 5, 3600).await?;
 
     let token = payload.token.trim();
-    let password = Zeroizing::new(payload.password.trim().to_owned());
-    let confirm_password = Zeroizing::new(payload.confirm_password.trim().to_owned());
+    let password = Zeroizing::new(payload.password);
+    let confirm_password = Zeroizing::new(payload.confirm_password);
 
     validate_reset_password_input(token, &password, &confirm_password)?;
 

@@ -1,6 +1,6 @@
 # Operations
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
 ## Local Development
 
@@ -80,318 +80,113 @@ and writes `backup-verified.json` only after success. It never changes the relea
 marker, application configuration or image. Install a dedicated root-owned systemd
 timer after a successful manual run; preserve all existing backups and deploy timers.
 
-Production acceptance (2026-11-09, `88a6244`, PR #97): the active writer is local,
-with `codexdentist-private-patient-files` mounted at `/data/patient-files`.
-The existing 41,744-byte original and its cleanup stage moved together; protected
-downloads, unchanged clinical metadata and the retained R2 checksum were verified
-before and after changing the default writer. Public HTTP/readiness and
-the financial/login-mapping audit passed. Release rollback snapshot:
-`/opt/codexdentist-deploy/backups/20261109T141550Z-88a6244b84d8`.
-The pre-migration coordinated snapshot is `20261109T141951Z-periodic-88a6244b84d8`;
-the complete local-data snapshot is `20261109T142337Z-periodic-88a6244b84d8`.
-Both have isolated database/file restore evidence. Keep the durable mount and
-flag during rollback whenever current records reference local storage.
-
-`codexdentist-data-backup.timer` runs daily from 19:30 UTC (about 02:30 Bangkok),
-with up to five minutes of randomized delay. Its first manual service run passed
-before enabling the timer. The reviewed wrapper and public-recipient sealing
-helpers live under `/opt/codexdentist-deploy/durable-files-review-20261109`;
-`/opt/codexdentist-deploy/last-periodic-sealed-backup.json` identifies the latest
-successful archive. They call the canonical `--backup-only`, then create a
-streamed CMS AES-256-GCM/RSA-OAEP-SHA256 envelope using only the public recipient
-certificate. Logs and source backups stay root-private. The private recipient
-key is retained in an ACL-protected directory on the owned Windows PC, outside
-Git, and was never uploaded to the VPS. Preserve it separately from the encrypted
-archives. Cross-version decryption and a modified-ciphertext rejection were tested.
-
-The complete encrypted snapshot was copied off-server and decrypted only in
-memory: the dump header, exact archive hash and every private object's SHA-256,
-size, ownership and mode match. The local private backup directory also contains
-a non-sensitive `.restore-proof.json`. The timer creates encrypted server copies;
-off-server transfer is a separate operator step and is not scheduled on the PC.
-Review sessions created for acceptance were revoked individually, and their
-temporary cookie exports removed; existing user sessions/passwords were preserved.
+The nightly backup copies are sealed for a recovery certificate whose private key is
+kept off the server. Copying them to another place is a step of its own: a server
+that is lost must not take its only backups along. Decrypt one copy off-server after
+every change to the backup.
 
 ## Hosted Deployment
 
-The mail gateway is the one Node service. Its image is built on
-`codexdentist:<full SHA>`, which since the removal of the Next.js application comes
-from its own Dockerfile (a gateway already installed keeps the image it has):
+This repository is public. Server names, addresses, folders, unit names, dates of
+releases and acceptance records belong to the private runbook that the operator keeps
+on the server beside the releases, never to this file. Never put a secret in either.
+
+### Releasing one commit
+
+Production is one container of the image `deploy/Dockerfile.rust-standalone`, behind the
+server's proxy, on one named volume for patient files. **Merging to `main` does not
+deploy.** An operator releases one exact commit at a time:
+
+1. Require successful push CI (`CI` and `Rust API CI`) for that SHA on `main`.
+2. Compare `prisma/migrations` with the running revision. Starting the container never
+   migrates. Read every new migration before using it on real data.
+3. Check out the SHA in a clean tree, build the image, label it with the full SHA and
+   keep the build log.
+4. Run the data backup and require its report that the restore was verified.
+5. With new migrations, restore that backup into a disposable database, apply them there
+   with the new image's `--migrate`, and only then apply them to production. They use the
+   database's own administrator, read in memory; the application keeps its runtime role.
+6. Create a candidate with the live container's exact environment, user, restart policy,
+   networks and mounts. Copy the environment in memory; never print it.
+7. From the proxy network, require a healthy container, `/api/v1/readiness` with
+   `runtime=rust` and the expected migration count, and `/login` with HSTS. Readiness also
+   refuses a migration history that differs from the image and a private file folder that
+   is not a mounted, writable, app-owned (0700) volume.
+8. Save the route, point it at the candidate and verify the public site.
+9. Give the old container a rollback name and stop it, then give the candidate the live
+   name, which the nightly backup looks for. Verify the public site again.
+
+If step 8 or 9 fails, start the old container, point the route at the address it has now,
+restore its live name, verify the public site and only then investigate. Do not restore
+an old dump over newer writes. Keep the previous image and container, and stay clear of
+the nightly backup. A route that holds a container address must be checked whenever
+Docker restarts.
+
+### Migrations
+
+CI accepts additive migrations only: the running release must keep working on the new
+schema, because rolling back never undoes a migration. Do not edit an applied migration.
+
+After a migration that failed halfway, inspect the actual objects, row counts, ownership,
+constraints and history first. Complete only the missing statements, from the exact SQL of
+this repository, and record the migration as applied with the same database administrator.
+Take a fresh backup and rehearse the restore before and after.
+
+Restore readiness must use PostgreSQL TCP on `127.0.0.1`. The image's temporary first
+server accepts Unix sockets before it shuts down again, so that socket does not prove the
+database is ready. Restoring as a superuser alone does not prove that migrations work for
+the runtime role: run `test:migration-role-db` after changing that boundary.
+
+`scripts/deploy-hostinger.py` with `--backup-only` is what the nightly backup runs. The
+rest of that script released the former Compose service; do not use it to deploy. Run
+`python3 scripts/deploy-hostinger.test.py` after changing it.
+
+### Owned email
+
+The mail gateway is the one Node service. Its image is built on `codexdentist:<full SHA>`:
 
 ```sh
 docker build --label org.opencontainers.image.revision="$SHA" \
   -f scripts/owned-mail/Dockerfile.base -t "codexdentist:$SHA" .
 ```
 
-Owned email (production active after accepted cutover): `scripts/owned-mail-services.py`
-prepares an explicit exact-release gateway image plus pinned Maddy 0.9.6 under
-`/opt/codexdentist-owned-mail`. `prepare --base-image codexdentist:<40-hex-SHA>
---hostname <verified-outbound-hostname>` refuses an existing installation or
-volume instead of overwriting state. TLS keys, a separate signing secret and
-separate payload-encryption key stay private, outside the app/vault master.
-`up` initially starts only isolated internal networks and test-restricted
-services, with no published SMTP/IMAP/HTTP port and no outgoing mail route.
-`status` verifies image pins, non-root/read-only isolation and network membership.
-Run `python3 scripts/owned-mail-backup.py backup` for the SMTP journal/queue and
-private keys/configuration. It stops only active mail producers, snapshots both
-labelled volumes, and attempts every previous service restart even on failure.
-It then verifies checksums/modes in separate networkless volumes and checks the
-restored SQLite integrity and encryption-key identity without mail workers.
-SQLite WAL recovery may write only the disposable restored volume as UID 1000.
-`drill --snapshot <completed-private-directory>` repeats recovery verification;
-never start a restored worker to test mail recovery. Keep the entire private
-snapshot with its keys, not just PostgreSQL; encrypt it for off-server custody.
-These gates must pass before outgoing mail is enabled.
+- `scripts/owned-mail-services.py` prepares and starts the gateway and its mail server. It
+  refuses an existing installation instead of overwriting it, and starts without an
+  outgoing route or a published port. `status` verifies images, isolation and networks.
+- `scripts/owned-mail-backup.py backup` snapshots the queue, journal and keys and verifies
+  a restore; `drill --snapshot <folder>` repeats that. Never start a restored worker to
+  test it. The snapshot needs its keys, so keep the whole private folder.
+- `scripts/owned-mail-activation.py inspect` compares SPF, DKIM and the reverse name with
+  the persistent key and never writes DNS. `enable-outbound` is a separate transition.
+- `scripts/owned-mail-app-cutover.py --sha <revision>` reviews the switch of the
+  application; `--apply` performs it.
 
-The owned standby installation was accepted on 2026-11-09 using the compatible
-`725f1d6` image. It uses public forward-confirmed hostname
-`srv1907391.hstgr.cloud`, selector `cdx202611`, private TLS and separate labelled
-mail volumes. `standby-acceptance.json` records signed readiness, test-only mode
-and rejection of a bad signature; no message was sent. Public-only sender DNS
-values are in `/opt/codexdentist-owned-mail/sender-dns-records.json`. Browser
-access became available on 2026-11-10: the existing single SPF record and new
-DKIM TXT selector were saved through Cloudflare and both exact values verified
-against public DNS. Existing inbound MX/mail records were preserved. The later
-approved external recipient acceptance and app transport switch are recorded
-below; the original standby proof remains historical and must not be replayed.
+The application needs `NOTIFICATION_DELIVERY_MODE=owned-mail`, `OWNED_MAIL_BASE_URL`, the
+gateway's signing secret, a plain sender in `OWNED_MAIL_FROM` and the gateway's public
+certificate, read-only, named in `OWNED_MAIL_CA_FILE` (the former `NODE_EXTRA_CA_CERTS` is
+still read). Never disable certificate validation, and keep every private key out of the
+application's container. Before connecting outgoing mail to a domain, keep its existing
+inbound records and its single SPF record.
 
-`codexdentist-mail-backup.timer` is enabled daily at 19:40 UTC with up to five
-minutes jitter, after its manual backup/restore/encryption acceptance. Reviewed
-operators and source hashes live under `/opt/codexdentist-owned-mail/operators`;
-`last-verified-backup.json` points to the last verified private snapshot and CMS
-archive. Post-cutover snapshot `20261110T085642Z-2d52bd3f` passed both volume restores and
-public-recipient encryption using the existing recovery certificate. Its encrypted
-copy is on the owner's PC under the private backup `snapshots/owned-mail`
-directory, with an authenticated in-memory decryption/hash proof. No plaintext
-keys or queue were written there, and the recipient private key stays off-server.
-The timer creates server archives; PC transfer remains a separate operator step.
-Neither this standby acceptance nor the timer enables external email delivery.
+SENT means the mail server accepted the message, not that it reached an inbox. A lost
+acknowledgement stays UNCERTAIN: keep the journal, compare it with the provider's record
+and never resend it under a new ID to hide the uncertainty.
 
-The app transport requires `NOTIFICATION_DELIVERY_MODE=owned-mail`,
-`OWNED_MAIL_BASE_URL=https://codexdentist-mail-gateway:3443`, the exact gateway
-signing secret and a plain sender in `OWNED_MAIL_FROM`. Mount only the public
-gateway certificate into the core and name it in `OWNED_MAIL_CA_FILE` (the former
-`NODE_EXTRA_CA_CERTS` is still read); never disable certificate validation. Preserve Resend and the existing
-mail/DNS configuration until sender SPF/DKIM, queue restore, credential recovery
-and delivery are accepted. The existing `mail.codexdentist.com`/MX records serve
-the older inbound mailbox and must not be overwritten to add outgoing mail.
-The VPS's public forward-confirmed PTR hostname can be used for outbound HELO
-without replacing inbound DNS. Add the VPS IP to the existing SPF rather than
-creating a second SPF record, and add only the new DKIM selector's public key.
+### Hosted runtime checks
 
-Gateway receipts bind organization and notification IDs. The core keeps an
-uncertain request PROCESSING; subsequent immediate/batch processing reads its
-authenticated status without re-posting content. SENT means the MTA accepted
-the message, as with the previous provider's acceptance; external inbox
-placement is verified separately. A lost SMTP DATA acknowledgement remains
-UNCERTAIN and needs operator evidence. Preserve that journal/lease; do not
-delete it or resend manually under a new ID to hide uncertainty. Restores run
-without workers/network and must not resume ambiguous jobs automatically.
-
-Use `python3 scripts/owned-mail-activation.py inspect` to compare public SPF,
-DKIM and forward-confirmed PTR against the persistent owned key and reviewed
-sender records. It uses certificate-verified, bounded
-[public DNS-over-HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/)
-lookups and never writes DNS. `enable-outbound` is a separate initial transition:
-it requires that review, takes/restores/encrypts a fresh cold snapshot, stops
-both producers and refuses existing journal jobs or SMTP queue files. It adds
-an outbound network only to SMTP; the gateway and submission network remain
-internal, with no published port. Signed TLS readiness must pass after startup.
-Failure restores the exact previous configuration and restarts its private stage;
-retained transition evidence blocks blind retries. Existing keys/volumes are
-never replaced or queues purged. The transition sends no mail and does not change
-core settings. Obtain explicit recipient approval before one external acceptance
-message, and verify its arrival separately before the app transport cutover.
-
-The accepted 2026-11-10 external test used exactly one owner-approved plain email
-and matched Gmail's Inbox, Message-ID/nonce and SPF/DKIM/DMARC PASS. Its root-private
-intent, submission and UI acceptance live under
-`/opt/codexdentist-owned-mail/owner-approved-test-20261110`; preserve them and never
-replay that exhausted authorization. Production now uses the owned transport;
-the original Resend credentials and inbound mail/DNS remain preserved.
-
-`owned-mail-app-cutover.py --sha <exact-deployed-revision>` reviews the one-time
-Resend-to-owned transition; `--apply` performs it. It acquires deployment and mail
-locks, requires the approved inbox acceptance, rejects in-flight email claims,
-backs up/restores current core database/files, then compares the entire resolved
-Compose configuration against the exact permitted mail-only delta. The current
-Compose 5.4 serialization includes empty `ipam` for an external network and omits
-default bind options; other output shapes fail for review rather than bypassing
-the full comparison. Both supported YAML sequence indentation styles preserve
-all original non-mail text. Only core is recreated, with no image change or job
-submission. Failed activation restores the exact old Compose/environment if they
-still belong to this operation; unexpected concurrent edits fail closed.
-The attention marker and private recovery files remain after failure. Review
-actual source/runtime/readiness before archiving only that operation's marker;
-do not rerun blindly or delete unrelated deployment evidence.
-
-The public CA mount is exactly
-`/opt/codexdentist-owned-mail/core-trust/gateway.cert.pem` →
-`/run/codexdentist-mail-ca.pem`, read-only. Restore that public copy from the mail snapshot's gateway
-certificate, preserving its identity; no private TLS/DKIM/encryption key enters
-core. `runtime-public-ca.py` forwards only this exact read-only public mount and
-rejects a foreign path, key, writable bind or volume. Keep ordinary TLS validation
-enabled.
-
-### Current Hostinger deployment (Rust, manual)
-
-Verified on the VPS on 2026-12-25. Cloudflare sends `codexdentist.com` to the
-Hostinger VPS, where `coolify-proxy` (Traefik) forwards to one standalone Rust
-container, `codexdentist-standalone-live`. It is not a Compose service or a
-Coolify project. **Merging to `main` does not deploy**: the pull timer described
-under the retired deployer is no longer installed.
-
-| Item | Value |
-| --- | --- |
-| Source checkout | `/opt/codexdentist-deploy/rust-api-dc7b2ad/src` |
-| Image | `codexdentist-standalone:<label>-<full SHA>` from `deploy/Dockerfile.rust-standalone` |
-| Route | `/data/coolify/proxy/dynamic/codexdentist-rust.yaml`, by container IP on `coolify` |
-| Networks | `coolify`, `namecheap-migration_data`, `codexdentist-owned-mail_gateway` |
-| Mounts | `codexdentist-private-patient-files` at `/data/patient-files`; the mail gateway public certificate, read-only |
-
-An operator releases one exact commit at a time:
-
-1. Require successful push CI (`CI` and `Rust API CI`) for that SHA on `main`.
-2. Compare `prisma/migrations` with the running revision. Starting the container
-   never migrates. With new migrations, stop and follow the migration rules below;
-   apply them with the image's `--migrate` only after a verified backup.
-3. Check out the SHA in a clean tree, build the image and keep the build log.
-4. Start `codexdentist-data-backup.service` and require
-   `backupRestoreVerified` in a fresh `last-periodic-sealed-backup.json`.
-5. Create a candidate with the live container's exact environment, user, restart
-   policy, networks and mounts. Copy the environment in memory; never print it.
-6. From the proxy network, require a healthy container, `/api/v1/readiness` with
-   `runtime=rust` and the expected migration count, and `/login` with HSTS.
-   Readiness also refuses a migration history that differs from the image and a
-   private file folder that is not a mounted, writable, app-owned (0700) volume.
-7. Save the route file, point it at the candidate's IP and verify the public site.
-8. Rename the old container to `codexdentist-rollback-<short SHA>` and stop it,
-   then rename the candidate to `codexdentist-standalone-live`. The nightly backup
-   depends on that name. Verify the public site again.
-
-If step 7 or 8 fails, start the old container if it stopped, point the route at
-the IP it has now (a restart can change it, so do not copy the saved file blindly),
-restore its live name, verify the public site, and only then investigate. Do not restore an old dump over newer writes. Keep the previous image
-and container, and avoid the 19:15-20:20 UTC backup window. Because the route
-holds an IP, check it whenever Docker restarts or recreates the live container.
-
-```sh
-docker ps --filter name=codexdentist-standalone-live
-docker inspect -f '{{.Config.Image}} {{(index .NetworkSettings.Networks "coolify").IPAddress}}' codexdentist-standalone-live
-grep url: /data/coolify/proxy/dynamic/codexdentist-rust.yaml
-curl -fsS https://codexdentist.com/api/v1/readiness
-```
-
-### Retired Compose deployer and migration rules
-
-`scripts/deploy-hostinger.py` and its systemd templates deployed the former Next.js
-Compose service from `Dockerfile`. They are not installed on the VPS; do not
-install or run them against the Rust service. The backup, restore and migration
-rules below still apply to every release. Compose, port 3100 and
-`needs-attention.json` details describe only the retired deployer.
-
-Restore readiness must use PostgreSQL TCP on `127.0.0.1`, as must the following
-restore and permission probes. The image's temporary initdb server accepts Unix
-sockets before shutting down; that socket is not proof that the final server is
-ready. The November 2026 deployment audit reproduced this startup race with a
-delayed init script and verified restore/migrations only after the main TCP
-listener started. A pre-cutover restore failure preserves the running app and
-backup; diagnose it before retrying rather than bypassing the restore gate.
-
-Each release builds an image from a clean exact-commit checkout, validates the
-entire migration range since the deployed revision, saves the existing Compose,
-environment files and a custom-format PostgreSQL dump in a private timestamped
-backup directory, then restores that dump into an isolated temporary PostgreSQL
-container and applies the candidate migrations there. Unattended migration policy
-accepts only new CREATE statements; edited migrations and other SQL require an
-operator review even if CI's broader expand/contract checker passes.
-
-The application keeps its existing runtime database identity. DDL uses the
-PostgreSQL container's separate bootstrap migration principal, read in memory
-from the root-only Docker configuration and verified over TCP before migration.
-That identity must match the superuser privilege class used by the isolated
-restore. Its URL is forwarded only to the short-lived migration process through
-the child environment; never put it in command arguments, Compose, a candidate,
-the application or a release marker. Default privileges give the runtime role
-CRUD on newly created tables and usage/select on new sequences; they do not give
-it core-table REFERENCES, DDL or elevated roles. The restore drill also verifies
-a limited NOLOGIN runtime role can access the resulting tables. Run
-`test:migration-role-db` on disposable loopback PostgreSQL after changing this
-boundary: restoring as superuser alone does not prove runtime migrations work.
-
-For a partially failed migration, keep the attention marker and inspect actual
-objects, row counts, ownership, constraints and migration history first. A
-reviewed recovery may complete only the missing statements from the exact
-canonical SQL, then use `prisma migrate resolve --applied` with the migration
-principal. Do not edit historical SQL, reset data or mark incomplete DDL applied.
-Retain a fresh backup and restore rehearsal. Archive the resolved marker only
-after schema/history, runtime grants and old/candidate health are verified.
-
-For a reviewed additive migration batch, use `--reviewed-migrations <file>` on
-the installed deployer. The JSON file must be root-owned, not group/world
-writable, and contain `sha`, `previous`, and `migrations` (a map of every new
-`prisma/migrations/.../migration.sql` path to its SHA-256). Pin both full revisions
-to the candidate and currently deployed image, and hash Git's exact SQL bytes.
-Review the complete range and constraints before writing the manifest; historical
-migration edits remain forbidden. The normal timer does not receive this override.
-Successful exact-main push CI, backup, isolated restore, candidate health and
-rollback checks remain mandatory for a manually reviewed release.
-
-Production migration runs with the candidate image and the existing Compose
-environment while the previous application remains available. A candidate on a
-Docker-allocated loopback port must pass health/schema and public-route checks
-before cutover; it must not claim a fixed port used by another VPS application.
-Only the `codexdentist` image line is changed in the original Compose file; the
-deployer recreates only that service with `--no-deps --pull never`. Verification
-checks loopback port 3100, public HTTPS, and the running image's commit label.
-Old images and database/configuration backups are retained; patient files remain
-in the existing R2 bucket and are neither copied to releases nor overwritten.
-
-After a cutover failure, the previous exact image is restored and checked. The
-additive database migration is retained: never restore an old dump automatically
-over newer writes. Any failure after production migration begins retains
-`/opt/codexdentist-deploy/needs-attention.json`, blocking further deployments.
-Inspect the backup, migration state, service logs and health before resolving that
-marker. A failed rollback must remain unresolved. Never remove a marker merely
-to force a retry.
-
-Run `python3 scripts/deploy-hostinger.test.py` after changing that script. Before storing
-real clinic records, copy backups to a separately protected destination and test
-R2 object recovery as well as PostgreSQL restoration.
-
-Trial sign-up follows the runtime `DEPLOYMENT_MODE` / `TRIAL_SIGNUP_ENABLED`, never
-the build. Setting it off is the emergency switch and refuses new registrations.
-
-### DNS and Cloudflare
-
-Cloudflare (`kanye`/`tara.ns.cloudflare.com`) proxies root, `www` and `*`. SSL mode is
-`Full (strict)`; keep a certificate valid for the origin before changing TLS or
-moving it, and preserve the mail records when changing DNS. One rate-limit rule,
-`Protect authentication endpoints`, blocks an address for 10 seconds after 30 `POST`
-requests in 10 seconds to `/login`, `/reset-password` or `/demo`; the application's
-own persistent limits remain authoritative. The cache rule
-`Cache public odontogram shell` applies only to `odontogram.codexdentist.com/` with a
-one-hour edge TTL while browsers get `no-store`; purge that URL after a release and
-never broaden the rule to signed-in routes or patient data.
-
-### Hosted Runtime Checks
-
-The standalone Rust service exposes public `/api/v1/readiness` for the database ping and migration status. Never send job secrets to public monitors.
-
-Public host routing:
-
-- All staff accounts use `https://codexdentist.com/login`; set `APP_BASE_URL=https://codexdentist.com` for recovery and invitation links. Organization scope remains server-enforced. The host-only `codexdentist_session` cookie replaces the legacy shared-domain cookie and requires users to sign in again once after deployment.
-- root/`www`: product site, hosted trial signup at `/signup`, feature guide at `/features`, and compatibility demo entry at `/demo`;
-- `docs`: redirects to `/docs`;
-- `odontogram`: rewrites `/` internally to the standalone odontogram entry;
-- `app`/`admin`: neutral application entry;
-- legacy workspace subdomains and `app`/`www` page links redirect to the root application with the path/query preserved (the subdomain root opens `/login`). API/webhook POST requests retain their scoped routing; dedicated service hosts remain separate.
-
-Production availability is checked hourly by `.github/workflows/production-health.yml`. It verifies the product page, hosted signup page, feature guide, and Rust readiness including database and migration checks. A failed run is an operational alert and must be investigated before release or onboarding.
-
-Public health checks do not replace VPS resource monitoring. Review CPU, memory,
-processes, disk, PostgreSQL size, container logs and deployment timer failures
-during the public beta.
+- `/api/v1/readiness` is public and reports the database and the migrations. Never send job
+  secrets to public monitors.
+- `.github/workflows/production-health.yml` checks the public pages and readiness every
+  hour. A failed run must be investigated before a release or onboarding. It does not
+  replace watching the server's CPU, memory, disk, database size, logs and backup units.
+- All staff sign in at `APP_BASE_URL/login`; recovery and invitation links use the same
+  address. The root host serves the product page, `/signup`, `/features` and `/demo`;
+  `docs` redirects to `/docs`, `odontogram` serves the standalone chart, and former
+  workspace subdomains redirect to the root application.
+- With a proxy such as Cloudflare in front, keep TLS strict to the origin, preserve mail
+  records when changing DNS, and never cache signed-in routes or patient data.
+- Trial sign-up follows the runtime `DEPLOYMENT_MODE` / `TRIAL_SIGNUP_ENABLED`, never the
+  build. Setting it off is the emergency switch and refuses new registrations.
 
 ## Production Environment
 
@@ -416,11 +211,10 @@ Self-host HTTP is suitable only on a trusted, isolated LAN. For guest Wi-Fi, sha
 
 Call with `POST` plus `x-job-secret: <JOB_SECRET>` or `Authorization: Bearer <JOB_SECRET>`.
 
-On the Hostinger VPS, the owner decided on 2026-12-25 to leave `notifications` and
-`recalls` unscheduled, so appointment and recall reminders are not sent there.
-Password emails do not depend on these jobs. Review what would be sent, and to
-whom, before scheduling either one. The owned signing service was also retired on
-purpose; keep `/opt/codexdentist-owned-signing` and its last verified backup.
+Jobs run only where an operator schedules them; an installed route does not mean a
+schedule. On the hosted server the owner decided to leave `notifications` and `recalls`
+unscheduled, so appointment and recall reminders are not sent there. Password emails do not
+depend on these jobs. Review what would be sent, and to whom, before scheduling either one.
 
 Recommended schedules where the jobs are enabled:
 
@@ -430,17 +224,12 @@ Recommended schedules where the jobs are enabled:
 - `/api/jobs/patient-file-gc`: staged/purge cleanup and expired-file retention;
   activate its schedule only after reviewing the configured retention policy.
 
-Application job scheduling is an operator configuration, separate from the
-deployment timer. The VPS cron/systemd inventory on 2026-11-05 did not contain
-these application jobs. Do not infer scheduling from an installed route. Verify
-outbound recipients/provider policy before enabling notification/recall delivery,
-and retention/restore policy before activating file deletion.
+Review the retention and restore policy before activating file deletion.
 
 Failed notification webhooks become `FAILED` rows and should be retried/triaged from Dashboard.
 
 Notification workers atomically claim due rows as `PROCESSING` before delivery.
-Apply the additive `20261021160000_notification_delivery_claim` migration before
-starting this application version. Both batch and immediate delivery reject rows
+Both batch and immediate delivery reject rows
 already claimed or in a terminal state. The stable `Idempotency-Key` sent to Resend
 and webhook receivers is `notification/<id>`; webhook receivers must persistently
 deduplicate that key. Resend retains keys for 24 hours. Do not automatically replay
@@ -518,21 +307,9 @@ This difference can seal new vault credentials under the wrong key while still
 passing an isolated provider probe. Never rotate the shared authentication/vault
 master to repair such an activation. Verify actual app reads after configuration.
 
-The integrated roadmap release in PR #68 adds six migrations, including composite
-tenant/clinic constraints. Review the exact migration range and run a production
-backup through isolated restore/migrate before cutover. The unattended Hostinger
-CREATE-only policy must continue to reject this constraint batch until reviewed;
-do not delete a deployment marker or change migration checksums to force a retry.
-For an explicitly reviewed manual batch, pass `--reviewed-migrations <path>` to
-the installed deployer. The root-owned, non-writable-to-others JSON records
-`sha`, `previous`, and `migrations` (each changed migration path mapped to its
-SHA-256). It must match the entire exact release range and SQL bytes; modified
-existing migrations remain forbidden. The timer does not pass this option.
-All CI eligibility, backup/isolated restore, candidate and rollback checks still
-apply. Review and install deployer changes explicitly outside the release checkout.
-Production notification readiness accepts the signed live owned-mail gateway,
-configured Resend email or validated HTTPS webhook delivery. Current email uses
-owned-mail. Unsupported channels must never be reported as sent.
+Production notification readiness accepts the signed live owned-mail gateway, configured
+Resend email or validated HTTPS webhook delivery. Unsupported channels must never be
+reported as sent.
 
 Before connecting real patient data, the release commit must have green CI (which
 runs every suite in `docs/QA_PLAYBOOK.md`), and with the production settings loaded:
@@ -579,13 +356,3 @@ Current mobile path is PWA first:
 - `/employee-app`
 
 Do not package patient data into an offline static app. Native Capacitor wrapper should point to the deployed HTTPS app after PWA flows are stable.
-
-The additive `20261022000000_global_document_sequence` migration creates only the
-FRM/RX global counter table. Apply migrations before deploying the application. Existing
-printable identifiers and unique indexes remain intact; first allocation starts above
-the maximum existing suffix for its type/year. Gaps are allowed after failed writes.
-Organization provisioning now rolls back the entire owner/clinic/default setup on failure
-(transaction timeout 60 seconds). Workspace reads no longer recreate or refresh defaults.
-No operational reseed is required for this release.
-Application failures log an incident UUID, area and an allowlisted database code, without
-raw messages, stack traces or patient payloads. Use timestamp/area/incident to investigate.

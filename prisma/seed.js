@@ -295,6 +295,22 @@ async function main() {
     },
   });
 
+  const serviceGroups = [
+    ["GENERAL", "Khám, tư vấn", "Exams and consultation"],
+    ["PREVENTIVE", "Cạo vôi, dự phòng", "Cleaning and prevention"],
+    ["RESTORATIVE", "Trám, phục hồi", "Fillings and restoration"],
+    ["ENDO", "Nội nha", "Endodontics"],
+    ["SURGERY", "Nhổ răng, tiểu phẫu", "Extractions and minor surgery"],
+    ["OTHER", "Khác", "Other"],
+  ];
+  for (const [place, [code, name, nameEn]] of serviceGroups.entries()) {
+    await prisma.serviceCategory.upsert({
+      where: { organizationId_code: { organizationId, code } },
+      update: {},
+      create: { organizationId, code, name, nameEn, sortOrder: (place + 1) * 10 },
+    });
+  }
+
   for (const clinic of clinics) {
     await prisma.clinic.upsert({
       where: { id: clinic.id },

@@ -416,8 +416,11 @@ pub async fn receive_purchase_order(
 
         tx.execute(
             r#"UPDATE "InventoryItem"
-               SET "onHandQuantity" = "onHandQuantity" + $1::text::numeric,
-                   "averageUnitCost" = $2::text::numeric,
+               SET "averageUnitCost" = round(
+                       (GREATEST("onHandQuantity", 0) * COALESCE("averageUnitCost", $2::text::numeric)
+                         + $1::text::numeric * $2::text::numeric)
+                       / (GREATEST("onHandQuantity", 0) + $1::text::numeric), 2),
+                   "onHandQuantity" = "onHandQuantity" + $1::text::numeric,
                    "updatedAt" = $3
                WHERE "id" = $4
                  AND "organizationId" = $5"#,

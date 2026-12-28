@@ -12,6 +12,7 @@ COPY index.html vite.config.ts tsconfig.json ./
 COPY public ./public
 COPY scripts/fetch-font-assets.mjs scripts/prerender-pages.mjs ./scripts/
 COPY src ./src
+COPY contracts/drug-classes.json ./contracts/
 RUN npm run build:spa
 
 FROM rust:1.100-bookworm AS rust-builder
@@ -20,6 +21,7 @@ COPY rust-api/Cargo.toml ./rust-api/
 COPY rust-api/Cargo.lock ./rust-api/
 COPY rust-api/src ./rust-api/src
 COPY rust-api/tests ./rust-api/tests
+COPY contracts/drug-classes.json ./contracts/
 RUN cargo build --locked --manifest-path rust-api/Cargo.toml --release
 
 FROM debian:bookworm-slim AS runtime

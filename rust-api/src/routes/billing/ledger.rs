@@ -49,6 +49,57 @@ pub(super) struct NewReceipt<'a> {
     pub(super) method: &'a str,
     pub(super) reference: Option<&'a str>,
     pub(super) note: &'a str,
+    /// Names one press of the button; see [`find_repeated_receipt`].
+    pub(super) request_key: Option<&'a str>,
+}
+
+/// A receipt that was already recorded for this request.
+pub(super) struct RepeatedReceipt {
+    pub(super) id: String,
+    pub(super) no: String,
+    pub(super) allocated_cents: i64,
+    pub(super) unallocated_cents: i64,
+}
+
+/// Finds the receipt of a request that is sent again because its answer got lost. A key that
+/// belongs to other money is refused.
+pub(super) async fn find_repeated_receipt(
+    tx: &Transaction<'_>,
+    org_id: &str,
+    patient_id: &str,
+    request_key: Option<&str>,
+    amount_cents: Option<i64>,
+) -> ApiResult<Option<RepeatedReceipt>> {
+    let Some(request_key) = request_key else {
+        return Ok(None);
+    };
+    let Some(row) = tx
+        .query_opt(
+            r#"SELECT "id", "receiptNo", round("allocatedAmount" * 100)::bigint,
+                      round("unallocatedAmount" * 100)::bigint, "patientId",
+                      round("amount" * 100)::bigint, "method"
+               FROM "Receipt"
+               WHERE "organizationId" = $1 AND "requestKey" = $2"#,
+            &[&org_id, &request_key],
+        )
+        .await?
+    else {
+        return Ok(None);
+    };
+    // Credit takes only what the treatment needs, so its receipt can be smaller than asked.
+    let same_amount = row.get::<_, String>(6) == "credit_balance"
+        || amount_cents.is_none_or(|cents| cents == row.get::<_, i64>(5));
+    if row.get::<_, String>(4) != patient_id || !same_amount {
+        return Err(ApiError::Conflict(
+            "This request was already used for another receipt.",
+        ));
+    }
+    Ok(Some(RepeatedReceipt {
+        id: row.get(0),
+        no: row.get(1),
+        allocated_cents: row.get(2),
+        unallocated_cents: row.get(3),
+    }))
 }
 
 pub(super) struct CreatedReceipt {
@@ -157,6 +208,69 @@ pub(super) async fn lock_invoice_and_receipts(
     Ok(())
 }
 
+/// The only line of an invoice and the treatment it charges for. Money paid on the invoice is
+/// money collected for that treatment.
+pub(super) async fn sole_line(
+    tx: &Transaction<'_>,
+    invoice_id: &str,
+) -> ApiResult<Option<(String, String)>> {
+    let rows = tx
+        .query(
+            r#"SELECT "id", "treatmentServiceId" FROM "InvoiceItem" WHERE "invoiceId" = $1 LIMIT 2"#,
+            &[&invoice_id],
+        )
+        .await?;
+    Ok(match rows.as_slice() {
+        [only] => only.get::<_, Option<String>>(1).map(|id| (only.get(0), id)),
+        _ => None,
+    })
+}
+
+/// An invoice of a treatment that money was given back on.
+pub(super) struct ReopenedInvoice {
+    pub(super) id: String,
+    pub(super) no: String,
+    pub(super) item_id: String,
+    pub(super) amount_cents: i64,
+    pub(super) paid_cents: i64,
+}
+
+/// The treatment's invoices that are not fully paid, oldest first.
+pub(super) async fn lock_unpaid_service_invoices(
+    tx: &Transaction<'_>,
+    org_id: &str,
+    service_id: &str,
+) -> ApiResult<Vec<ReopenedInvoice>> {
+    let rows = tx
+        .query(
+            r#"SELECT i."id", i."invoiceNo", ii."id",
+                      round(i."amount" * 100)::bigint, round(i."paidAmount" * 100)::bigint
+               FROM "Invoice" i
+               JOIN "InvoiceItem" ii ON ii."invoiceId" = i."id" AND ii."treatmentServiceId" = $1
+               WHERE i."organizationId" = $2
+                 AND i."status" <> 'VOID'::"InvoiceStatus"
+                 AND i."paidAmount" < i."amount"
+                 AND NOT EXISTS (
+                     SELECT 1 FROM "InvoiceItem" other
+                     WHERE other."invoiceId" = i."id" AND other."id" <> ii."id"
+                 )
+               ORDER BY i."createdAt", i."id"
+               FOR UPDATE OF i"#,
+            &[&service_id, &org_id],
+        )
+        .await?;
+    Ok(rows
+        .iter()
+        .map(|row| ReopenedInvoice {
+            id: row.get(0),
+            no: row.get(1),
+            item_id: row.get(2),
+            amount_cents: row.get(3),
+            paid_cents: row.get(4),
+        })
+        .collect())
+}
+
 /// Creates an invoice with its single line.
 pub(super) async fn insert_invoice(
     tx: &Transaction<'_>,
@@ -231,12 +345,12 @@ pub(super) async fn insert_receipt(
         r#"INSERT INTO "Receipt" (
                "id", "organizationId", "clinicId", "patientId", "receiptNo",
                "amount", "allocatedAmount", "unallocatedAmount", "method", "reference", "note",
-               "receivedAt", "createdAt", "updatedAt"
+               "receivedAt", "createdAt", "updatedAt", "requestKey"
            )
            VALUES (
                $1, $2, $3, $4, $5,
                $6::bigint / 100.0, $7::bigint / 100.0, $8::bigint / 100.0, $9, $10, $11,
-               $12, $12, $12
+               $12, $12, $12, $13
            )"#,
         &[
             &id,
@@ -251,6 +365,7 @@ pub(super) async fn insert_receipt(
             &receipt.reference,
             &receipt.note,
             &now,
+            &receipt.request_key,
         ],
     )
     .await?;

@@ -1,3 +1,4 @@
+use super::due::service_refund_cents;
 use super::ledger::{
     Account, NewInvoice, find_invoice, insert_invoice, insert_payment, lock_invoice,
 };
@@ -530,6 +531,9 @@ pub(super) async fn load_scoped_service_snapshot(
         .await?
         .get(0);
 
+    // Money given back is owed again.
+    let refunded_cents = service_refund_cents(tx, service_id).await?;
+
     Ok(Some(ScopedServiceSnapshot {
         id: row.get(0),
         clinic_id: row.get(1),
@@ -538,7 +542,7 @@ pub(super) async fn load_scoped_service_snapshot(
         service_name: row.get(4),
         target_summary: row.get(5),
         teeth: row.get(6),
-        remaining_collection_cents: (final_price_cents - collected_cents).max(0),
+        remaining_collection_cents: (final_price_cents - collected_cents + refunded_cents).max(0),
         remaining_invoice_cents: (final_price_cents - invoiced_cents).max(0),
         uninvoiced_allocated_cents,
         unlinked_allocation_ids,

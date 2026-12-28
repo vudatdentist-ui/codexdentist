@@ -1,6 +1,6 @@
 # Codexdentist Canonical Product Context
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 Status: ACTIVE / CANONICAL
 
 > This file replaces every previous product direction, refactor queue, migration-route plan, and architecture context. Git history is an archive, not an active instruction source. Do not revive an older plan merely because it appears in a previous commit, chat, issue, or deleted document.
@@ -15,7 +15,7 @@ When instructions disagree, use this order:
 4. `docs/OPERATIONS.md` for deploy, backup, restore, hosting, and runtime operations.
 5. Git history only to understand why something exists; history must not override the active context.
 
-The current baseline is the code on `main` after the August 2026 rollback. Treat that baseline as real implementation state. Previous frontend migration plans are cancelled unless explicitly reintroduced into this file.
+The current baseline is the code on `main`. Earlier frontend and server migration plans are finished or cancelled; do not reintroduce them unless this file does.
 
 ## 2. Product Definition
 
@@ -71,8 +71,9 @@ These rules survive every refactor and integration.
 
 - Receipt collection, allocation, invoice issuance, refund/void, credit/unallocated balance, and service progress semantics remain separate concepts.
 - Ledger mutations that depend on current balances remain transactionally safe; existing Serializable/concurrency guarantees and database constraints are preserved.
-- Appointment creation acquires transaction-scoped PostgreSQL advisory locks for
-  its organization/provider and optional chair in a fixed order, then reads
+- Appointment creation, moving and reviving a cancelled visit acquire transaction-scoped
+  PostgreSQL advisory locks for the organization's patient, provider and optional chair in
+  a fixed order, then read
   overlaps with a fresh ReadCommitted snapshot. This serializes competing resource
   reservations across clinics and preserves one winner plus a domain conflict.
   Broad Serializable predicate locks previously exhausted retries under unrelated
@@ -88,9 +89,11 @@ from the month's first day through today, excluding only `VOID` (including
 midnight. Custom report dates must be real UTC+7 calendar dates; invalid inputs
 retain their independent default fallback before range normalization.
 Refunds change Payments/paid balances, not this production value.
-Receivables retain full invoice history. Dashboard's daily cash collection sums
-gross Receipts by `receivedAt`, excluding `credit_balance` applications as Reports
-does; it is not refund-net cash flow. Financial totals follow the authorized
+Receivables retain full invoice history. What was collected is money kept, the same
+in Dashboard, Reports and Accounting: Receipts by `receivedAt` without `credit_balance`
+applications, less the cash refunds of the days they were paid out (`CASH_REFUNDS` in
+`billing/due.rs`). A refund is negative income of its own day, never a change to the day
+of the receipt. Financial totals follow the authorized
 clinics and selected chain, even when other clinic workspaces are unloaded.
 
 Financial adjustment decision (2026-11-05): receipt amounts and allocations remain
@@ -108,7 +111,11 @@ patient statement. The current schema has no refunded-receipt bucket: void after
 refund is explicitly unsupported and is rejected before mutation rather than
 creating spendable refunded money. Service-linked cash refunds are supported:
 the service allocation stays as the gross historical collection and the refund is
-the signed Payment, so the treatment keeps its attribution without new credit. Amount adjustment is limited to an unsettled, unallocated
+the signed Payment, so the treatment keeps its attribution without new credit. Refunded
+money is owed again: new money for the treatment settles its reopened invoice first, and
+money paid on the invoice of one treatment counts as collected for that treatment.
+A receipt carries the `requestKey` of its save, so a save sent again records it once.
+An unknown payment method is refused, never read as cash. Amount adjustment is limited to an unsettled, unallocated
 single-line invoice of quantity one. The refund form sends an intent tied to the
 invoice payment-ledger version; replay cannot create another negative Payment.
 Retained commission basis uses an immutable snapshot committed with generation,
@@ -117,6 +124,17 @@ linked to its reversal Payment. Transaction start timestamps do not establish
 commit order; no timestamp alone excuses a ledger mismatch. Keep that evidence with
 the financial ledger; commission validation covers all accruals rather than a
 1,000-record preview.
+
+### Stock
+
+- Treatment takes materials from its own clinic, the lot that expires first and never an expired one; stock does not go below zero, and treatment is never refused for it.
+- An item's quantity and the quantities of its lots change together (`inventory/stock.rs`). The unit cost is the weighted average of what is on hand.
+
+### Patients
+
+- `patientCode` is given by the database, unique in the organization, and never worked out from the record's id.
+- An edit names the version it was made from; a form opened before someone else's change is refused.
+- A medicine that shares a name or class with a medical alert (`contracts/drug-classes.json`) needs a written reason.
 
 ### Patient files and PHI
 
@@ -291,12 +309,10 @@ after terminal acknowledgement/expiry. The SMTP acknowledgement means accepted
 by the owned MTA, not proof of placement in an external inbox. Test-only services
 cannot satisfy production readiness.
 
-Production uses `NOTIFICATION_DELIVERY_MODE=owned-mail`. The cutover snapshots/restores current database/files first,
-requires no in-flight old-provider email and compares resolved Compose before
-recreating only the core service. Original Resend keys/configuration remain in private rollback custody.
+Production uses `NOTIFICATION_DELIVERY_MODE=owned-mail`.
 
-Durable private filesystem storage is deployed in `88a6244` (PR #97). Production writes to `local` on the private named
-volume, with optional R2/S3 support (`@aws-sdk/client-s3`) retained for existing objects.
+Production writes to `local` on the private named
+volume, with S3-compatible reads (`rust-api/src/object_storage.rs`) retained for existing objects.
 The implementation uses explicit `PATIENT_FILE_LOCAL_DURABLE=true`, an exact
 Linux mount outside the release, app UID ownership and mode 0700. Files are 0600;
 path traversal and directory/leaf symlinks fail closed. Existing R2 reads are
@@ -330,35 +346,8 @@ and go-live use the archived original bytes to verify this one historical varian
 any SQL edit, unrelated name or unknown checksum still fails. The production ledger
 and historical migration files remain unchanged. See issue #69.
 
-### Phase 0 — Reset Context And Enforcement
-
-**Objective**
-
-Remove stale product/refactor instructions and make repo tooling enforce only the active architecture direction.
-
-### Phase 1 — Extract The Application Boundary
-
-**Objective**
-
-Move reusable business mutation logic out of transport/UI code without changing business semantics.
-
-### Phase 2 — Integration Substrate And File Consistency
-
-**Objective**
-
-Provide tenant-scoped `IntegrationConnection` / `IntegrationCredential` storage and eliminate unmanaged-object failure modes in patient-file workflows (`PatientFileObjectStage`, `PatientFilePurgeManifest`).
-
-### Phase 5 — Native Dental Operations
-
-**Objective**
-
-Implement dental-specific workflows natively (lab cases, sterilization cycle/instrument traceability) following canonical tenant/clinic/audit rules.
-
-### Phase 7 — Release Hardening
-
-**Objective**
-
-Prove that the system remains safe to deploy, upgrade, back up and restore.
+Earlier phases (application boundary, integration storage, file consistency, native lab and
+sterilization, release hardening) are finished; their rules live in the sections above.
 
 ## 11. Architecture Guardrails
 

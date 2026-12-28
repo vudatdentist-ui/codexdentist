@@ -15,6 +15,7 @@ use time::PrimitiveDateTime;
 #[serde(rename_all = "camelCase")]
 pub struct FormsPatientOption {
     pub id: String,
+    pub patient_code: Option<String>,
     pub name: String,
     pub phone: String,
     pub clinic_id: String,
@@ -91,7 +92,7 @@ pub async fn forms_workspace(
 
     let patient_rows = db
         .query(
-            r#"SELECT p."id", p."fullName", p."phone", p."clinicId"
+            r#"SELECT p."id", p."fullName", p."phone", p."clinicId", p."patientCode"
                FROM "Patient" p
                WHERE p."organizationId" = $1
                  AND p."clinicId" = ANY($2)
@@ -105,6 +106,7 @@ pub async fn forms_workspace(
         .into_iter()
         .map(|row| FormsPatientOption {
             id: row.get(0),
+            patient_code: row.get(4),
             name: row.get(1),
             phone: row.get(2),
             clinic_id: row.get(3),

@@ -2,7 +2,7 @@ use super::compensation::{
     CompensationParticipants, CompensationRuleReference, ProgressForPay,
     calculate_service_progress_compensation, load_compensation_rule, record_compensation_accrual,
 };
-use super::materials::consume_service_materials;
+use super::materials::{MaterialUse, consume_service_materials};
 use crate::AppState;
 use crate::db::{
     AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
@@ -183,7 +183,8 @@ pub async fn record_journey_service_progress(
         None
     };
 
-    let now_p = to_utc_primitive(OffsetDateTime::now_utc());
+    let now = OffsetDateTime::now_utc();
+    let now_p = to_utc_primitive(now);
     let progress_event_id = generate_id("pevt_")?;
     let from_str = decimal_text(from_progress_percent);
     let to_str = decimal_text(to_progress_percent);
@@ -251,15 +252,18 @@ pub async fn record_journey_service_progress(
         if let Some(ref cat_id) = catalog_item_id {
             consume_service_materials(
                 &tx,
-                &auth.session.organization_id,
-                &service_clinic_id,
-                cat_id,
-                &service_code,
-                &service_name,
-                &progress_event_id,
-                progress_delta_percent,
-                &performed_by_id,
-                now_p,
+                MaterialUse {
+                    organization_id: &auth.session.organization_id,
+                    clinic_id: &service_clinic_id,
+                    catalog_item_id: cat_id,
+                    service_code: &service_code,
+                    service_name: &service_name,
+                    progress_event_id: &progress_event_id,
+                    from_percent: from_progress_percent,
+                    to_percent: to_progress_percent,
+                    performed_by_id: &performed_by_id,
+                },
+                now,
             )
             .await?;
         }

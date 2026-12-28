@@ -20,6 +20,7 @@ pub struct CrmWorkspaceQuery {
 #[serde(rename_all = "camelCase")]
 pub struct CrmPatientOption {
     pub id: String,
+    pub patient_code: Option<String>,
     pub name: String,
     pub phone: Option<String>,
     pub clinic_id: String,
@@ -93,7 +94,7 @@ pub async fn crm_workspace(
 
     let patient_rows = if let Some(ref pid) = patient_filter {
         db.query(
-            r#"SELECT "id", "fullName", "phone", "clinicId"
+            r#"SELECT "id", "fullName", "phone", "clinicId", "patientCode"
                FROM "Patient"
                WHERE "organizationId" = $1
                  AND "clinicId" = ANY($2)
@@ -104,7 +105,7 @@ pub async fn crm_workspace(
         .await?
     } else {
         db.query(
-            r#"SELECT "id", "fullName", "phone", "clinicId"
+            r#"SELECT "id", "fullName", "phone", "clinicId", "patientCode"
                FROM "Patient"
                WHERE "organizationId" = $1
                  AND "clinicId" = ANY($2)
@@ -118,6 +119,7 @@ pub async fn crm_workspace(
         .into_iter()
         .map(|r| CrmPatientOption {
             id: r.get(0),
+            patient_code: r.get(4),
             name: r.get(1),
             phone: Some(r.get::<_, String>(2)),
             clinic_id: r.get(3),

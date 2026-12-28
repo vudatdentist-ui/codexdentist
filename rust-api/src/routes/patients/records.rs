@@ -12,6 +12,7 @@ use crate::input::{
     required_text,
 };
 use crate::permissions::{ActionKey, ViewKey};
+use crate::phone::{self, STORED_PHONE};
 use crate::security::extract_client_ip;
 use crate::session::AuthContext;
 use axum::Json;
@@ -19,6 +20,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use time::format_description::well_known::Rfc3339;
 use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio_postgres::IsolationLevel;
 
@@ -57,6 +59,8 @@ pub struct CreatePatientRequest {
 #[serde(rename_all = "camelCase")]
 pub struct UpdatePatientRequest {
     pub patient_id: String,
+    /// `updatedAt` of the record the form was filled from.
+    pub expected_updated_at: Option<String>,
     pub clinic_id: String,
     pub full_name: String,
     pub phone: String,
@@ -103,11 +107,11 @@ pub async fn create_patient(
         MAX_NAME_LEN,
         "Patient full name is required.",
     )?;
-    let phone = required_text(
+    let phone = phone::normalize(&required_text(
         &payload.phone,
         MAX_PHONE_LEN,
         "Patient phone number is required.",
-    )?;
+    )?);
 
     require_clinic_access(&auth, &clinic_id)?;
 
@@ -178,10 +182,9 @@ pub async fn create_patient(
 
     let existing_phone = tx
         .query_opt(
-            r#"SELECT 1
-               FROM "Patient"
-               WHERE "organizationId" = $1
-                 AND "phone" = $2"#,
+            &format!(
+                r#"SELECT 1 FROM "Patient" WHERE "organizationId" = $1 AND {STORED_PHONE} = $2"#
+            ),
             &[org_id, &phone],
         )
         .await?;
@@ -299,11 +302,11 @@ pub async fn update_patient(
         MAX_NAME_LEN,
         "Patient full name is required.",
     )?;
-    let phone = required_text(
+    let phone = phone::normalize(&required_text(
         &payload.phone,
         MAX_PHONE_LEN,
         "Patient phone number is required.",
-    )?;
+    )?);
 
     require_clinic_access(&auth, &clinic_id)?;
 
@@ -335,6 +338,14 @@ pub async fn update_patient(
         "National ID is too long.",
     )?;
     let medical_alerts = normalize_medical_alerts(payload.medical_alerts)?;
+
+    let expected_updated_at = payload
+        .expected_updated_at
+        .as_deref()
+        .filter(|raw| !raw.trim().is_empty())
+        .map(|raw| OffsetDateTime::parse(raw.trim(), &Rfc3339))
+        .transpose()
+        .map_err(|_| ApiError::BadRequest("Invalid record version."))?;
 
     let org_id = &auth.session.organization_id;
     let accessible_clinics = &auth.accessible_clinic_ids;
@@ -378,7 +389,7 @@ pub async fn update_patient(
 
     let existing_patient = tx
         .query_opt(
-            r#"SELECT 1
+            r#"SELECT "updatedAt"
                FROM "Patient"
                WHERE "id" = $1
                  AND "organizationId" = $2
@@ -386,18 +397,23 @@ pub async fn update_patient(
                FOR UPDATE"#,
             &[&patient_id, org_id, accessible_clinics],
         )
-        .await?;
-    if existing_patient.is_none() {
-        return Err(ApiError::NotFound);
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    // The form holds every field. Saving one opened before somebody else's change would undo
+    // that change, a new allergy included.
+    let changed_at = existing_patient.get::<_, PrimitiveDateTime>(0).assume_utc();
+    if expected_updated_at.is_some_and(|expected| expected != changed_at) {
+        return Err(ApiError::Conflict(
+            "This patient record was changed by someone else. Reload it and try again.",
+        ));
     }
 
     let duplicate_phone = tx
         .query_opt(
-            r#"SELECT 1
-               FROM "Patient"
-               WHERE "organizationId" = $1
-                 AND "phone" = $2
-                 AND "id" <> $3"#,
+            &format!(
+                r#"SELECT 1 FROM "Patient"
+                   WHERE "organizationId" = $1 AND {STORED_PHONE} = $2 AND "id" <> $3"#
+            ),
             &[org_id, &phone, &patient_id],
         )
         .await?;

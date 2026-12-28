@@ -29,6 +29,7 @@ const MUTABLE_TREATMENT_ROLES: &[AppRole] = &[
 #[serde(rename_all = "camelCase")]
 pub struct TreatmentPatientOption {
     pub id: String,
+    pub patient_code: Option<String>,
     pub name: String,
     pub clinic_id: String,
 }
@@ -97,7 +98,7 @@ pub async fn treatment_workspace(
         &auth,
         now,
         patient_id,
-        r#"SELECT p."id", p."fullName", p."clinicId"
+        r#"SELECT p."id", p."fullName", p."clinicId", p."patientCode"
            FROM "Patient" p"#,
         None,
         r#"ORDER BY p."fullName" ASC"#,
@@ -112,6 +113,7 @@ pub async fn treatment_workspace(
             patient_ids.push(id.clone());
             TreatmentPatientOption {
                 id,
+                patient_code: row.get(3),
                 name: row.get(1),
                 clinic_id: row.get(2),
             }

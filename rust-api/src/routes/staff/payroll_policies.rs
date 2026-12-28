@@ -322,11 +322,12 @@ pub async fn import_payroll_policies(
             .get("insurance_percent")
             .and_then(|v| parse_percentage_str(v))
             .unwrap_or(0.0);
-        let other_deduction = row
-            .get("other_deduction_vnd")
-            .and_then(|v| parse_money_str(v).ok().flatten())
-            .unwrap_or(0.0)
-            .max(0.0);
+        let Ok(other_deduction) =
+            parse_money_str(row.get("other_deduction_vnd").map_or("", String::as_str))
+        else {
+            continue;
+        };
+        let other_deduction = other_deduction.unwrap_or(0.0).max(0.0);
 
         let Ok(role_overrides) =
             parse_overrides_json_str(row.get("role_overrides_json").map(String::as_str))

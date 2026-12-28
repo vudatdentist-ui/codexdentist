@@ -5,5 +5,6 @@ pub mod items;
 pub mod labels;
 pub mod movements;
 pub mod purchase_orders;
+pub mod stock;
 pub mod suppliers;
 pub mod workspace;

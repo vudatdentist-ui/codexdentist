@@ -1,7 +1,8 @@
 use super::invoices::{load_scoped_service_snapshot, service_invoice_description};
 use super::ledger::{
-    Account, NewAllocation, NewInvoice, NewReceipt, find_invoice, insert_allocation,
-    insert_invoice, insert_payment, insert_receipt, invoice_status, lock_invoice, set_invoice_paid,
+    Account, NewAllocation, NewInvoice, NewReceipt, find_invoice, find_repeated_receipt,
+    insert_allocation, insert_invoice, insert_payment, insert_receipt, invoice_status,
+    lock_invoice, lock_unpaid_service_invoices, set_invoice_paid, sole_line,
 };
 use crate::AppState;
 use crate::db::{
@@ -34,6 +35,7 @@ pub struct RecordPaymentRequest {
     pub invoice_no: String,
     pub amount: MoneyInput,
     pub method: Option<String>,
+    pub request_key: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -55,6 +57,7 @@ pub struct RecordServiceCollectionRequest {
     pub treatment_service_id: String,
     pub amount: Option<MoneyInput>,
     pub method: Option<String>,
+    pub request_key: Option<String>,
     pub reference: Option<String>,
 }
 
@@ -80,6 +83,7 @@ pub struct RecordPatientReceiptRequest {
     pub patient_id: String,
     pub amount: MoneyInput,
     pub method: Option<String>,
+    pub request_key: Option<String>,
     pub reference: Option<String>,
     pub note: Option<String>,
 }
@@ -113,6 +117,7 @@ pub async fn record_payment(
         return Err(ApiError::BadRequest("Payment amount must be positive."));
     }
     let method = parse_external_payment_method(payload.method.as_deref())?;
+    let request_key = parse_request_key(payload.request_key.as_deref())?;
 
     let org_id = &auth.session.organization_id;
     let client_ip = extract_client_ip(&headers, state.config.trusted_proxy);
@@ -135,6 +140,27 @@ pub async fn record_payment(
     let current = lock_invoice(&tx, &auth, &invoice.id).await?;
     if current.status == "VOID" {
         return Err(ApiError::NotFound);
+    }
+
+    if let Some(done) = find_repeated_receipt(
+        &tx,
+        org_id,
+        &invoice.patient_id,
+        request_key.as_deref(),
+        Some(amount_cents),
+    )
+    .await?
+    {
+        return Ok(Json(RecordPaymentResponse {
+            ok: true,
+            receipt_id: done.id,
+            receipt_no: done.no,
+            patient_id: invoice.patient_id,
+            invoice_no,
+            allocated_amount: cents_to_f64(done.allocated_cents),
+            unallocated_amount: cents_to_f64(done.unallocated_cents),
+            status: invoice_status(current.paid_cents, current.amount_cents),
+        }));
     }
 
     let balance_cents = (current.amount_cents - current.paid_cents).max(0);
@@ -162,6 +188,7 @@ pub async fn record_payment(
             method,
             reference: Some(&invoice_no),
             note: "Invoice payment",
+            request_key: request_key.as_deref(),
         },
         now,
     )
@@ -177,14 +204,15 @@ pub async fn record_payment(
             now,
         )
         .await?;
+        let line = sole_line(&tx, &invoice.id).await?;
         insert_allocation(
             &tx,
             account,
             NewAllocation {
                 receipt_id: &receipt.id,
                 invoice_id: Some(&invoice.id),
-                invoice_item_id: None,
-                treatment_service_id: None,
+                invoice_item_id: line.as_ref().map(|(item, _)| item.as_str()),
+                treatment_service_id: line.as_ref().map(|(_, service)| service.as_str()),
                 amount_cents: allocated_cents,
                 note: "Invoice payment",
             },
@@ -270,7 +298,8 @@ async fn record_service_collection(
         MAX_ID_LEN,
         "Treatment service ID is required.",
     )?;
-    let method = parse_receipt_method(payload.method.as_deref());
+    let method = parse_receipt_method(payload.method.as_deref())?;
+    let request_key = parse_request_key(payload.request_key.as_deref())?;
     let is_credit_balance = method == "credit_balance";
     let input_amount_cents = match payload.amount {
         Some(ref money) => Some(parse_money_cents(money)?),
@@ -315,6 +344,39 @@ async fn record_service_collection(
     )
     .await?;
 
+    if let Some(done) = find_repeated_receipt(
+        &tx,
+        org_id,
+        &patient_id,
+        request_key.as_deref(),
+        input_amount_cents,
+    )
+    .await?
+    {
+        let invoice = tx
+            .query_opt(
+                r#"SELECT i."id", i."invoiceNo"
+                   FROM "ReceiptAllocation" ra
+                   JOIN "Invoice" i ON i."id" = ra."invoiceId"
+                   WHERE ra."receiptId" = $1
+                   ORDER BY i."createdAt" DESC
+                   LIMIT 1"#,
+                &[&done.id],
+            )
+            .await?;
+        return Ok(Json(RecordServiceCollectionResponse {
+            ok: true,
+            receipt_id: done.id,
+            receipt_no: done.no,
+            patient_id,
+            created_invoice: issue_invoice && invoice.is_some(),
+            invoice_id: invoice.as_ref().map(|row| row.get(0)),
+            invoice_no: invoice.as_ref().map(|row| row.get(1)),
+            allocated_amount: cents_to_f64(done.allocated_cents),
+            unallocated_amount: cents_to_f64(done.unallocated_cents),
+        }));
+    }
+
     let snapshot =
         load_scoped_service_snapshot(&tx, org_id, accessible_clinics, &treatment_service_id)
             .await?
@@ -335,14 +397,29 @@ async fn record_service_collection(
         available_credit_cents,
         snapshot.remaining_collection_cents,
     )?;
-    let invoice_cents = amounts.allocated.min(snapshot.remaining_invoice_cents);
-    if issue_invoice && invoice_cents <= 0 {
+    // A refund leaves the invoice partly unpaid. New money for the treatment settles it first.
+    let mut settled = Vec::new();
+    let mut left_cents = amounts.allocated;
+    for reopened in lock_unpaid_service_invoices(&tx, org_id, &snapshot.id).await? {
+        let share = left_cents.min(reopened.amount_cents - reopened.paid_cents);
+        if share <= 0 {
+            break;
+        }
+        left_cents -= share;
+        settled.push((reopened, share));
+    }
+    let invoice_cents = if issue_invoice {
+        left_cents.min(snapshot.remaining_invoice_cents)
+    } else {
+        0
+    };
+    if issue_invoice && invoice_cents <= 0 && settled.is_empty() {
         return Err(ApiError::Conflict(
             "No invoiceable amount remaining for this service.",
         ));
     }
 
-    let invoice = if issue_invoice {
+    let invoice = if invoice_cents > 0 {
         let description = service_invoice_description(
             &snapshot.service_code,
             &snapshot.service_name,
@@ -376,32 +453,37 @@ async fn record_service_collection(
             } else {
                 "Service collection without invoice"
             },
+            request_key: request_key.as_deref(),
         },
         now,
     )
     .await?;
 
-    if amounts.allocated > 0 {
-        insert_allocation(
-            &tx,
-            account,
-            NewAllocation {
-                receipt_id: &receipt.id,
-                invoice_id: invoice.as_ref().map(|created| created.id.as_str()),
-                invoice_item_id: invoice.as_ref().map(|created| created.item_id.as_str()),
-                treatment_service_id: Some(&snapshot.id),
-                amount_cents: amounts.allocated,
-                note: if invoice.is_some() {
-                    "Collected and invoiced"
-                } else {
-                    "Collected for service"
-                },
-            },
-            now,
-        )
-        .await?;
+    for (reopened, share) in &settled {
+        let paid_cents = reopened.paid_cents + share;
+        let allocation = NewAllocation {
+            receipt_id: &receipt.id,
+            invoice_id: Some(&reopened.id),
+            invoice_item_id: Some(&reopened.item_id),
+            treatment_service_id: Some(&snapshot.id),
+            amount_cents: *share,
+            note: "Collected for service",
+        };
+        insert_allocation(&tx, account, allocation, now).await?;
+        insert_payment(&tx, &reopened.id, *share, method, Some(&receipt.no), now).await?;
+        let status = invoice_status(paid_cents, reopened.amount_cents);
+        set_invoice_paid(&tx, &reopened.id, paid_cents, status, now).await?;
     }
     if let Some(created) = &invoice {
+        let allocation = NewAllocation {
+            receipt_id: &receipt.id,
+            invoice_id: Some(&created.id),
+            invoice_item_id: Some(&created.item_id),
+            treatment_service_id: Some(&snapshot.id),
+            amount_cents: invoice_cents,
+            note: "Collected and invoiced",
+        };
+        insert_allocation(&tx, account, allocation, now).await?;
         insert_payment(
             &tx,
             &created.id,
@@ -411,6 +493,17 @@ async fn record_service_collection(
             now,
         )
         .await?;
+    }
+    if left_cents > invoice_cents {
+        let allocation = NewAllocation {
+            receipt_id: &receipt.id,
+            invoice_id: None,
+            invoice_item_id: None,
+            treatment_service_id: Some(&snapshot.id),
+            amount_cents: left_cents - invoice_cents,
+            note: "Collected for service",
+        };
+        insert_allocation(&tx, account, allocation, now).await?;
     }
     if is_credit_balance {
         take_patient_credit(&tx, account, amounts.allocated, now).await?;
@@ -436,6 +529,7 @@ async fn record_service_collection(
             metadata: Some(json!({
                 "receiptNo": receipt.no,
                 "invoiceNo": invoice.as_ref().map(|created| &created.no),
+                "settledInvoiceNos": settled.iter().map(|(reopened, _)| &reopened.no).collect::<Vec<_>>(),
                 "treatmentServiceId": snapshot.id,
                 "serviceCode": snapshot.service_code,
                 "method": method,
@@ -450,7 +544,13 @@ async fn record_service_collection(
     tx.commit().await?;
 
     let created_invoice = invoice.is_some();
-    let (invoice_id, invoice_no) = invoice.map(|created| (created.id, created.no)).unzip();
+    let (invoice_id, invoice_no) = invoice
+        .map(|created| (created.id, created.no))
+        .or_else(|| {
+            let (reopened, _) = settled.pop()?;
+            Some((reopened.id, reopened.no))
+        })
+        .unzip();
     Ok(Json(RecordServiceCollectionResponse {
         ok: true,
         receipt_id: receipt.id,
@@ -528,11 +628,8 @@ pub async fn record_patient_receipt(
     if amount_cents <= 0 {
         return Err(ApiError::BadRequest("Receipt amount must be positive."));
     }
-    let method = match payload.method.as_deref().map(str::trim) {
-        Some("card") => "card",
-        Some("bank_transfer") => "bank_transfer",
-        _ => "cash",
-    };
+    let method = parse_external_payment_method(payload.method.as_deref())?;
+    let request_key = parse_request_key(payload.request_key.as_deref())?;
     let reference = optional_text(
         payload.reference.as_deref(),
         MAX_REF_LEN,
@@ -564,6 +661,27 @@ pub async fn record_patient_receipt(
         .ok_or(ApiError::NotFound)?;
     let clinic_id: String = patient.get(1);
 
+    if let Some(done) = find_repeated_receipt(
+        &tx,
+        org_id,
+        &patient_id,
+        request_key.as_deref(),
+        Some(amount_cents),
+    )
+    .await?
+    {
+        return Ok((
+            StatusCode::CREATED,
+            Json(RecordPatientReceiptResponse {
+                ok: true,
+                receipt_id: done.id,
+                receipt_no: done.no,
+                patient_id,
+                amount: cents_to_f64(amount_cents),
+            }),
+        ));
+    }
+
     let account = Account {
         organization_id: org_id,
         clinic_id: &clinic_id,
@@ -579,6 +697,7 @@ pub async fn record_patient_receipt(
             method,
             reference: reference.as_deref(),
             note: note.as_deref().unwrap_or("Patient receipt to balance"),
+            request_key: request_key.as_deref(),
         },
         now,
     )
@@ -687,23 +806,27 @@ pub(super) async fn add_patient_credit(
     Ok(())
 }
 
-pub(super) fn parse_external_payment_method(raw: Option<&str>) -> ApiResult<&'static str> {
-    let trimmed = raw.map_or("cash", str::trim);
-    let candidate = if trimmed.is_empty() { "cash" } else { trimmed };
-    EXTERNAL_PAYMENT_METHODS
-        .iter()
-        .copied()
-        .find(|&m| m == candidate)
-        .ok_or(ApiError::BadRequest("Unsupported payment method."))
+fn parse_request_key(raw: Option<&str>) -> ApiResult<Option<String>> {
+    Ok(optional_text(raw, 128, "Request key is too long.")?.filter(|key| !key.is_empty()))
 }
 
-fn parse_receipt_method(raw: Option<&str>) -> &'static str {
-    let candidate = raw.map_or("cash", str::trim);
-    RECEIPT_METHODS
+/// Leaving the method out means cash. An unknown one is refused, never guessed.
+pub(super) fn parse_external_payment_method(raw: Option<&str>) -> ApiResult<&'static str> {
+    parse_method(raw, EXTERNAL_PAYMENT_METHODS)
+}
+
+fn parse_receipt_method(raw: Option<&str>) -> ApiResult<&'static str> {
+    parse_method(raw, RECEIPT_METHODS)
+}
+
+fn parse_method(raw: Option<&str>, allowed: &[&'static str]) -> ApiResult<&'static str> {
+    let trimmed = raw.map_or("cash", str::trim);
+    let candidate = if trimmed.is_empty() { "cash" } else { trimmed };
+    allowed
         .iter()
         .copied()
-        .find(|&m| m == candidate)
-        .unwrap_or("cash")
+        .find(|method| *method == candidate)
+        .ok_or(ApiError::BadRequest("Unsupported payment method."))
 }
 
 #[cfg(test)]

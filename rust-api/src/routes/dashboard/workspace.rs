@@ -4,6 +4,7 @@ use crate::db::to_utc_primitive;
 use crate::error::ApiResult;
 use crate::money::format_vnd;
 use crate::permissions::ViewKey;
+use crate::routes::billing::due::CASH_REFUNDS;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::State;
@@ -520,6 +521,18 @@ async fn load_collections_today(
         let amount: f64 = row.get(1);
         collected_today += amount;
         *collected_by_clinic.entry(cid).or_insert(0.0) += amount;
+    }
+
+    let refund_rows = db
+        .query(
+            CASH_REFUNDS,
+            &[org_id, clinic_ids, &day_start_p, &day_end_p],
+        )
+        .await?;
+    for row in refund_rows {
+        let amount: f64 = row.get(1);
+        collected_today -= amount;
+        *collected_by_clinic.entry(row.get(0)).or_insert(0.0) -= amount;
     }
 
     Ok((collected_by_clinic, collected_today, receipt_count))

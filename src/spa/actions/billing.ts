@@ -35,6 +35,7 @@ export async function createInvoiceAction(formData: FormData) {
 
 export async function recordPaymentAction(formData: FormData) {
   await runFormAction("/actions/billing/recordPaymentAction", formData, {
+    once: true,
     successNotice: "billing-payment-recorded",
     ...refusedAs("billing-invoice-not-found"),
   });
@@ -42,6 +43,7 @@ export async function recordPaymentAction(formData: FormData) {
 
 export async function recordServiceReceiptAction(formData: FormData) {
   await runFormAction("/actions/billing/recordServiceReceiptAction", formData, {
+    once: true,
     successNotice: "billing-service-receipt-recorded",
     ...refusedAs("billing-service-not-found"),
   });
@@ -49,6 +51,7 @@ export async function recordServiceReceiptAction(formData: FormData) {
 
 export async function recordServiceReceiptAndInvoiceAction(formData: FormData) {
   await runFormAction("/actions/billing/recordServiceReceiptAndInvoiceAction", formData, {
+    once: true,
     successNotice: "billing-service-receipt-invoiced",
     ...refusedAs("billing-service-not-found"),
   });
@@ -56,6 +59,7 @@ export async function recordServiceReceiptAndInvoiceAction(formData: FormData) {
 
 export async function recordPatientReceiptAction(formData: FormData) {
   await runFormAction("/actions/billing/recordPatientReceiptAction", formData, {
+    once: true,
     successNotice: "billing-patient-receipt-recorded",
     ...refusedAs("billing-patient-not-found"),
   });

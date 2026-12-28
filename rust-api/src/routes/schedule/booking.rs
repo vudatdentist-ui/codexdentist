@@ -176,45 +176,16 @@ pub async fn create_appointment(
 
     validate_booking_resources(&tx, org_id, &clinic_id, &provider_id, chair_id.as_deref()).await?;
 
-    let conflict = if let Some(ref cid) = chair_id {
-        tx.query_opt(
-            r#"SELECT a."id"
-               FROM "Appointment" a
-               JOIN "Clinic" c ON c."id" = a."clinicId"
-               WHERE c."organizationId" = $1
-                 AND a."status" NOT IN (
-                     'CANCELLED'::"AppointmentStatus",
-                     'NO_SHOW'::"AppointmentStatus"
-                 )
-                 AND a."startsAt" < $2
-                 AND a."endsAt" > $3
-                 AND (a."providerId" = $4 OR a."chairId" = $5)
-               LIMIT 1"#,
-            &[org_id, &ends_at_p, &starts_at_p, &provider_id, cid],
-        )
-        .await?
-    } else {
-        tx.query_opt(
-            r#"SELECT a."id"
-               FROM "Appointment" a
-               JOIN "Clinic" c ON c."id" = a."clinicId"
-               WHERE c."organizationId" = $1
-                 AND a."status" NOT IN (
-                     'CANCELLED'::"AppointmentStatus",
-                     'NO_SHOW'::"AppointmentStatus"
-                 )
-                 AND a."startsAt" < $2
-                 AND a."endsAt" > $3
-                 AND a."providerId" = $4
-               LIMIT 1"#,
-            &[org_id, &ends_at_p, &starts_at_p, &provider_id],
-        )
-        .await?
+    let slot = Slot {
+        starts_at: starts_at_p,
+        ends_at: ends_at_p,
+        provider_id: &provider_id,
+        chair_id: chair_id.as_deref(),
+        patient_id: &patient_id,
     };
-
-    if conflict.is_some() {
+    if slot.is_taken(&tx, org_id, None).await? {
         return Err(ApiError::Conflict(
-            "This provider or chair already has an overlapping appointment.",
+            "This patient, provider or chair already has an overlapping appointment.",
         ));
     }
 
@@ -307,6 +278,53 @@ pub async fn create_appointment(
             ends_at: ends_iso,
         }),
     ))
+}
+
+/// Who and what an appointment keeps occupied, and when.
+pub(super) struct Slot<'a> {
+    pub(super) starts_at: PrimitiveDateTime,
+    pub(super) ends_at: PrimitiveDateTime,
+    pub(super) provider_id: &'a str,
+    pub(super) chair_id: Option<&'a str>,
+    pub(super) patient_id: &'a str,
+}
+
+impl Slot<'_> {
+    /// Whether another appointment that still stands needs the same person or chair then.
+    pub(super) async fn is_taken(
+        &self,
+        tx: &tokio_postgres::Transaction<'_>,
+        org_id: &str,
+        own_appointment_id: Option<&str>,
+    ) -> ApiResult<bool> {
+        let other = tx
+            .query_opt(
+                r#"SELECT 1
+                   FROM "Appointment" a
+                   JOIN "Clinic" c ON c."id" = a."clinicId"
+                   WHERE c."organizationId" = $1
+                     AND a."id" IS DISTINCT FROM $2
+                     AND a."status" NOT IN (
+                         'CANCELLED'::"AppointmentStatus",
+                         'NO_SHOW'::"AppointmentStatus"
+                     )
+                     AND a."startsAt" < $3
+                     AND a."endsAt" > $4
+                     AND (a."providerId" = $5 OR a."chairId" = $6 OR a."patientId" = $7)
+                   LIMIT 1"#,
+                &[
+                    &org_id,
+                    &own_appointment_id,
+                    &self.ends_at,
+                    &self.starts_at,
+                    &self.provider_id,
+                    &self.chair_id,
+                    &self.patient_id,
+                ],
+            )
+            .await?;
+        Ok(other.is_some())
+    }
 }
 
 async fn validate_booking_resources(
@@ -493,25 +511,14 @@ pub async fn reschedule_appointment(
         ));
     }
     validate_booking_resources(&tx, org_id, &clinic_id, &provider_id, chair_id.as_deref()).await?;
-    let conflict = tx
-        .query_opt(
-            r#"SELECT 1 FROM "Appointment" a JOIN "Clinic" c ON c."id" = a."clinicId"
-           WHERE c."organizationId" = $1 AND a."id" <> $2
-             AND a."status" NOT IN ('CANCELLED', 'NO_SHOW')
-             AND a."startsAt" < $3 AND a."endsAt" > $4
-             AND (a."providerId" = $5 OR a."chairId" = $6 OR a."patientId" = $7) LIMIT 1"#,
-            &[
-                org_id,
-                &appointment_id,
-                &ends_at_p,
-                &starts_at_p,
-                &provider_id,
-                &chair_id,
-                &patient_id,
-            ],
-        )
-        .await?;
-    if conflict.is_some() {
+    let slot = Slot {
+        starts_at: starts_at_p,
+        ends_at: ends_at_p,
+        provider_id: &provider_id,
+        chair_id: chair_id.as_deref(),
+        patient_id: &patient_id,
+    };
+    if slot.is_taken(&tx, org_id, Some(&appointment_id)).await? {
         return Err(ApiError::Conflict("Overlapping appointment."));
     }
 

@@ -312,6 +312,18 @@ export function currentPathWithNotice(notice: string, extra?: Record<string, str
   return `${url.pathname}?${url.searchParams.toString()}`;
 }
 
+const unansweredRequests = new Map<string, string>();
+
+/** One key for one save. Sending the same thing again keeps the key until the server has answered,
+ * so a save whose answer got lost is not carried out twice. */
+function requestKeyFor(request: string): string {
+  const known = unansweredRequests.get(request);
+  if (known) return known;
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  unansweredRequests.set(request, key);
+  return key;
+}
+
 export type RunFormActionOptions<T = Record<string, unknown>> = FormPayloadOptions & {
   buildPayload?: (formData: FormData) => unknown;
   successRedirect?: string | ((data: T, formData: FormData) => string);
@@ -324,6 +336,8 @@ export type RunFormActionOptions<T = Record<string, unknown>> = FormPayloadOptio
   /** Notices for specific refusals, matched against the server's explanation. */
   messageNotices?: ReadonlyArray<readonly [RegExp, string]>;
   basePath?: string;
+  /** Money is recorded once, also when the save is sent again. */
+  once?: boolean;
 };
 
 /** The browser clears a form once its action ends, saved or not; a refused save keeps what was typed. */
@@ -354,9 +368,13 @@ export async function runFormAction<T = Record<string, unknown>>(
       : {};
 
   const files = formData ? attachedFiles(formData) : [];
+  const request = `${actionPath} ${JSON.stringify(payload)}`;
+  const body = options?.once ? { ...(payload as object), requestKey: requestKeyFor(request) } : payload;
   const result = files.length > 0
-    ? await postRustMultipart<T>(actionPath, withPayload(payload, files))
-    : await postRustAction<T>(actionPath, payload);
+    ? await postRustMultipart<T>(actionPath, withPayload(body, files))
+    : await postRustAction<T>(actionPath, body);
+  // 0 and the 5xx answers leave open whether the server saved it.
+  if (result.status > 0 && result.status < 500) unansweredRequests.delete(request);
 
   if (result.ok) {
     if (options?.successRedirect) {

@@ -231,6 +231,8 @@ model Organization {
   isDemo                         Boolean                         @default(false)
   demoExpiresAt                  DateTime?
   trialEndsAt                    DateTime?
+  /// The last number given out as a patient code, see "next_patient_code" in the database.
+  lastPatientNumber              Int?
   chains                         Chain[]
   clinics                        Clinic[]
   users                          User[]
@@ -595,6 +597,8 @@ model Patient {
   organization             Organization                @relation(fields: [organizationId], references: [id])
   clinicId                 String
   clinic                   Clinic                      @relation(fields: [clinicId], references: [id])
+  /// Given by the database when the patient is added.
+  patientCode              String?
   fullName                 String
   dateOfBirth              DateTime?
   phone                    String
@@ -639,6 +643,7 @@ model Patient {
   updatedAt                DateTime                    @updatedAt
 
   @@unique([organizationId, phone])
+  @@unique([organizationId, patientCode])
   @@unique([id, clinicId, organizationId])
 }
 
@@ -791,6 +796,7 @@ model Receipt {
   method                   String
   reference                String?
   note                     String?
+  requestKey               String?
   receivedAt               DateTime                  @default(now())
   allocations              ReceiptAllocation[]
   sourceCommissionAccruals SourceCommissionAccrual[]
@@ -798,6 +804,7 @@ model Receipt {
   updatedAt                DateTime                  @updatedAt
 
   @@unique([organizationId, receiptNo])
+  @@unique([organizationId, requestKey])
   @@index([clinicId, receivedAt])
   @@index([patientId, receivedAt])
 }
@@ -2425,6 +2432,9 @@ model AccountingEntry {
   sourceType                    String             @default("manual")
   sourceId                      String?
   locked                        Boolean            @default(false)
+  voidedAt                      DateTime?
+  voidedById                    String?
+  voidReason                    String?
   createdById                   String?
   createdBy                     User?              @relation("AccountingEntryCreator", fields: [createdById], references: [id])
   createdAt                     DateTime           @default(now())

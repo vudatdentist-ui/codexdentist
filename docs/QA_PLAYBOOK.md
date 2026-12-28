@@ -1,6 +1,6 @@
 # Codexdentist QA Playbook
 
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 Status: ACTIVE
 
 This playbook implements the closed-loop quality process defined in `docs/PROJECT_CONTEXT.md`:
@@ -176,7 +176,7 @@ For every changed command verify that the rule lives in one place in Rust, that 
 route can skip its permission or scope check, and that a job could run it without a
 screen. Then run the row of the matrix above.
 
-## 8. Native Dental Operations Gate
+## 6. Native Dental Operations Gate
 
 `operations-workspace-qa.mjs` runs under `browser:qa` on a disposable loopback
 app/database. It creates a lab case through delivery, creates an instrument and
@@ -197,13 +197,13 @@ For Lab/Sterilization or other native dental capabilities:
 
 Run tenant, action permission, data-integrity, smoke, and browser gates plus feature-specific tests.
 
-## 9. Release Hardening Gate
+## 7. Release Hardening Gate
 
 Before real patient data or a production release after migration batches: green `CI` and
 `Rust API CI` for the exact commit, then `npm run go-live:check` with the production settings
 and the restore drill in `docs/OPERATIONS.md` when migrations, storage or deployment changed.
 
-## 13. High-Risk Manual Regression Checks
+## 8. High-Risk Manual Regression Checks
 
 Automated tests do not replace these targeted observations when the corresponding workflow changes:
 
@@ -220,7 +220,7 @@ Automated tests do not replace these targeted observations when the correspondin
 - Patient portal shows only the linked patient's data and future actionable appointments.
 - Vietnamese operational copy renders without mojibake and critical layouts do not horizontally overflow at supported mobile widths.
 
-## 14. Audit Loop Record
+## 9. Audit Loop Record
 
 Do not create a permanent session log. For each phase/PR, the PR description or commit evidence should state succinctly:
 

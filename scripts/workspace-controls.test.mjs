@@ -29,7 +29,7 @@ test('operational modals cannot regress to unfocused div backdrops', () => {
     assert.ok(!source.includes('<SourceBadge'), `${path}: internal data-source labels are not product copy`);
     native += [...source.matchAll(/<OperationalDialog\b/g)].length;
   }
-  assert.equal(native, 36);
+  assert.equal(native, 37);
   assert.match(text('src/modules/schedule/AppointmentControls.tsx'), /<OperationalDialog label=\{title\}[^>]*[\s\S]*?action=\{rescheduleAppointmentAction\}/);
 });
 test('screens never speak about the machinery behind them, nor show broken Vietnamese', () => {

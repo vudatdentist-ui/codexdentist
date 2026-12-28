@@ -6,6 +6,7 @@ use crate::db::{AuditLogEntry, generate_id, to_utc_primitive, write_audit_log};
 use crate::error::{ApiError, ApiResult};
 use crate::permissions::{AppRole, RoleAssignment};
 use crate::routes::accounting::categories::ensure_accounting_categories;
+use crate::routes::services::categories::add_service_categories;
 use crate::security::extract_hostname;
 use crate::session::{
     AppSession, AppSessionClinic, SESSION_TTL_SECONDS, format_session_set_cookie,
@@ -404,6 +405,7 @@ async fn seed_bootstrap_defaults_tx(
     }
 
     ensure_accounting_categories(tx, org_id, now_p).await?;
+    add_service_categories(tx, org_id, now_p).await?;
 
     Ok(())
 }

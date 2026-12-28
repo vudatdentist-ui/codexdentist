@@ -90,7 +90,12 @@ pub(super) fn parse_money_str(raw: &str) -> ApiResult<Option<f64>> {
         } else {
             compact.replace(',', "")
         }
-    } else if compact.matches('.').count() > 1 {
+    } else if compact.matches('.').count() > 1
+        || compact
+            .split_once('.')
+            .is_some_and(|(_, tail)| tail.len() == 3)
+    {
+        // "500.000" is how five hundred thousand is written here.
         compact.replace('.', "")
     } else {
         compact

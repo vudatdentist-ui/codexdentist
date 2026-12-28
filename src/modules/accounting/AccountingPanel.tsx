@@ -9,6 +9,7 @@ import { useMemo, useState } from "react";
 import {
   createAccountingEntryAction,
   updateAccountingBudgetTargetAction,
+  voidAccountingEntryAction,
 } from "@/spa/actions/accounting";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import { MoneyInput } from "@/components/MoneyInput";
@@ -60,6 +61,7 @@ function workspaceMessageText(message: string | null | undefined, language: Lang
 
 function noticeText(notice: string | null, language: Language) {
   const notices: Record<string, Record<Language, string>> = {
+    "accounting-entry-voided": { vi: "Đã hủy bút toán. Bút toán và lý do vẫn được lưu trong nhật ký.", en: "Entry struck out. It stays in the audit log with its reason." },
     "accounting-entry-created": { vi: "\u0110\u00e3 l\u01b0u b\u00fat to\u00e1n k\u1ebf to\u00e1n.", en: "Accounting entry saved." },
     "accounting-budget-updated": { vi: "\u0110\u00e3 c\u1eadp nh\u1eadt ng\u00e2n s\u00e1ch m\u1ee5c ti\u00eau.", en: "Accounting budget target updated." },
     "accounting-denied": { vi: "Vai tr\u00f2 n\u00e0y kh\u00f4ng th\u1ec3 s\u1eeda d\u1eef li\u1ec7u k\u1ebf to\u00e1n.", en: "This role cannot change accounting records." },
@@ -139,6 +141,8 @@ export function AccountingPanel({
           method: "Phương thức",
           month: "Tháng",
           noCategory: "Chưa có danh mục phù hợp",
+          voidEntry: "Hủy bút toán",
+          voidReason: "Lý do",
           noEntries: "Chưa có bút toán trong tháng này",
           ledgerMore: "Đang hiện 80 bút toán mới nhất. Tìm kiếm hoặc lọc để xem bút toán cũ hơn.",
           occurredAt: "Ngày phát sinh",
@@ -188,6 +192,8 @@ export function AccountingPanel({
           method: "Method",
           month: "Month",
           noCategory: "No matching category",
+          voidEntry: "Strike out",
+          voidReason: "Reason",
           noEntries: "No entries this month",
           ledgerMore: "Showing the 80 latest entries. Search or filter to find an older one.",
           occurredAt: "Date",
@@ -215,6 +221,7 @@ export function AccountingPanel({
   const [ledgerKindFilter, setLedgerKindFilter] = useState("all");
   const [entryModalOpen, setEntryModalOpen] = useState(false);
   const [budgetModalOpen, setBudgetModalOpen] = useState(false);
+  const [voidingEntry, setVoidingEntry] = useState<AccountingEntrySummary | null>(null);
   const [accountingSection, setAccountingSection] = useState<"pnl" | "ledger" | "budget">("pnl");
   const canMutate = workspace?.canMutate ?? false;
   const periodMonth = workspace?.periodMonth ?? vietnamTodayDate().slice(0, 7);
@@ -446,7 +453,12 @@ export function AccountingPanel({
                       </a>
                     )}
                   </div>
-                  <StatusPill status={entry.kind} />
+                  <div className="accounting-entry-side">
+                    <StatusPill status={entry.kind} />
+                    {canMutate && entry.sourceType === "manual" && (
+                      <Button compact onClick={() => setVoidingEntry(entry)}>{labels.voidEntry}</Button>
+                    )}
+                  </div>
                 </div>
               ))
             ) : (
@@ -590,6 +602,36 @@ export function AccountingPanel({
                 <WalletCards size={16} />
                 {labels.save}
               </Button>
+            </div>
+          </form>
+        </OperationalDialog>
+      )}
+
+      {voidingEntry && (
+        <OperationalDialog label={labels.voidEntry} onClose={() => setVoidingEntry(null)}>
+          <form
+            action={voidAccountingEntryAction}
+            className="progress-modal"
+            onClick={(event) => event.stopPropagation()}
+            onSubmit={() => setVoidingEntry(null)}
+          >
+            <div className="progress-modal-header">
+              <h3>{labels.voidEntry}</h3>
+              <IconButton onClick={() => setVoidingEntry(null)} label={labels.close}>
+                <X size={18} />
+              </IconButton>
+            </div>
+            <p>{voidingEntry.description} · {formatVnd(voidingEntry.amount)}</p>
+            <input name="entryId" type="hidden" value={voidingEntry.id} />
+            <div className="staff-form">
+              <label className="patient-wide">
+                {labels.voidReason}
+                <input name="reason" maxLength={500} required />
+              </label>
+            </div>
+            <div className="progress-modal-actions">
+              <Button onClick={() => setVoidingEntry(null)}>{labels.close}</Button>
+              <Button variant="danger" type="submit">{labels.voidEntry}</Button>
             </div>
           </form>
         </OperationalDialog>
@@ -776,6 +818,7 @@ function scopedAccountingPercent(amount: number, base: number) {
 function accountingSourceLabel(sourceType: string, language: Language) {
   const labels: Record<string, { vi: string; en: string }> = {
     manual: { vi: "Nhập tay", en: "Manual" },
+    billing_refund: { vi: "Tự động từ hoàn tiền", en: "From refunds" },
     billing_receipt: { vi: "Tự động từ Billing", en: "From Billing" },
     payroll_run: { vi: "Tự động từ Payroll", en: "From Payroll" },
     purchase_order: { vi: "Tự động từ đơn mua hàng", en: "From purchase order" },
