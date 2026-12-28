@@ -245,7 +245,7 @@ Rules:
 
 ### Active integrations
 
-- **Offline bank transfer (VietQR)**: NAPAS VietQR payload/QR instructions in Settings and Billing; never proves payment and relies on manual Revenue reconciliation.
+- **Offline bank transfer (VietQR)**: each scope (clinic or whole organization) keeps up to 20 receiving accounts sealed in one credential envelope; answers to Settings show only bank name and last four characters. Billing sends an amount and a chosen account and gets a NAPAS VietQR code whose message names the invoice, or the patient code for an advance, never the patient. A clinic that turned transfers off does not fall back to the shared accounts. A code never proves payment and relies on manual Revenue reconciliation.
 - **Owned mail**: opt-in self-hosted TLS SMTP transport (`scripts/owned-mail`) behind the notification delivery abstraction, alongside Resend and webhook delivery.
 - **Patient file storage**: durable private filesystem storage, plus reads of older records in S3-compatible R2 storage, with `PatientFileObjectStage` and `PatientFilePurgeManifest`.
 

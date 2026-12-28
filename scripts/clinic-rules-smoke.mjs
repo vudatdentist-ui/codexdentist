@@ -178,8 +178,32 @@ try {
     expectStatus(code, 200, "a payment code");
     assert.equal(code.headers.get("cache-control"), "no-store");
     assert.ok(code.json.payload.includes("5406150000") && code.json.payload.includes(account.accountNumber) && code.json.bankAccountVerified === false);
-    assert.match(code.json.memo, /^CD [A-F0-9]{20}$/);
+    assert.equal(code.json.memo, `TT ${invoice.invoiceNo.replace(/[^A-Z0-9]/g, "")}`, "the message names the invoice, not the patient");
+    assert.ok(code.json.payload.includes(code.json.memo));
     assert.equal(JSON.stringify(await prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id }, include: { payments: true } })), before, "a code is not a payment");
+    // Several accounts: the clinic's own first, then the shared one; staff choose, and nothing else is ever answered.
+    expectStatus(await save(manager), 200, "the same account again");
+    expectStatus(await save(manager, { bankBin: "970452", accountNumber: "VQR0099887" }), 200, "a second account");
+    expectStatus(await save(owner, { clinicId: null, bankBin: "970416", accountNumber: "5566778899" }), 200, "a shared account");
+    const listed = (await call(`${url}/settings`, { cookie: manager.cookie })).json.connections;
+    assert.deepEqual(listed.map((c) => [c.clinicId, c.accounts.map((a) => [a.bankName, a.lastDigits])]),
+      [[clinicId, [["Vietcombank", "4556"], ["KienlongBank", "9887"]]]], "a clinic manager sees the clinic's accounts");
+    const all = (await qr(billing)).json;
+    assert.deepEqual(all.accounts.map((a) => a.lastDigits), ["4556", "9887", "8899"]);
+    assert.equal(all.accountId, all.accounts[0].id);
+    const second = (await qr(billing, { accountId: all.accounts[1].id })).json;
+    assert.ok(second.payload.includes("VQR0099887") && second.bankName === "KienlongBank" && !second.payload.includes(account.accountNumber));
+    expectStatus(await qr(billing, { accountId: "bacc_unknown" }), 409, "an account that is not there");
+    expectStatus(await save(billing, { action: "remove", accountId: all.accounts[1].id }), 403, "billing staff remove no account");
+    expectStatus(await save(manager, { action: "remove", accountId: all.accounts[2].id }), 404, "a shared account is not the clinic's to remove");
+    expectStatus(await save(manager, { action: "remove", accountId: all.accounts[1].id }), 200, "removed");
+    expectStatus(await qr(billing, { accountId: all.accounts[1].id }), 409, "a removed account is not used");
+    // Money without an invoice is an advance: any amount, named by the patient code.
+    const advance = await qr(billing, { invoiceNo: undefined, amount: 5000000 });
+    expectStatus(advance, 200, "an advance");
+    assert.match(advance.json.memo, /^TT PT\d{6}$/);
+    assert.equal(advance.json.balance, null);
+    expectStatus(await qr(stranger.owner, { invoiceNo: undefined }), 404, "another tenant's patient");
     expectStatus(await qr(null), 401, "signed out");
     for (const user of [dentist, patientUser]) expectStatus(await qr(user), 403, "no billing role");
     for (const user of [stranger.owner]) expectStatus(await qr(user), 404, "another tenant");
@@ -187,9 +211,13 @@ try {
     expectStatus(await qr(billing, {}, { origin: "https://evil.test" }), 403, "another site");
     for (const amount of [0, -1, 0.1, "100", 200001, 500000000]) assert.ok((await qr(billing, { amount })).status >= 400, `amount ${amount}`);
     expectStatus(await save(manager, { action: "disable" }), 200, "disabled");
-    expectStatus(await qr(billing), 409, "disabled");
+    expectStatus(await qr(billing), 409, "disabled, and the shared account does not step in");
     expectStatus(await save(manager, { action: "enable" }), 200, "enabled");
     expectStatus(await qr(billing), 200, "enabled again");
+    expectStatus(await save(manager, { action: "remove", accountId: all.accounts[0].id }), 200, "the last account of the clinic");
+    assert.deepEqual((await qr(billing)).json.accounts.map((a) => a.lastDigits), ["8899"], "a clinic without accounts uses the shared one");
+    const [left] = await prisma.$queryRaw`SELECT count(*)::int AS count FROM "IntegrationCredential" WHERE "organizationId" = ${organizationId}`;
+    assert.equal(left.count, 1, "nothing of a removed account is kept");
     await act(owner.cookie, "billing/voidInvoiceAction", { invoiceNo: invoice.invoiceNo, reason: "Rules" });
     assert.ok((await qr(billing)).status >= 400, "a void invoice asks for nothing");
     console.log("ok bank transfer codes");

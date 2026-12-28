@@ -554,7 +554,7 @@ fn target_to_teeth(target: &str) -> Vec<String> {
     }
 }
 
-fn patient_code_from_id(patient_id: &str) -> String {
+pub(crate) fn patient_code_from_id(patient_id: &str) -> String {
     let digits: String = patient_id
         .chars()
         .filter(|ch| ch.is_ascii_digit())

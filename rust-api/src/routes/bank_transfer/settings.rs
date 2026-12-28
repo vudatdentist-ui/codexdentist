@@ -1,3 +1,7 @@
+use super::accounts::{
+    BANK_TRANSFER_PROVIDER, BankAccountLabel, BankTransferAccount, MAX_ACCOUNTS, SavedAccount,
+    bank_bin, bank_names, load_accounts, to_secrets, validate_bank_transfer_account,
+};
 use super::vault::{VAULT_SECRET_REF, VaultScope, derive_vault_key, seal_integration_secrets};
 use crate::AppState;
 use crate::dates::iso_utc;
@@ -14,18 +18,7 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use time::{OffsetDateTime, PrimitiveDateTime};
-
-pub(super) const BANK_TRANSFER_PROVIDER: &str = "bank-transfer";
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BankTransferAccount {
-    pub bank_bin: String,
-    pub account_number: String,
-    pub recipient_name: String,
-}
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,6 +33,7 @@ pub struct BankTransferConnectionView {
     pub clinic_id: Option<String>,
     pub configured: bool,
     pub enabled: bool,
+    pub accounts: Vec<BankAccountLabel>,
     pub updated_at: String,
 }
 
@@ -49,6 +43,8 @@ pub struct BankTransferSettingsResponse {
     pub clinics: Vec<BankTransferClinicOption>,
     pub can_manage_organization: bool,
     pub is_demo: bool,
+    /// Bank names only: codes and numbers are not answered here.
+    pub banks: Vec<&'static str>,
     pub connections: Vec<BankTransferConnectionView>,
 }
 
@@ -57,6 +53,9 @@ pub struct BankTransferSettingsResponse {
 pub struct SaveBankTransferSettingsRequest {
     pub clinic_id: Option<String>,
     pub action: String,
+    pub account_id: Option<String>,
+    /// One of `banks`, or `bank_bin` for a bank that is not listed.
+    pub bank_name: Option<String>,
     pub bank_bin: Option<String>,
     pub account_number: Option<String>,
     pub recipient_name: Option<String>,
@@ -69,8 +68,9 @@ pub async fn get_bank_transfer_settings(
     auth: AuthContext,
 ) -> ApiResult<Json<BankTransferSettingsResponse>> {
     auth.require_action(ActionKey::SettingsManage)?;
+    let vault_key = derive_vault_key(state.config.auth_secret.as_str())?;
     let db = state.pool.get().await?;
-    let settings = load_bank_transfer_settings(&db, &auth).await?;
+    let settings = load_bank_transfer_settings(&db, &auth, &vault_key).await?;
     Ok(Json(settings))
 }
 
@@ -88,7 +88,7 @@ pub async fn save_bank_transfer_settings(
 
     let clinic_id = resolve_bank_transfer_scope(&auth, payload.clinic_id.as_deref())?;
     let action = payload.action.as_str();
-    if !matches!(action, "save" | "enable" | "disable") {
+    if !matches!(action, "save" | "remove" | "enable" | "disable") {
         return Err(ApiError::BadRequest("Invalid bank transfer action."));
     }
 
@@ -100,7 +100,12 @@ pub async fn save_bank_transfer_settings(
             ));
         }
         let candidate = BankTransferAccount {
-            bank_bin: payload.bank_bin.unwrap_or_default(),
+            bank_bin: payload
+                .bank_name
+                .as_deref()
+                .and_then(bank_bin)
+                .or(payload.bank_bin)
+                .unwrap_or_default(),
             account_number: payload.account_number.unwrap_or_default(),
             recipient_name: payload.recipient_name.unwrap_or_default(),
         };
@@ -160,6 +165,7 @@ pub async fn save_bank_transfer_settings(
         .await?;
 
     let existing_id: Option<String> = existing.as_ref().map(|r| r.get(0));
+    let existing_status: Option<String> = existing.as_ref().map(|r| r.get(1));
     let existing_secret_ref: Option<String> = existing.as_ref().and_then(|r| r.get(2));
     let existing_metadata: Option<Value> = existing.as_ref().map(|r| r.get(3));
 
@@ -169,10 +175,36 @@ pub async fn save_bank_transfer_settings(
         ));
     }
 
-    let next_status = if action == "disable" {
-        "DISABLED"
-    } else {
-        "ACTIVE"
+    let vault_key = derive_vault_key(state.config.auth_secret.as_str())?;
+    let next_accounts = match (&existing_id, account) {
+        (Some(id), Some(account)) => {
+            let saved =
+                match load_accounts(&tx, &vault_key, &auth.session.organization_id, id).await {
+                    // Sealed under a key that is gone: the clinic can only enter its account again.
+                    Err(ApiError::ServiceUnavailable) => Vec::new(),
+                    other => other?,
+                };
+            Some(with_account(saved, account)?)
+        }
+        (None, Some(account)) => Some(with_account(Vec::new(), account)?),
+        (Some(id), None) if action == "remove" => {
+            let mut saved =
+                load_accounts(&tx, &vault_key, &auth.session.organization_id, id).await?;
+            let count = saved.len();
+            saved.retain(|kept| Some(&kept.id) != payload.account_id.as_ref());
+            if saved.len() == count {
+                return Err(ApiError::NotFound);
+            }
+            Some(saved)
+        }
+        _ => None,
+    };
+    let emptied = next_accounts.as_ref().is_some_and(Vec::is_empty);
+
+    let next_status = match action {
+        "disable" => "DISABLED".to_owned(),
+        "remove" => existing_status.unwrap_or_else(|| "ACTIVE".to_owned()),
+        _ => "ACTIVE".to_owned(),
     };
     let capabilities = json!({
         "offlineInstructions": true,
@@ -188,6 +220,8 @@ pub async fn save_bank_transfer_settings(
     };
     let next_secret_ref = if saving {
         Some(VAULT_SECRET_REF.to_owned())
+    } else if emptied {
+        None
     } else {
         existing_secret_ref
     };
@@ -240,18 +274,20 @@ pub async fn save_bank_transfer_settings(
         new_id
     };
 
-    if let Some(ref acct) = account {
-        let mut secrets = BTreeMap::new();
-        secrets.insert("accountNumber".to_owned(), acct.account_number.clone());
-        secrets.insert("bankBin".to_owned(), acct.bank_bin.clone());
-        secrets.insert("recipientName".to_owned(), acct.recipient_name.clone());
-
+    if emptied {
+        tx.execute(
+            r#"DELETE FROM "IntegrationCredential"
+               WHERE "connectionId" = $1 AND "organizationId" = $2"#,
+            &[&connection_id, &auth.session.organization_id],
+        )
+        .await?;
+    } else if let Some(ref accounts) = next_accounts {
+        let secrets = to_secrets(accounts)?;
         let scope = VaultScope {
             organization_id: &auth.session.organization_id,
             connection_id: &connection_id,
             provider: BANK_TRANSFER_PROVIDER,
         };
-        let vault_key = derive_vault_key(state.config.auth_secret.as_str())?;
         let ciphertext = seal_integration_secrets(&vault_key, scope, &secrets)?;
 
         let saved = tx
@@ -299,6 +335,7 @@ pub async fn save_bank_transfer_settings(
 
     let audit_action = match action {
         "save" => "integration.bank_transfer_save",
+        "remove" => "integration.bank_transfer_remove",
         "enable" => "integration.bank_transfer_enable",
         _ => "integration.bank_transfer_disable",
     };
@@ -314,7 +351,8 @@ pub async fn save_bank_transfer_settings(
             ip_address: client_ip.as_deref(),
             metadata: Some(json!({
                 "clinicId": clinic_id,
-                "accountChanged": saving,
+                "accountChanged": next_accounts.is_some(),
+                "accountCount": next_accounts.as_ref().map(Vec::len),
                 "accountAutomaticallyVerified": false,
             })),
         },
@@ -323,13 +361,36 @@ pub async fn save_bank_transfer_settings(
 
     tx.commit().await?;
 
-    let settings = load_bank_transfer_settings(&db, &auth).await?;
+    let settings = load_bank_transfer_settings(&db, &auth, &vault_key).await?;
     Ok(Json(settings))
 }
 
+/// Adds an account, or corrects the recipient name of one that is already there.
+fn with_account(
+    mut accounts: Vec<SavedAccount>,
+    account: BankTransferAccount,
+) -> ApiResult<Vec<SavedAccount>> {
+    if let Some(same) = accounts.iter_mut().find(|saved| {
+        saved.account.bank_bin == account.bank_bin
+            && saved.account.account_number == account.account_number
+    }) {
+        same.account = account;
+        return Ok(accounts);
+    }
+    if accounts.len() >= MAX_ACCOUNTS {
+        return Err(ApiError::Conflict("Too many bank accounts."));
+    }
+    accounts.push(SavedAccount {
+        id: generate_id("bacc_")?,
+        account,
+    });
+    Ok(accounts)
+}
+
 async fn load_bank_transfer_settings(
-    db: &tokio_postgres::Client,
+    db: &deadpool_postgres::Client,
     auth: &AuthContext,
+    vault_key: &[u8; 32],
 ) -> ApiResult<BankTransferSettingsResponse> {
     let can_manage_org = can_use_all_clinics(auth.session.role_context());
     let clinics: Vec<BankTransferClinicOption> = auth
@@ -358,7 +419,7 @@ async fn load_bank_transfer_settings(
 
     let rows = db
         .query(
-            r#"SELECT "clinicId", "secretRef", "status", "updatedAt"
+            r#"SELECT "clinicId", "secretRef", "status", "updatedAt", "id"
                FROM "IntegrationConnection"
                WHERE "organizationId" = $1
                  AND "provider" = $2
@@ -382,7 +443,15 @@ async fn load_bank_transfer_settings(
         let secret_ref: Option<String> = row.get(1);
         let status: String = row.get(2);
         let updated_at: PrimitiveDateTime = row.get(3);
+        let id: String = row.get(4);
+        let accounts = match load_accounts(db, vault_key, &auth.session.organization_id, &id).await
+        {
+            // The page still opens, so the clinic can enter its account again.
+            Err(ApiError::ServiceUnavailable) => Vec::new(),
+            other => other?,
+        };
         connections.push(BankTransferConnectionView {
+            accounts: accounts.iter().map(SavedAccount::label).collect(),
             clinic_id,
             configured: secret_ref.as_deref() == Some(VAULT_SECRET_REF),
             enabled: status == "ACTIVE",
@@ -394,6 +463,7 @@ async fn load_bank_transfer_settings(
         clinics,
         can_manage_organization: can_manage_org,
         is_demo: auth.session.is_demo,
+        banks: bank_names(),
         connections,
     })
 }
@@ -432,24 +502,6 @@ fn resolve_bank_transfer_scope(
     }
 }
 
-pub fn validate_bank_transfer_account(account: &BankTransferAccount) -> ApiResult<()> {
-    let bin_ok =
-        account.bank_bin.len() == 6 && account.bank_bin.bytes().all(|b| b.is_ascii_digit());
-    let acct_ok = (1..=19).contains(&account.account_number.len())
-        && account.account_number.bytes().all(|b| b.is_ascii_digit());
-    let name_ok = !account.recipient_name.is_empty()
-        && account.recipient_name.trim() == account.recipient_name
-        && account.recipient_name.len() <= 200
-        && !account.recipient_name.chars().any(char::is_control);
-
-    if !(bin_ok && acct_ok && name_ok) {
-        return Err(ApiError::BadRequest(
-            "Valid 6-digit bank BIN, numeric account number, and recipient name are required.",
-        ));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -482,9 +534,43 @@ mod tests {
         assert!(create_bank_transfer_payload(&ok, 0, "CD 1234").is_err());
         assert!(create_bank_transfer_payload(&ok, MAX_BANK_TRANSFER_VND + 1, "CD 1234").is_err());
         assert!(create_bank_transfer_payload(&ok, 100_000, "lowercase-not-ok").is_err());
+        for (reference, memo) in [
+            ("INV-2026-002401", "TT INV2026002401"),
+            ("PT000042", "TT PT000042"),
+            ("hd-số 7", "TT HDS7"),
+            (
+                "A-VERY-LONG-REFERENCE-2026-0001",
+                "TT AVERYLONGREFERENCE2026",
+            ),
+        ] {
+            assert_eq!(build_bank_transfer_memo(reference), memo);
+            assert!(create_bank_transfer_payload(&ok, 100_000, memo).is_ok());
+        }
+    }
+
+    #[test]
+    fn the_same_account_is_corrected_and_another_is_added() {
+        let account = |number: &str, name: &str| BankTransferAccount {
+            bank_bin: "970436".to_owned(),
+            account_number: number.to_owned(),
+            recipient_name: name.to_owned(),
+        };
+        let one = with_account(Vec::new(), account("111", "Old")).unwrap();
+        let id = one[0].id.clone();
+        let one = with_account(one, account("111", "New")).unwrap();
         assert_eq!(
-            build_bank_transfer_memo("org_1", "inv_1").unwrap(),
-            "CD 58FD4282C14EA6A2C2CC"
+            (
+                one.len(),
+                &one[0].id,
+                one[0].account.recipient_name.as_str()
+            ),
+            (1, &id, "New")
         );
+        let mut many = with_account(one, account("222", "New")).unwrap();
+        assert_eq!(many.len(), 2);
+        for n in 3..=MAX_ACCOUNTS {
+            many = with_account(many, account(&format!("{n}{n}{n}"), "New")).unwrap();
+        }
+        assert!(with_account(many, account("999999", "New")).is_err());
     }
 }

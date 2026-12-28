@@ -32,6 +32,8 @@
 .error { color: #81233b; background: #fff0f2; border-color: #b53f5c; }
 .webhook { margin-top: 24px; padding-top: 8px; border-top: 1px solid var(--line, #dedfd4); }
 .dialog { width: min(680px, calc(100vw - 24px)); }
+/* The dialog opens inside an invoice row, whose own controls are narrow. */
+.dialog .payment .field :is(input, select) { width: 100%; max-width: none; flex: none; }
 .payment { display: grid; gap: 16px; }
 .payment p { margin-top: 0; }
 .invoice { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line, #dedfd4); }
@@ -41,10 +43,16 @@
 .orderTop { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .orderTop p { margin: 4px 0 0; color: var(--muted, #59655c); font-size: 12px; }
 .qr { display: block; width: min(100%, 256px); height: auto; margin: 0 auto; background: white; border: 1px solid var(--line, #dedfd4); }
+.code { display: grid; grid-template-columns: minmax(0, 256px) minmax(0, 1fr); align-items: center; gap: 12px 24px; }
+.code dl { display: grid; gap: 2px; margin: 0; overflow-wrap: anywhere; }
+.code dt { color: var(--muted, #59655c); font-size: 12px; }
+.code dd { margin: 0 0 8px; font-weight: 600; }
+.code .note { grid-column: 1 / -1; }
 .history { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .historyHeading { margin: 8px 0 0; font-size: 16px; font-weight: 600; }
 .payment .actions { margin: 0; }
 .payment .note, .payment .error, .payment .success { margin: 0; }
 .payment .note + .actions { margin-top: 12px; }
 @media (max-width: 700px) { .fields { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+@media (max-width: 560px) { .code { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .credentials { padding: 12px; } .actions > :is(button, a) { flex: 1 1 100%; } .order { padding: 12px; } .invoice { flex-direction: column; } }
