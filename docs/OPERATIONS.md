@@ -94,8 +94,15 @@ on the server beside the releases, never to this file. Never put a secret in eit
 ### Releasing one commit
 
 Production is one container of the image `deploy/Dockerfile.rust-standalone`, behind the
-server's proxy, on one named volume for patient files. **Merging to `main` does not
-deploy.** An operator releases one exact commit at a time:
+server's proxy, on one named volume for patient files. A job on the server follows `main`
+and does the steps below by itself once push CI passes. Commits that change nothing in the
+image are skipped, and a failed switch puts the old version back.
+
+**A new migration always waits for an operator**, who reads and rehearses it first. So does
+a commit that failed three times, a running version that is not in the history of `main`,
+and a switch that was interrupted. When the Dockerfile copies a new path, add that path to
+the list the job watches, or changes to it are skipped. Either way, one exact commit is
+released at a time:
 
 1. Require successful push CI (`CI` and `Rust API CI`) for that SHA on `main`.
 2. Compare `prisma/migrations` with the running revision. Starting the container never
