@@ -2,7 +2,7 @@ import {
   Odontogram,
   type OdontogramData,
 } from "codexdentist-odontogram";
-import { ChevronRight, Copy, Ellipsis, Trash2 } from "lucide-react";
+import { Copy, Ellipsis, Trash2 } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -555,9 +555,8 @@ export function PatientOdontogramEditor({
             : "Treatment odontogram stages"
         }
       >
-        {odontogramStages.map((stage, index) => (
+        {odontogramStages.map((stage) => (
           <div className="odontogram-stage-step" key={stage}>
-            {index > 0 ? <ChevronRight aria-hidden="true" size={16} /> : null}
             <button
               aria-selected={activeStage === stage}
               className={activeStage === stage ? "active" : undefined}
@@ -565,9 +564,9 @@ export function PatientOdontogramEditor({
               disabled={stage !== "INITIAL" && !hasInitialStage}
               onClick={() => switchStage(stage)}
               role="tab"
+              title={stageDescriptions[language][stage]}
               type="button"
             >
-              <span>{index + 1}</span>
               {stageLabels[language][stage]}
             </button>
           </div>
@@ -575,10 +574,6 @@ export function PatientOdontogramEditor({
       </div>
 
       <div className="odontogram-stage-context" data-stage={activeStage.toLowerCase()}>
-        <div>
-          <strong>{stageLabels[language][activeStage]}</strong>
-          <span>{stageDescriptions[language][activeStage]}</span>
-        </div>
         <div className="odontogram-stage-actions">
           {activeStage !== "INITIAL" && previousSnapshot ? (
             <div className="odontogram-stage-difference">

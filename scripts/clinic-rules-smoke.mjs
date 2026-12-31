@@ -30,6 +30,26 @@ try {
   const otherPatient = await addPatient({ clinicId: otherClinicId });
   const strangerPatient = await stranger.addPatient();
 
+  // What to watch for before a patient sits down: today's patients only, and only for whoever may open their records.
+  {
+    const now = new Date(), later = new Date(now.getTime() + 30 * 60_000);
+    const [allergic, elsewhere] = [await addPatient({ medicalAlerts: ["Penicillin"], dateOfBirth: new Date("1990-01-02T00:00:00Z") }), await addPatient({ clinicId: otherClinicId, medicalAlerts: ["Latex"] })];
+    for (const [who, where] of [[allergic, clinicId], [elsewhere, otherClinicId]])
+      await prisma.appointment.create({ data: { clinicId: where, patientId: who.id, providerId: dentist.id, startsAt: now, endsAt: later, status: "CONFIRMED", reason: "Synthetic" } });
+    const cautions = async (cookie, query = "") => (await workspace(cookie, `schedule${query}`)).json.cautionsByPatient;
+    const seen = await cautions(dentist.cookie);
+    assert.deepEqual(seen[allergic.id].alerts, ["Penicillin"]);
+    assert.ok(seen[allergic.id].age >= 36);
+    assert.equal(seen[elsewhere.id], undefined, "a clinic this person may not enter");
+    assert.equal(seen[patient.id], undefined, "a patient who does not come today");
+    assert.deepEqual((await cautions(owner.cookie))[elsewhere.id].alerts, ["Latex"]);
+    assert.equal(await cautions(owner.cookie, `?patientId=${allergic.id}`), undefined, "one patient's schedule carries nobody's cautions");
+    const mayOpenRecords = (await call("/api/v1/workspaces/patients", { cookie: billing.cookie })).status < 300;
+    assert.equal((await cautions(billing.cookie)) !== undefined, mayOpenRecords, "cautions follow the right to open records");
+    await prisma.appointment.deleteMany({ where: { patientId: { in: [allergic.id, elsewhere.id] } } });
+    console.log("ok cautions stay with the people who may read them");
+  }
+
   // Scheduling: one person, one chair, one moment.
   {
     const chairs = await together(4, (index) => prisma.chair.create({ data: { clinicId, name: `Chair ${index}` } }));

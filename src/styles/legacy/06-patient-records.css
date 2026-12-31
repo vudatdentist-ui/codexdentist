@@ -272,28 +272,6 @@
   font-weight: 600;
 }
 
-.appointment-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.appointment-actions button {
-  border: 1px solid var(--line);
-  min-height: 28px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.appointment-actions .danger-link {
-  color: var(--rose);
-  background: var(--rose-soft);
-  border-color: var(--rose);
-}
-
 .table-row {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) 120px 120px;

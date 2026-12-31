@@ -1,9 +1,9 @@
 import { patientCodeFor, patientGenderLabel, patientLeadSourceOptions } from "@/lib/patient-presentation";
 
 
-import { Button, EmptyState, IconButton, OperationalDialog, PanelHeader, WorkspaceNotice } from "@/shared/ui";
+import { Button, DataTable, EmptyState, IconButton, OperationalDialog, WorkspaceNotice } from "@/shared/ui";
 
-import { ArrowRight, CalendarDays, CreditCard, SquarePen, UserRoundPlus, UsersRound, X } from "lucide-react";
+import { CalendarDays, CreditCard, SquarePen, UserRoundPlus, UsersRound, X } from "lucide-react";
 import Link from "@/shared/navigation/Link";
 import { useRouter, useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -222,11 +222,10 @@ export function PatientsPanel({
 
   return (
     <section className="view-stack">
-      {selectedPatient ? null : <PatientDirectoryTabs active="list" permittedViews={permittedViews} />}
-
       <WorkspaceNotice message={workspaceMessageText(patientWorkspace?.message, language)} notice={notice}/>
 
-      <div className="service-action-row">
+      {selectedPatient ? null : <div className="directory-head">
+        <PatientDirectoryTabs active="list" permittedViews={permittedViews} />
         <Button
           variant="primary"
           disabled={!canMutate}
@@ -239,7 +238,7 @@ export function PatientsPanel({
           <UserRoundPlus size={16} aria-hidden="true" />
           {text.createPatient}
         </Button>
-      </div>
+      </div>}
 
       {createPatientModalOpen && (
         <OperationalDialog label={text.newPatient} onClose={closeCreatePatientModal}>
@@ -371,54 +370,38 @@ export function PatientsPanel({
       )}
 
       {selectedPatient ? (
-        <div ref={patientDetailRef}>
-          <PatientRecordHeader
-            active="overview"
-            amountDue={amountDueByPatient ? amountDueByPatient[selectedPatient.id] ?? 0 : undefined}
-            clinicName={visibleClinics.find((clinic) => clinic.id === selectedPatient.clinicId)?.name}
-            patient={selectedPatient}
-            permittedViews={permittedViews}
-          />
-        </div>
+        <PatientRecordHeader
+          active="overview"
+          amountDue={amountDueByPatient ? amountDueByPatient[selectedPatient.id] ?? 0 : undefined}
+          clinicName={visibleClinics.find((clinic) => clinic.id === selectedPatient.clinicId)?.name}
+          patient={selectedPatient}
+          permittedViews={permittedViews}
+        />
       ) : null}
 
-      <section className={selectedPatient ? "content-grid patient-layout has-record" : "content-grid patient-layout"}>
-        <section className="panel">
-          <PanelHeader icon={UsersRound} title={text.patientRegistry} action={String(operationalPatients.length)} />
-          <div className="table-list">
-            {operationalPatients.length > 0 ? (
-              operationalPatients.map((patient) => (
-                <button
-                  className={
-                    selectedPatient?.id === patient.id ? "table-row active" : "table-row"
-                  }
-                  key={patient.id}
-                  aria-pressed={selectedPatient?.id === patient.id}
-                  onClick={() => selectPatient(patient.id)}
-                  type="button"
-                >
-                  <span>
-                    <strong>{patient.name}</strong>
-                    <small>
-                      {patientCodeFor(patient)} · {patient.phone} · {patient.city}
-                    </small>
-                  </span>
-                  <span>{patientVisitLabel(patient.nextVisit, language)}</span>
-                  {amountDueByPatient && (
-                    <span className="patient-list-balance">
-                      {text.amountDue}: {formatVnd(amountDueByPatient[patient.id] ?? 0)}
-                    </span>
-                  )}
-                </button>
-              ))
-            ) : (
-              <EmptyState label={text.empty} />
-            )}
-          </div>
-        </section>
+      <section ref={patientDetailRef} className={selectedPatient ? "content-grid patient-layout has-record" : "content-grid patient-layout"}>
+        {selectedPatient ? null : <section className="panel" aria-label={text.patientRegistry}>
+          <DataTable
+            caption={text.patientRegistry}
+            empty={text.empty}
+            language={language}
+            pageSize={60}
+            rowKey={(patient) => patient.id}
+            rows={operationalPatients}
+            columns={[
+              { key: "name", header: text.fullName, cell: (patient) => <button className="row-link" type="button" onClick={() => selectPatient(patient.id)}>{patient.name}</button> },
+              { key: "code", header: language === "vi" ? "Mã hồ sơ" : "Record", cell: patientCodeFor },
+              { key: "phone", header: text.phone, cell: (patient) => patient.phone },
+              { key: "last", header: text.lastVisit, cell: (patient) => patient.lastVisit ? patientVisitLabel(patient.lastVisit, language) : text.unknown },
+              { key: "next", header: text.nextVisit, cell: (patient) => patientVisitLabel(patient.nextVisit, language) },
+              ...(amountDueByPatient ? [{ key: "due", header: text.amountDue, align: "end" as const, cell: (patient: Patient) => { const due = amountDueByPatient[patient.id] ?? 0; return due > 0 ? <strong>{formatVnd(due)}</strong> : formatVnd(due); } }] : []),
+            ]}
+          />
+        </section>}
 
         <section
           className="panel patient-card"
+          hidden={!selectedPatient}
           key={selectedPatient?.id ?? "empty"}
         >
           {selectedPatient ? (
@@ -470,7 +453,7 @@ export function PatientsPanel({
                     className="primary-button"
                     href={`/journey?patientId=${encodeURIComponent(selectedPatient.id)}`}
                   >
-                    {text.openJourney}<ArrowRight size={16} aria-hidden="true" />
+                    {text.openJourney}
                   </Link>
                   {permittedViews.has("billing") ? <Link
                     className="secondary-button"

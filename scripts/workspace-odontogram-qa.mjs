@@ -22,7 +22,7 @@ try {
     password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!',
     evidencePath: `${output}/login-failure` });
   await page.goto(`${baseUrl}/patients`, { waitUntil: 'networkidle' });
-  await page.locator('.patient-layout .table-row').first().click();
+  await page.locator('.patient-layout .row-link').first().click();
   await page.waitForURL(url => Boolean(url.searchParams.get('patientId')));
   const patientId = new URL(page.url()).searchParams.get('patientId');
   await page.goto(`${baseUrl}/journey?patientId=${encodeURIComponent(patientId)}#chart-odontogram`, { waitUntil: 'networkidle' });
@@ -91,7 +91,8 @@ try {
     const none = editor.getByRole('button', { name: 'B\u1ecf ch\u1ecdn t\u1ea5t c\u1ea3', exact: true });
     if (await none.count()) await none.click();
     const symbol = async (group, id) => { await editor.locator(`[data-group=${group}]`).click(); const button = editor.locator(`[data-marker=${id}]`); if (await button.getAttribute('aria-pressed') !== 'true') await button.click(); };
-    const saved = () => page.waitForResponse(response => response.url().endsWith('/savePatientOdontogramAction') && response.ok());
+    // A step that fails before its answer comes must still reach the report.
+    const saved = () => { const answer = page.waitForResponse(response => response.url().endsWith('/savePatientOdontogramAction') && response.ok()); answer.catch(() => {}); return answer; };
     await editor.locator('[data-fdi="26"]').click();
     let stored = saved();
     await symbol('gum', 'furcation');

@@ -30,62 +30,55 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: "Phudu";
-  src: url("/fonts/phudu-600.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-}
 
 :root {
-  /* Phudu is Vietnamese signboard lettering: names, titles and figures. Archivo carries everything else. */
+  /* One typeface for everything; rank is made with size and weight. */
   --font-body: "Archivo";
-  --font-editorial: "Phudu";
-  /* The clinic is lime-washed: pale green walls, dark green woodwork. Pink belongs to the mouth and nowhere else. */
-  --page: #dce6de;
+  /* White paper and grey rules. Green marks what can be pressed and where one is; the other colours are states. */
+  --page: #ffffff;
   --gum: #ecc7be;
   --gum-deep: #d99e94;
-  --mouth: #2f5148;
-  --on-mouth: #dbe8e0;
+  --mouth: #eaf0ed;
+  --on-mouth: #17231e;
   --bg: var(--page);
-  --brand-canvas: #fdfefc;
-  --brand-canvas-strong: #e8f0ea;
-  --brand-line: #d5e0d8;
-  --surface: #fdfefc;
+  --brand-canvas: #ffffff;
+  --brand-canvas-strong: #f0f4f2;
+  --brand-line: #e2e7e4;
+  --surface: #ffffff;
   --surface-raised: #ffffff;
-  --surface-muted: #f2f6f3;
-  --surface-tint: #e8f0ea;
-  --soft: #e8f0ea;
-  --line: #d5e0d8;
-  --line-strong: #6b8577;
-  --ink: #24423b;
-  --ink-soft: #35594f;
-  --on-ink: #d3e2d8;
-  --muted: #4c655d;
-  --subtle: #4c655d;
-  --teal: #24423b;
-  --teal-strong: #24423b;
-  --teal-soft: #e8f0ea;
+  --surface-muted: #f6f8f7;
+  --surface-tint: #eef3f0;
+  --soft: #eef3f0;
+  --line: #e2e7e4;
+  --line-strong: #b7c1bb;
+  --ink: #17231e;
+  --ink-soft: #33423c;
+  --on-ink: #dfe7e3;
+  --muted: #5a6862;
+  --subtle: #5a6862;
+  --teal: #1f6150;
+  --teal-strong: #174c3f;
+  --teal-soft: #e6efeb;
   /* Blue is done, red needs somebody, yellow is under way. Solid red is kept for the one thing to do next. */
-  --blue: #1f628f;
-  --blue-soft: #d6e6f0;
-  --green: #1c5a84;
-  --green-soft: #d6e6f0;
-  --amber: #6f4a0c;
-  --amber-soft: #f3e4b3;
-  --rose: #a8402f;
-  --rose-soft: #f6ddd6;
+  --blue: #1f62a3;
+  --blue-soft: #e4eef8;
+  --green: #23794f;
+  --green-soft: #e2f1e8;
+  --amber: #855600;
+  --amber-soft: #fbf0d0;
+  --rose: #b2321f;
+  --rose-soft: #fbe8e3;
   --violet: #5f4d80;
-  --violet-soft: #e5dff0;
-  --mark-done: #9dc0dd;
-  --mark-waits: #e3c266;
-  --wall: 8px;
-  --radius: 0px;
-  --radius-sm: 0px;
+  --violet-soft: #eee9f5;
+  --mark-done: #23794f;
+  --mark-waits: #d59a1c;
+  --rail-ground: #1b3a32;
+  --rail-ink: #cfe0d8;
+  --radius: 6px;
+  --radius-sm: 6px;
   --shadow: none;
   --shadow-raised: none;
-  --focus-ring: 0 0 0 3px #1f628f;
+  --focus-ring: 0 0 0 2px #1f62a3;
 }
 
 * {
@@ -653,15 +646,16 @@ h2 {
   border: 2px solid var(--bg);
   color: #fff;
   display: inline-flex;
-  font-size: 13px;
+  border-radius: 10px;
+  font-size: 11.5px;
   font-weight: 600;
   height: 19px;
   justify-content: center;
   min-width: 19px;
-  padding: 0 5px;
+  padding: 0 4px;
   position: absolute;
-  right: -7px;
-  top: -7px;
+  right: 1px;
+  top: 1px;
 }
 
 .notification-list-toolbar,
@@ -672,27 +666,28 @@ h2 {
 }
 
 .notification-tabs {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  display: grid;
-  gap: 4px;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding: 4px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .notification-tabs button {
   background: transparent;
   border: 0;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  min-height: 32px;
-  padding: 0 6px;
+  flex: none;
+  font-size: 14px;
+  font-weight: 500;
+  min-height: 40px;
+  padding: 0;
 }
 
 .notification-tabs button.active {
-  background: var(--ink);
-  color: #fff;
+  box-shadow: inset 0 -2px var(--teal);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .notification-list-toolbar {

@@ -1,10 +1,4 @@
 /* Bound the new workspace chrome against full-width legacy mobile action rules. */
-.app-shell .workspace-utility-bar .topbar-actions {
-  width: auto;
-  flex: 0 0 auto;
-  align-items: center;
-  min-width: 0;
-}
 .app-shell .workspace-utility-bar .language-switch {
   display: inline-flex;
   width: auto;
@@ -19,15 +13,12 @@
   width: auto;
   flex: 0 0 auto;
 }
-.workspace-utility-bar .workspace-organization {
-  min-width: 0;
-  flex: 1 1 auto;
-}
 .story-notifications .notification-tabs { margin-bottom: 14px; }
 .login-shell .forgot-password-panel summary { color: var(--teal-strong); }
 
 /* The direct-receipt form predates the shared field selectors. */
-.app-shell .billing-balance-form { margin-top: 18px; }
+/* Money is typed here all day, often on a tablet at the desk. */
+.app-shell .billing-balance-form { --field-height: 44px; margin-top: 18px; }
 .app-shell .billing-balance-form label { font-size: 13px; font-weight: 500; color: var(--muted); }
 .app-shell .billing-balance-form input:not([type="hidden"]),
 .app-shell .billing-balance-form select {
@@ -41,14 +32,12 @@
   font-size: 14px;
 }
 
-/* These older section navigations still use native buttons. Keep their visual
-   hierarchy consistent with the shared tabs without altering selection logic. */
+/* These older section navigations still use native buttons and read like the shared tabs. */
 .app-shell :is(.accounting-section-tabs, .crm-section-tabs, .forms-section-tabs, .learning-section-tabs, .inventory-section-tabs, .service-config-tabs) {
-  display: flex; flex-wrap: nowrap; gap: 0; min-width: 0; max-width: 100%; overflow-x: auto; padding: 0; border: 0; background: transparent; scrollbar-width: none;
+  display: flex; flex-wrap: nowrap; gap: 0; min-width: 0; max-width: 100%; overflow-x: auto; padding: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; scrollbar-width: none;
 }
-.app-shell .view-stack > :is(.accounting-section-tabs, .crm-section-tabs, .forms-section-tabs, .learning-section-tabs, .inventory-section-tabs):has(+ :is(.panel, .content-grid)) { margin-bottom: -24px; }
 .app-shell :is(.accounting-section-tabs, .crm-section-tabs, .forms-section-tabs, .learning-section-tabs, .inventory-section-tabs, .service-config-tabs) > button {
-  flex: 0 0 auto; min-height: 46px; padding: 10px 18px; border: 0; background: transparent; color: var(--ink); font-size: 15px; font-weight: 600; white-space: nowrap;
+  flex: 0 0 auto; gap: 8px; min-height: 42px; margin-right: 24px; padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap;
 }
-.app-shell :is(.accounting-section-tabs, .crm-section-tabs, .forms-section-tabs, .learning-section-tabs, .inventory-section-tabs, .service-config-tabs) > button:is(.active, [aria-selected="true"]) { background: var(--ink); color: var(--surface); }
+.app-shell :is(.accounting-section-tabs, .crm-section-tabs, .forms-section-tabs, .learning-section-tabs, .inventory-section-tabs, .service-config-tabs) > button:is(.active, [aria-selected="true"]) { background: transparent; box-shadow: inset 0 -2px var(--teal); color: var(--ink); }
 .app-shell :is(.accounting-section-tabs, .crm-section-tabs, .forms-section-tabs, .learning-section-tabs, .inventory-section-tabs) > button > span { min-width: 0; padding: 0; background: transparent; color: inherit; font-weight: 500; font-variant-numeric: tabular-nums; }

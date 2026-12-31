@@ -23,11 +23,6 @@ const assets = [
     url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTT0zRp8A.ttf",
     sha256: "bed60488c2f5c0b24e01d931760b6f3e9a82619dcd081ed9bff643d9f4fd9e3d",
   },
-  {
-    file: "phudu-600.ttf",
-    url: "https://fonts.gstatic.com/s/phudu/v6/0FlJVPSHk0ya-7OUeO_U-Lwm7PkKa2vUSw.ttf",
-    sha256: "0ea48e02098a523193cb8ddcc06a3079c9bf825af68c6a4864d5a51b48678d14",
-  },
 ];
 
 const directory = fileURLToPath(new URL("../public/fonts/", import.meta.url));

@@ -197,14 +197,21 @@ tables, empty states, tabs and dialogs from its entry point, and their look live
 `src/styles/components.css`; add a missing component there instead of styling a new one
 inside a screen.
 
-The screens are drawn as the clinic itself, and every new screen keeps that language. The page is the
-corridor (pale lime-wash green), each `.panel` is a room whose walls it shares with its neighbours, the menu is the wall
-with the current room's door open, and a dialog is the patient's paper bib. Colours are named in `legacy/01-foundation-shell.css` and mean the same everywhere:
-red needs somebody, yellow waits, solid is happening now, blue is done. They stay muted: pink is only the gum in a
-mouth, and solid red is only the one thing to do next and an allergy. Nothing inside a room is boxed again. Names, titles and figures are set in Phudu,
-everything else in Archivo. `src/modules/schedule/FloorPlan.tsx` is the one drawing of the clinic: the schedule's
-first view for today, the top of Home and the public front page. It only reads appointments and sends the same
-actions as the list; `floor-plan-model.ts` decides who stands where. The tooth chart is our own library
+A screen is a workplace, not a page of sections. The home screen and the schedule are one `Desk`
+(`src/modules/schedule/Desk.tsx`): the day by chair fills the window, and a pane beside it lists whom to deal with next until a
+visit is opened, then shows that visit with its next step and the way into the record. A patient's record keeps the same pane
+(`PatientRecordHeader`): who it is, alerts, what is owed and the sections of the file stay put while the work on the right
+changes. The desk itself never scrolls, only its two parts do, so nothing jumps when a tablet's browser folds its bars. From
+1101 px the places to go stand in a rail on the left, because height is what a tablet and a laptop lack; on a phone what the
+pane shows opens over the board. Before adding a section to a screen, ask whether it belongs in the pane, in the record, or
+nowhere. A dialog is for creating something, never for looking at it.
+
+The look stays out of the way: white paper, thin rules, one typeface (Archivo), sentence case, no illustration standing in for
+information, no row of large figures that leads to no decision, no card around a thing that is already a row. Colours are named
+in `legacy/01-foundation-shell.css`. On the board a visit has the colour of its dentist, its state is said in words and in the
+band on its left, and yellow means waiting; red is an allergy, a visit over its time or money owed. `DayBoard.tsx` and
+`DayQueue.tsx` also draw the public front page. They only read appointments and send the same actions as the list;
+`day-board-model.ts` decides the hours, the places and whom to ask in next. The tooth chart is our own library
 (`vudatdentist-ui/Odontogram`), packed in `vendor/`: it draws every tooth and symbol as SVG, so there are no pictures
 to serve, and takes its colours from `--odontogram-*` in `care-record.css`. Its catalogue of findings, their choices
 and what contradicts what live in the library; Rust checks shape and size, not vocabulary, so a new symbol needs no
@@ -213,7 +220,7 @@ file in `vendor/` and run `npm install`.
 
 `src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`,
 `/billing`, and on `/pharmacy` and `/forms` when opened with a `patientId`: name, medical alerts and amount due stay
-in view above the section tabs. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);
+in view beside the open section. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);
 the cashier's worklist is the second tab of the patient list. Tabs follow the permitted views, chart anchors stay stable for saved links, and chart sections stay mounted so drafts survive.
 "Amount due" is one figure everywhere: treatments under way less what was kept for them (a refund is owed again, a void
 returns nothing), plus open invoices that belong to no treatment. Rust owns its parts in `routes/billing/due.rs`.

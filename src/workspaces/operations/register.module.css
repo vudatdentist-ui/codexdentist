@@ -3,11 +3,10 @@
 .eyebrow { margin: 0; font-size: 14px; }
 .header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .lede { max-width: 680px; margin: 0; }
-.backLink { color: var(--ink); font-weight: 600; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); padding: 0 var(--wall) var(--wall) 0; }
-.card, .empty { min-width: 0; padding: 18px 22px; border: var(--wall) solid var(--ink); background: var(--surface); overflow-wrap: anywhere; }
-.card { margin: 0 calc(-1 * var(--wall)) calc(-1 * var(--wall)) 0; }
-.card h2, .empty h2 { margin: 8px 0 4px; font-family: var(--font-editorial), sans-serif; font-size: 22px; font-weight: 600; line-height: 1.15; }
+.backLink { color: var(--ink); font-weight: 600; text-underline-offset: 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.card, .empty { min-width: 0; padding: 14px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); overflow-wrap: anywhere; }
+.card h2, .empty h2 { margin: 6px 0 2px; font-size: 16px; font-weight: 600; line-height: 1.35; }
 .empty p { margin: 0; }
 .topline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; font-weight: 600; }
 .meta { margin: 0 0 12px; }

@@ -430,13 +430,8 @@ a:focus-visible {
   .content-grid.two,
   .patient-layout,
   .patient-chart-paired-blocks,
-  .portal-layout,
-  .schedule-ops-layout {
+  .portal-layout {
     grid-template-columns: 1fr;
-  }
-
-  .schedule-side-stack {
-    position: static;
   }
 
   .patient-chart-paired-blocks > .panel {
@@ -452,15 +447,6 @@ a:focus-visible {
   .metric-grid,
   .metric-grid.three {
     grid-template-columns: repeat(2, minmax(180px, 1fr));
-  }
-
-  .billing-patient-card {
-    grid-template-columns: minmax(220px, 1fr) repeat(3, minmax(96px, 0.55fr));
-  }
-
-  .billing-patient-card > div:nth-of-type(2),
-  .billing-patient-card > div:nth-of-type(6) {
-    display: none;
   }
 
   .billing-balance-form {
@@ -539,16 +525,6 @@ a:focus-visible {
   .mobile-app-view .metric-card {
     min-height: 86px;
     padding: 12px;
-  }
-
-  .billing-patient-card {
-    align-items: stretch;
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .billing-patient-card > div:first-child,
-  .billing-patient-card > span:last-child {
-    grid-column: 1 / -1;
   }
 
   .billing-patient-balance-panel > .record-grid {
@@ -648,10 +624,6 @@ a:focus-visible {
     flex: 0 0 38px;
     height: 38px;
     width: 38px;
-  }
-
-  .notification-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .notification-compose-grid,
@@ -895,55 +867,6 @@ a:focus-visible {
     margin-left: 0;
   }
 
-  .odontogram-stage-switcher {
-    align-items: stretch;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .odontogram-stage-step {
-    display: block;
-  }
-
-  .odontogram-stage-step > svg {
-    display: none;
-  }
-
-  .odontogram-stage-step button {
-    height: 100%;
-    line-height: 1.2;
-    padding: 7px 5px;
-  }
-
-  .odontogram-stage-context,
-  .odontogram-stage-actions,
-  .odontogram-stage-difference {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .odontogram-stage-actions,
-  .odontogram-stage-difference {
-    width: 100%;
-  }
-
-  .odontogram-stage-actions {
-    position: relative;
-  }
-
-  .odontogram-stage-reset-menu {
-    align-self: flex-end;
-    position: static;
-  }
-
-  .odontogram-stage-reset-popover {
-    top: 100%;
-  }
-
-  .odontogram-stage-difference > span {
-    text-align: left;
-  }
-
   .schedule-table {
     overflow-x: visible;
   }
@@ -960,25 +883,6 @@ a:focus-visible {
 
   .schedule-row > div:nth-child(n + 3) {
     grid-column: 1 / -1;
-  }
-
-  .schedule-row-actions {
-    align-items: stretch;
-    display: flex;
-    gap: 8px;
-  }
-
-  .schedule-row-actions form {
-    flex-wrap: wrap;
-  }
-
-  .schedule-row-actions button,
-  .schedule-row-actions select {
-    min-height: 34px;
-  }
-
-  .schedule-row-actions select {
-    max-width: none;
   }
 
   .progress-modal-actions {

@@ -13,8 +13,7 @@
 .page h1 {
   margin: 14px 0 18px;
   color: var(--ink);
-  font-family: var(--font-editorial), sans-serif;
-  font-size: 40px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.12;
+  line-height: 1.25;
 }

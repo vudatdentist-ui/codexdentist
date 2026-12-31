@@ -37,7 +37,7 @@ export function DataTable<Row>({ caption, columns, empty, language = "vi", pageS
         <tbody>
           {shown.map(row => <tr key={rowKey(row)}>
             <th scope="row">{name.cell(row)}</th>
-            {rest.map(column => <td className={column.align} data-label={column.header || undefined} key={column.key}>{column.cell(row)}</td>)}
+            {rest.map(column => <td className={column.align} data-column={column.key} data-label={column.header || undefined} key={column.key}>{column.cell(row)}</td>)}
           </tr>)}
         </tbody>
       </table>

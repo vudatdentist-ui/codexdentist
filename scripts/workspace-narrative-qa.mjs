@@ -20,6 +20,8 @@ page.setDefaultTimeout(15000);
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 async function settled() { await page.waitForLoadState('networkidle'); }
+/** Every place there is, behind the last entry of the rail. */
+async function openDirectory() { await page.locator('.workspace-nav-more').click(); await page.locator('.workspace-directory').waitFor(); }
 async function shot(name) {
   await settled();
   await page.evaluate(() => { window.scrollTo(0, 0); });
@@ -53,18 +55,25 @@ try {
       password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!',
       evidencePath: `${output}/login-failure` });
     await page.goto(`${base}/dashboard`); await settled();
-    assert.equal(await page.locator('.narrative-day').count(),1);
+    assert.equal(await page.locator('.desk .day-board').count(),1);
   });
   await test('Vietnamese search, current destination and empty navigation state', async () => {
-    assert.deepEqual(await page.locator('.workspace-desktop-navigation .story-nav-chapter h2').allTextContents(),
+    await openDirectory();
+    assert.deepEqual(await page.locator('.workspace-directory .story-nav-chapter h2').allTextContents(),
       ['Ngày làm việc', 'Hành trình chăm sóc', 'Vận hành phòng khám', 'Cùng đội ngũ']);
-    const search=page.locator('.workspace-desktop-navigation input[type=search]');
+    await page.keyboard.press('Escape');
+    await openDirectory();
+    const search=page.locator('.workspace-directory input[type=search]'), links=page.locator('.workspace-directory .story-nav-link');
     await search.fill('ho so');
-    assert.equal(await page.locator('.workspace-desktop-navigation .story-nav-link').count(),1);
-    assert.equal(await page.locator('.workspace-desktop-navigation .story-nav-link').getAttribute('href'),'/patients');
+    assert.equal(await links.count(),1);
+    assert.equal(await links.getAttribute('href'),'/patients');
     await search.fill('no-such-destination');
-    assert.equal(await page.locator('.workspace-desktop-navigation .story-nav-link').count(),0);
+    assert.equal(await links.count(),0);
     await search.fill('');
+    assert.equal(await page.locator('.workspace-directory [aria-current=page]').getAttribute('href'),'/dashboard');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.workspace-directory').count(),0);
+    assert.ok(await page.locator('.workspace-nav-more').evaluate(node => node === document.activeElement), 'Closing the directory returns the focus');
     assert.equal(await page.locator('.workspace-desktop-navigation [aria-current=page]').getAttribute('href'),'/dashboard');
     await shot('desktop-dashboard-vi');
   });
@@ -80,10 +89,12 @@ try {
     const chainIds = [`narrative-chain-${token}-a`, `narrative-chain-${token}-b`];
     let fixtureClinics = [];
     const headings = [
-      'Công việc · Tất cả phòng khám bạn được truy cập',
-      'Lưu ý · Tất cả phòng khám bạn được truy cập',
-      'Lịch hẹn đội ngũ · Tất cả phòng khám bạn được truy cập',
+      ['tasks', 'Việc cần làm ở mọi phòng khám'],
+      ['figures', 'Lưu ý ở mọi phòng khám'],
+      ['figures', 'Lịch hẹn của đội ngũ ở mọi phòng khám'],
     ];
+    const tab = id => page.locator(`#desk-tab-${id}`).click();
+    const seesHeadings = async () => { for (const [id, name] of headings) { await tab(id); await page.getByRole('heading', {name, exact:true}).waitFor(); } };
     const chain = page.locator('.topbar-chain-field select');
     try {
       fixtureClinics = await prisma.$transaction(async tx => {
@@ -113,25 +124,32 @@ try {
       });
       await page.reload();
       await settled();
-      for (const name of headings) await page.getByRole('heading', {name, exact:true}).waitFor();
+      await seesHeadings();
       await chain.waitFor({state:'visible'});
       await chain.selectOption('all');
       await settled();
       for (const id of chainIds) assert.equal(await chain.locator('option').evaluateAll((options, value) =>
         options.filter(option => option.value === value).length, id), 1);
       const details = page.locator('.day-review-details');
-      await details.locator('summary').click();
+      const openDetails = async () => { if (await details.getAttribute('open') === null) await details.locator('summary').click(); };
+      await tab('figures'); await openDetails();
       const clinicNames = details.locator('.day-clinic-list article strong');
       const allClinicNames = await clinicNames.allTextContents();
       for (const clinic of fixtureClinics) assert.ok(allClinicNames.includes(clinic.name));
-      const globalPanels = page.locator('.day-task-list, .day-risk-list, .dashboard-provider-list');
+      const globalPanels = { allTextContents: async () => {
+        const texts = [];
+        for (const [id, panel] of [['tasks', '.day-task-list'], ['figures', '.day-risk-list'], ['figures', '.dashboard-provider-list']]) { await tab(id); texts.push(...await page.locator(panel).allTextContents()); }
+        return texts;
+      } };
       const before = await globalPanels.allTextContents();
+      await openDetails();
       assert.equal(before.length, 3);
       const allPulse = await page.locator('.day-pulse dd').allTextContents();
       const allCollected = await page.locator('.day-financial-summary dd').first().innerText();
       for (const [index, clinic] of fixtureClinics.entries()) {
         await chain.selectOption('all');
         await settled();
+        await openDetails();
         const clinicCard = details.locator('article').filter({has: page.getByText(clinic.name, {exact:true})});
         const [visits, inChair, collected] = await clinicCard.locator('dd').allTextContents();
         assert.ok(visits !== undefined && inChair !== undefined && collected !== undefined);
@@ -142,8 +160,8 @@ try {
         assert.equal(await page.locator('.day-pulse dd').nth(0).innerText(), visits);
         assert.equal(await page.locator('.day-pulse dd').nth(1).innerText(), inChair);
         assert.equal(await page.locator('.day-financial-summary dd').first().innerText(), collected);
-        for (const name of headings) await page.getByRole('heading', {name, exact:true}).waitFor();
-        assert.equal(await page.locator('.day-review-grid .panel-header-action').innerText(), 'Đang xử lý / tổng');
+        await seesHeadings();
+        assert.equal(await page.locator('.day-review-lists .panel-header-action').innerText(), 'Đang xử lý / tổng');
         assert.deepEqual(await globalPanels.allTextContents(), before);
         await shot(`desktop-dashboard-selected-chain-${index + 1}`);
         await page.setViewportSize({width:320,height:844});
@@ -152,12 +170,12 @@ try {
           return {left:rect.left,right:rect.right,width:rect.width,height:rect.height,viewport:innerWidth};
         });
         assert.ok(selectorBounds.left >= 0 && selectorBounds.right <= selectorBounds.viewport + 1);
-        assert.ok(selectorBounds.width >= 100 && selectorBounds.height >= 40);
+        assert.ok(selectorBounds.width >= 100 && selectorBounds.height >= 40, JSON.stringify(selectorBounds));
         await shot(`mobile-dashboard-selected-chain-${index + 1}`);
         await page.setViewportSize({width:1440,height:900});
       }
       await chain.selectOption('all');
-      await settled();
+      await settled(); await openDetails();
       assert.deepEqual(await clinicNames.allTextContents(), allClinicNames);
       assert.deepEqual(await page.locator('.day-pulse dd').allTextContents(), allPulse);
       assert.equal(await page.locator('.day-financial-summary dd').first().innerText(), allCollected);
@@ -188,10 +206,13 @@ try {
     }
   });
   await test('English language, document language and persisted preference', async () => {
+    await page.locator('.workspace-account > summary').click();
     await page.locator('.language-switch').getByRole('button',{name:'EN',exact:true}).click();
     await page.waitForFunction(() => document.documentElement.lang === 'en');
-    assert.deepEqual(await page.locator('.workspace-desktop-navigation .story-nav-chapter h2').allTextContents(),
+    await openDirectory();
+    assert.deepEqual(await page.locator('.workspace-directory .story-nav-chapter h2').allTextContents(),
       ['The working day', 'Continuity of care', 'The practice', 'The team']);
+    await page.keyboard.press('Escape');
     assert.equal(await page.locator('h1').innerText(),'Today');
     await shot('desktop-dashboard-en');
     await page.reload(); await settled();
@@ -217,12 +238,12 @@ try {
       await page.setViewportSize({width,height:844});
       await shot(`dashboard-${width}`);
       const controls = await page.locator('.workspace-utility-bar').evaluate(bar => {
-        const selectors = ['.workspace-organization', '.language-switch button:first-child', '.language-switch button:last-child', '.topbar-actions > button', '.workspace-account summary'];
+        const selectors = ['h1', '.ai-native-assistant > summary', '.topbar-actions > button', '.workspace-account > summary'];
         return selectors.map(selector => {
           const node = bar.querySelector(selector);
           const rect = node.getBoundingClientRect();
           return {left:rect.left, right:rect.right, width:rect.width, height:rect.height,
-            hit:selector === '.workspace-organization' || node.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))};
+            hit:selector === 'h1' || node.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))};
         });
       });
       for (let index = 1; index < controls.length; index++) {
@@ -230,6 +251,15 @@ try {
         assert.ok(controls[index].hit, `Obscured utility control at ${width}px`);
         assert.ok(controls[index].width >= 32 && controls[index].height >= 32, 'Utility controls must retain usable hit areas');
       }
+      // The clinic and the language stand in the account menu, whole and in reach at every width.
+      const account = page.locator('.workspace-account');
+      await account.locator('summary').click();
+      assert.ok((await account.locator('.workspace-organization').innerText()).length > 0);
+      for (const name of ['VI', 'EN']) {
+        const box = await account.getByRole('button', {name, exact:true}).boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= width && box.width >= 32 && box.height >= 32, `The language switch must be in reach at ${width}px`);
+      }
+      await account.locator('summary').click();
       const trigger=page.getByRole('button',{name:'Open workspace menu',exact:true});
       await trigger.click();
       const dialog=page.locator('.workspace-menu-dialog');
@@ -245,7 +275,7 @@ try {
   await test('Selected patient continuity through real journey and billing links', async () => {
     await page.setViewportSize({width:1440,height:900});
     await page.goto(`${base}/patients`); await settled();
-    const row=page.locator('.patient-layout .table-row').first();
+    const row=page.locator('.patient-layout .row-link').first();
     await row.click();
     await page.waitForURL(url => Boolean(url.searchParams.get('patientId')));
     await settled();
@@ -292,7 +322,15 @@ try {
         headers.push([await header.locator('h2').innerText(), await header.locator('.patient-record-alerts').innerText(), await header.locator('.patient-record-due strong').innerText()]);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `${route} must not scroll sideways at ${width}px`);
         const box = await header.boundingBox();
-        assert.ok(box.width <= width && box.height < 200, `The record header must stay compact at ${width}px: ${JSON.stringify(box)}`);
+        // With room for it the patient stays in a pane as tall as the window and the work starts beside it at the top; on a phone it is a short head.
+        if (width > 1100) {
+          assert.ok(box.width <= 320 && box.y === 0 && Math.abs(box.height - 900) <= 1, `${route}: the pane stands beside the work, ${JSON.stringify(box)}`);
+          const work = await header.evaluate(node => { const next = [...node.parentElement.children].find(item => item !== node && item.getBoundingClientRect().height > 0).getBoundingClientRect(); return { left: next.left, top: next.top }; });
+          assert.ok(work.left >= box.x + box.width && work.top < 120, `${route} must start beside the pane: ${JSON.stringify(work)}`);
+          await page.evaluate(() => scrollTo(0, 600));
+          assert.equal((await header.boundingBox()).y, 0, 'The pane stays while the work scrolls');
+          await page.evaluate(() => scrollTo(0, 0));
+        } else assert.ok(box.width <= width && box.height < 200, `The record header must stay compact at ${width}px: ${JSON.stringify(box)}`);
       }
       for (const header of headers) assert.deepEqual(header, headers[0]);
       assert.match(headers[0][1], /allergy/i);
@@ -446,7 +484,7 @@ try {
       }
     }
   });
-  await test('The floor plan is the first screen of the day and moves a visit from the bench to the chair and out', async () => {
+  await test('The board of chairs is the first screen of the day and moves a visit from the waiting room to the chair and out', async () => {
     const records = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
     const desk = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
     const deskPage = await desk.newPage();
@@ -459,28 +497,51 @@ try {
       assert.ok(free, 'The seeded clinic has a free chair');
       const patient = await records.patient.findUniqueOrThrow({ where: { id: 'patient-minh-anh' } });
       const startsAt = new Date(), endsAt = new Date(Date.now() + 30 * 60_000);
-      await records.appointment.create({ data: { id, clinicId: 'hcm-q1', patientId: patient.id, providerId: 'user-dentist', chairId: free.id, status: 'ARRIVED', startsAt, endsAt, reason: 'Synthetic floor visit' } });
+      await records.appointment.create({ data: { id, clinicId: 'hcm-q1', patientId: patient.id, providerId: 'user-dentist', chairId: free.id, status: 'ARRIVED', startsAt, endsAt, reason: 'Synthetic board visit' } });
       await loginForBrowserAudit(deskPage, { baseUrl: base, email: 'frontdesk@nhavista.vn', password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!', evidencePath: `${output}/login-failure-floor` });
       await deskPage.goto(`${base}/schedule`); await deskPage.waitForLoadState('networkidle');
-      const plan = deskPage.locator('.floor-plan');
-      assert.equal(await plan.locator('[data-chair]').count(), chairs.length, 'Every chair of the clinic is drawn');
+      const board = deskPage.locator('.day-board'), pane = deskPage.locator('.desk-pane');
+      assert.equal(await board.locator('[data-chair]').count(), chairs.length, 'Every chair of the clinic has a column');
       const status = async () => (await records.appointment.findUniqueOrThrow({ where: { id } })).status;
-      const visit = plan.locator('.plan-press', { has: deskPage.locator(`[data-person="${id}"]`) });
+      const visit = board.locator(`[data-chair="${free.id}"] [data-person="${id}"]`);
+      assert.ok((await pane.locator('.day-queue').innerText()).includes(patient.fullName), 'Whoever waits is listed beside the board');
+      const place = async () => visit.evaluate(node => { const box = node.getBoundingClientRect(); return { top: box.top, left: box.left }; });
+      const before = await place();
       await visit.focus(); await deskPage.keyboard.press('Enter');
-      const dialog = deskPage.locator('dialog[open]');
-      await dialog.getByRole('button', { name: `Mời vào ${free.name}`, exact: true }).click();
-      await deskPage.locator(`[data-chair="${free.id}"] [data-person="${id}"]`).waitFor();
+      const panel = pane.locator('.visit-panel');
+      assert.equal(await panel.locator('h2').innerText(), patient.fullName);
+      assert.ok(await panel.locator('h2').evaluate(node => node === document.activeElement), 'Opening a visit takes the reader to it');
+      assert.ok((await panel.locator('.visit-caution').innerText()).includes(patient.medicalAlerts[0]), 'An allergy is read before anything is done');
+      assert.deepEqual(await place(), before, 'The board does not move when a visit is opened');
+      await deskPage.keyboard.press('Escape');
+      assert.ok(await visit.evaluate(node => node === document.activeElement), 'Escape gives the place on the board back');
+      await visit.click();
+      await panel.getByRole('button', { name: `Mời vào ${free.name}`, exact: true }).click();
+      await deskPage.locator(`[data-chair="${free.id}"] [data-person="${id}"].is-seated`).waitFor();
       assert.equal(await status(), 'IN_CHAIR');
-      await deskPage.screenshot({path:`${output}/floor-plan.png`});
-      await deskPage.locator(`[data-chair="${free.id}"]`).click();
-      assert.equal(await dialog.locator('.schedule-row select').count(), 1, 'Every other change stays available');
-      await dialog.getByRole('button', { name: 'Xong ca này', exact: true }).click();
-      await deskPage.waitForFunction(chair => !document.querySelector(`[data-chair="${chair}"] [data-person]`), free.id);
+      await deskPage.screenshot({path:`${output}/day-board.png`});
+      assert.equal(await panel.locator('select').count(), 1, 'Every other change stays available');
+      assert.equal(await panel.locator('nav a').count() > 0, true, 'The record is one press away');
+      await panel.getByRole('button', { name: 'Xong ca này', exact: true }).click();
+      await deskPage.locator(`[data-chair="${free.id}"] [data-person="${id}"].is-done`).waitFor();
       assert.equal(await status(), 'COMPLETED');
+      // A tablet's browser hides its bars on the first scroll and the window grows: nothing on the board may change size or place.
+      await deskPage.keyboard.press('Escape');
+      const sizes = [];
+      for (const height of [744, 850]) {
+        await deskPage.setViewportSize({width:1450,height});
+        assert.deepEqual(await deskPage.evaluate(() => [document.documentElement.scrollHeight <= innerHeight, document.documentElement.scrollWidth <= innerWidth]), [true, true], 'The working screen itself never scrolls');
+        sizes.push(await visit.evaluate(node => { const box = node.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height)]; }));
+      }
+      assert.deepEqual(sizes[0], sizes[1], 'A visit keeps its size when the window grows');
       for (const width of [768, 390, 320]) {
         await deskPage.setViewportSize({width,height:844});
-        assert.ok(await deskPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `The floor plan must fit ${width}px`);
-        assert.equal(await plan.locator('[data-chair]').count(), chairs.length);
+        assert.ok(await deskPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `The board must fit ${width}px`);
+        assert.equal(await board.locator('[data-chair]').count(), chairs.length);
+        await board.locator('[data-person]').first().evaluate(node => node.click());
+        await deskPage.locator('dialog[open] .visit-panel').waitFor();
+        await deskPage.keyboard.press('Escape');
+        await deskPage.locator('dialog[open]').waitFor({ state: 'detached' });
       }
     } finally {
       await records.appointment.deleteMany({ where: { id } });
@@ -498,9 +559,9 @@ try {
         await deskPage.setViewportSize({width,height});
         await deskPage.goto(`${base}/schedule`); await deskPage.waitForLoadState('networkidle');
         const top = async selector => deskPage.locator(selector).first().evaluate(node => node.getBoundingClientRect().top + scrollY);
-        await deskPage.getByRole('button', {name:'Phòng khám', exact:true}).click();
-        const plan = await top('.floor-plan svg');
-        assert.ok(plan < limit, `The floor plan must start above ${limit}px at ${width}px, got ${plan}`);
+        await deskPage.getByRole('button', {name:'Theo ghế', exact:true}).click();
+        const board = await top('.day-board');
+        assert.ok(board < limit, `The board must start above ${limit}px at ${width}px, got ${board}`);
         await deskPage.getByRole('button', {name:'Danh sách', exact:true}).click();
         const list = await top('.schedule-row:not(.schedule-row-head), .schedule-empty-row');
         assert.ok(list < limit, `The schedule must start above ${limit}px at ${width}px, got ${list}`);
@@ -511,26 +572,26 @@ try {
       assert.ok(listed > 0, 'The seeded day has appointments');
       for (const [label, name] of [['Theo ghế','chair'],['Theo bác sĩ','provider']]) {
         await deskPage.getByRole('button', {name:label, exact:true}).click();
-        assert.equal(await deskPage.locator('.schedule-block').count(), listed, `Every listed appointment has a place in the ${name} grid`);
+        assert.equal(await deskPage.locator('.day-visit').count(), listed, `Every listed appointment has a place in the ${name} grid`);
         await deskPage.screenshot({path:`${output}/front-desk-schedule-${name}.png`});
       }
       await deskPage.reload(); await deskPage.waitForLoadState('networkidle');
       assert.equal(await deskPage.getByRole('button', {name:'Theo bác sĩ', exact:true}).getAttribute('aria-pressed'), 'true', 'The chosen view is remembered');
-      await deskPage.locator('.schedule-block').first().click();
-      await deskPage.locator('dialog[open] .schedule-detail-modal select').waitFor();
+      await deskPage.locator('.day-visit').first().click();
+      await deskPage.locator('.visit-panel select').waitFor();
       await deskPage.keyboard.press('Escape');
       await deskPage.getByRole('button', {name:'Theo ghế', exact:true}).click();
       await deskPage.getByRole('button', {name:'Khoảng sau', exact:true}).click();
       await deskPage.locator('.filter-bar-toggle').first().click();
       const clinic = deskPage.locator('.filter-bar-fields select').first();
       await clinic.selectOption(await clinic.locator('option').nth(1).getAttribute('value'));
-      await deskPage.locator('.schedule-day-head button').first().click();
+      await deskPage.locator('.day-head button').first().click();
       const booking = deskPage.locator('dialog[open] form');
       await booking.waitFor();
       assert.ok(await booking.locator('select[name=chairId]').inputValue(), 'Booking from a chair column keeps that chair');
       assert.ok(await booking.locator('input[name=date]').inputValue() > new Date(Date.now()+7*3600000).toISOString().slice(0,10), 'Booking from the grid keeps the shown day');
       await deskPage.keyboard.press('Escape');
-      await deskPage.getByRole('button', {name:'Tuần này', exact:true}).click();
+      await deskPage.getByRole('button', {name:'Tuần', exact:true}).click();
       assert.equal(await deskPage.locator('.schedule-week thead th').count(), 8);
       await deskPage.screenshot({path:`${output}/front-desk-schedule-week.png`});
       await deskPage.getByRole('button', {name:'Danh sách', exact:true}).click();
@@ -551,7 +612,7 @@ try {
       await deskPage.screenshot({path:`${output}/front-desk-access-denied.png`});
       await deskPage.locator('.access-denied a').click();
       await deskPage.waitForURL(url => url.pathname === '/schedule');
-      await deskPage.locator('.story-topbar').waitFor();
+      await deskPage.locator('.workspace-account > summary').waitFor();
     } finally { await desk.close(); }
   });
   await test('Runtime has no unhandled page errors', async () => assert.deepEqual(errors,[]));

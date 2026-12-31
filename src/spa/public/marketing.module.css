@@ -3,19 +3,19 @@
   --public-ink: var(--ink);
   --public-muted: var(--muted);
   --public-line: var(--line);
-  --public-teal: var(--ink);
-  --public-teal-dark: var(--ink-soft);
-  --public-coral: var(--ink);
+  --public-teal: var(--teal);
+  --public-teal-dark: var(--teal-strong);
+  --public-coral: var(--line-strong);
   background: var(--public-bg);
   color: var(--public-ink);
   min-height: 100vh;
 }
-.publicShell :is(h1, h2, h3) { font-family: var(--font-editorial), sans-serif; font-weight: 600; line-height: 1.12; }
+.publicShell :is(h1, h2, h3) { font-weight: 600; line-height: 1.2; }
 
 .publicHeader {
   align-items: center;
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
   display: grid;
   grid-template-columns: auto 1fr auto;
   min-height: 58px;
@@ -29,8 +29,7 @@
   align-items: center;
   color: inherit;
   display: inline-flex;
-  font-family: var(--font-editorial), sans-serif;
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 600;
   gap: 10px;
   text-decoration: none;
@@ -496,7 +495,7 @@ button.primaryCta {
 
 .setupForm input:focus {
   border-color: var(--public-teal);
-  outline: 3px solid var(--blue);
+  outline: 2px solid var(--blue);
 }
 
 .setupFormRow {

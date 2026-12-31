@@ -22,9 +22,9 @@ export function PatientJourneyPanelView({ permittedViews, ...model }: PatientJou
         ? "Phần khám có nội dung chưa lưu. Rời trang này sẽ mất nội dung đó. Bạn vẫn muốn rời đi?"
         : "The exam has unsaved content that will be lost if you leave this page. Leave anyway?");
     return (<section className="view-stack patient-chart">
-      <div className="chart-search-meta patient-chart-search-meta">
+      {selectedPatient ? null : <div className="chart-search-meta patient-chart-search-meta">
         <span>{searchSummary}</span>
-      </div>
+      </div>}
 
       <WorkspaceNotice message={messages[0]} notice={notice}/>
 

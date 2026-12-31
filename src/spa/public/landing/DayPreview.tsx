@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from "react";
-import { FloorPlan } from "@/modules/schedule/FloorPlan";
+import { DayBoard } from "@/modules/schedule/DayBoard";
+import { DayQueue } from "@/modules/schedule/DayQueue";
 import type { Appointment } from "@/lib/data";
 import styles from "./landing.module.css";
 
@@ -32,7 +33,7 @@ const scenes: ReadonlyArray<{ appointments: Appointment[]; due: Record<string, n
 export function DayPreview() {
   const [active, setActive] = useState(1);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
-  const chapter = chapters[active], scene = scenes[active];
+  const chapter = chapters[active], scene = scenes[active], now = Date.parse(`${day}${chapter.time}:00+07:00`);
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const target = event.key === "ArrowRight" ? (index + 1) % chapters.length
       : event.key === "ArrowLeft" ? (index + chapters.length - 1) % chapters.length
@@ -53,8 +54,10 @@ export function DayPreview() {
       </div>
       <section role="tabpanel" id="day-panel" aria-labelledby={`day-tab-${active}`} tabIndex={0}>
         <div className={styles.moment}><h2>{chapter.title}</h2><p>{chapter.text}</p></div>
-        <FloorPlan picture amountDue={scene.due} appointments={scene.appointments} canMutate={false} chairs={chairs} language="vi" onOpen={() => undefined}
-          providers={providers} now={Date.parse(`${day}${chapter.time}:00+07:00`)} />
+        <div className={styles.desk}>
+          <DayQueue picture isToday amountDue={scene.due} appointments={scene.appointments} canMutate={false} chairs={chairs} language="vi" onOpen={() => undefined} now={now} />
+          <DayBoard picture isToday appointments={scene.appointments} chairs={chairs} columns={chairs} date="2026-03-02" language="vi" onOpen={() => undefined} providers={providers} now={now} view="chair" />
+        </div>
         <p className={styles.sample}>Đây là màn hình đầu tiên của phần mềm. Tên và số liệu là mẫu.</p>
       </section>
     </div>

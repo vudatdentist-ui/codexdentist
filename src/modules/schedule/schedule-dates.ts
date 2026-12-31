@@ -25,51 +25,29 @@ export function currentVietnamDateInput() {
   }).format(new Date());
 }
 
-export function schedulePresetRange(
-  preset: "today" | "this-week" | "last-week" | "this-month" | "last-month",
-  today: string,
-) {
-  const current = dateInputToUtcDate(today);
-  const day = current.getUTCDay();
-  const mondayOffset = day === 0 ? -6 : 1 - day;
-  const thisWeekStart = addUtcDays(current, mondayOffset);
-  const thisWeekEnd = addUtcDays(thisWeekStart, 6);
-  const thisMonthStart = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 1));
-  const thisMonthEnd = new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0));
-
-  if (preset === "today") {
-    return { start: today, end: today };
+export type RangeKind = "day" | "week" | "month";
+/** The day itself, its week from Monday, or its calendar month. */
+export function rangeAround(kind: RangeKind, value: string) {
+  const date = dateInputToUtcDate(value);
+  if (kind === "week") {
+    const monday = addUtcDays(date, -((date.getUTCDay() + 6) % 7));
+    return { start: utcDateToDateInput(monday), end: utcDateToDateInput(addUtcDays(monday, 6)) };
   }
-
-  if (preset === "this-week") {
-    return {
-      start: utcDateToDateInput(thisWeekStart),
-      end: utcDateToDateInput(thisWeekEnd),
-    };
+  if (kind === "month") {
+    return { start: utcDateToDateInput(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))), end: utcDateToDateInput(new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0))) };
   }
-
-  if (preset === "last-week") {
-    return {
-      start: utcDateToDateInput(addUtcDays(thisWeekStart, -7)),
-      end: utcDateToDateInput(addUtcDays(thisWeekEnd, -7)),
-    };
-  }
-
-  if (preset === "this-month") {
-    return {
-      start: utcDateToDateInput(thisMonthStart),
-      end: utcDateToDateInput(thisMonthEnd),
-    };
-  }
-
-  return {
-    start: utcDateToDateInput(
-      new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth() - 1, 1)),
-    ),
-    end: utcDateToDateInput(
-      new Date(Date.UTC(current.getUTCFullYear(), current.getUTCMonth(), 0)),
-    ),
-  };
+  return { start: value, end: value };
+}
+/** Which of them a pair of dates is; null for any other stretch of days. */
+export function rangeKind(start: string, end: string): RangeKind | null {
+  return (["day", "week", "month"] as const).find(kind => { const range = rangeAround(kind, start); return range.start === start && range.end === end; }) ?? null;
+}
+/** The same kind of range before or after this one. */
+export function shiftRange(start: string, end: string, direction: 1 | -1) {
+  const kind = rangeKind(start, end);
+  if (kind) return rangeAround(kind, shiftDateInput(direction === 1 ? end : start, direction));
+  const days = dateInputRange(start, end).length * direction;
+  return { start: shiftDateInput(start, days), end: shiftDateInput(end, days) };
 }
 
 function dateInputToUtcDate(value: string) {

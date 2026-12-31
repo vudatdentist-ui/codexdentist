@@ -1,36 +1,34 @@
 .arch-target {
-  min-height: 40px;
-  padding: 0 14px;
-  border: 2px solid var(--ink);
-  background: transparent;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--ink);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
-.arch-target.active { background: var(--ink); color: var(--surface); }
+.arch-target.active { border-color: var(--teal); background: var(--teal-soft); font-weight: 600; }
 
-/* The three states of the mouth in the order they happen, along one line. */
-.odontogram-stage-switcher { display: flex; gap: 0; padding: 14px 0 4px; overflow-x: auto; scrollbar-width: none; }
-.odontogram-stage-step { position: relative; display: flex; flex: 1 0 auto; }
-.odontogram-stage-step > svg { display: none; }
-.odontogram-stage-step:not(:last-child)::after { content: ""; position: absolute; left: 20px; right: 0; top: 10px; height: 2px; background: var(--ink); }
-.odontogram-stage-step button { display: grid; justify-items: start; gap: 4px; padding: 0 18px 4px 0; border: 0; background: none; color: var(--ink); font: 600 18px/1.15 var(--font-editorial), sans-serif; text-align: left; white-space: nowrap; }
-.odontogram-stage-step button > span { position: relative; z-index: 1; width: 22px; height: 22px; overflow: hidden; border: 2px solid var(--ink); border-radius: 50%; background: var(--bg); color: transparent; }
-.odontogram-stage-step button.active > span { background: var(--ink); }
-.odontogram-stage-step button:not(.active):not(:disabled):hover { text-decoration: underline; text-underline-offset: 4px; }
+/* The three states of the mouth in the order they happen, with what can be done to the open one at the end of the line. */
+.odontogram-stage-switcher { display: flex; overflow-x: auto; scrollbar-width: none; }
+.odontogram-stage-step { display: flex; flex: none; }
+.odontogram-stage-step button { min-height: 40px; margin-right: 22px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.odontogram-stage-step button.active { box-shadow: inset 0 -2px var(--teal); color: var(--ink); font-weight: 600; }
+.odontogram-stage-step button:not(.active):not(:disabled):hover { color: var(--ink); }
 .odontogram-stage-step button:disabled { opacity: .55; }
-.odontogram-stage-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; }
-.odontogram-stage-context > div:first-child strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.odontogram-stage-actions, .odontogram-stage-difference { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.odontogram-stage-difference button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 12px; border: 2px solid var(--ink); background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; }
+.odontogram-stage-context { display: flex; align-items: center; justify-content: flex-end; }
+.odontogram-stage-actions, .odontogram-stage-difference { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.odontogram-stage-difference button { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 500; }
 .odontogram-stage-reset-menu { position: relative; }
-.odontogram-stage-menu-trigger { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--ink); }
-.odontogram-stage-reset-popover { position: absolute; right: 0; top: 100%; z-index: 30; display: grid; width: max-content; padding: 6px; border: 3px solid var(--ink); background: var(--surface); }
-.odontogram-stage-reset-popover button { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; border: 0; background: none; color: var(--rose); font-size: 14px; font-weight: 600; text-align: left; }
+.odontogram-stage-menu-trigger { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); }
+.odontogram-stage-menu-trigger:hover { background: var(--surface-muted); }
+.odontogram-stage-reset-popover { position: absolute; right: 0; top: 100%; z-index: 30; display: grid; width: max-content; padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); }
+.odontogram-stage-reset-popover button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--rose); font-size: 14px; font-weight: 500; text-align: left; }
 .odontogram-stage-reset-popover button:hover:not(:disabled) { background: var(--rose-soft); }
 .odontogram-stage-reset-popover button:disabled { opacity: .5; }
-.patient-odontogram-save-state { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; }
+.patient-odontogram-save-state { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: 13px; }
 .patient-odontogram-save-state strong[data-state="error"] { padding: 0 8px; background: var(--rose); color: var(--surface); }
 
 .selected-teeth-row {

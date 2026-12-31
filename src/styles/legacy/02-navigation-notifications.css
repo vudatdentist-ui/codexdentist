@@ -206,51 +206,6 @@
   color: #fff;
 }
 
-.billing-patient-list {
-  display: grid;
-  gap: 8px;
-}
-
-.billing-patient-card {
-  align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--ink);
-  cursor: pointer;
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(220px, 1.4fr) repeat(5, minmax(96px, 0.7fr)) auto;
-  min-height: 64px;
-  padding: 10px 12px;
-  text-align: left;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
-}
-
-.billing-patient-card:hover,
-.billing-patient-card:focus-visible {
-  border-color: var(--accent);
-  outline: 0;
-  transform: translateY(-1px);
-}
-
-.billing-patient-card strong {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.billing-patient-card span,
-.billing-patient-card small {
-  color: var(--muted);
-  display: block;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.billing-patient-card > span:last-child {
-  color: var(--accent-strong);
-  white-space: nowrap;
-}
-
 .billing-patient-balance-panel {
   gap: 12px;
 }

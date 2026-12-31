@@ -3,7 +3,7 @@
   --forest: var(--ink);
   --leaf: var(--ink);
   --quiet: var(--ink);
-  --rule: var(--ink);
+  --rule: var(--line-strong);
   background: var(--paper);
   color: var(--forest);
   min-height: 100vh;
@@ -16,8 +16,7 @@
 
 .header {
   align-items: center;
-  background: var(--ink);
-  color: var(--surface);
+  border-bottom: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
   min-height: 58px;
@@ -27,9 +26,8 @@
 .brand {
   align-items: center;
   color: inherit;
-  font-family: var(--font-editorial), sans-serif;
   display: inline-flex;
-  font-size: 22px;
+  font-size: 17px;
   font-weight: 600;
   gap: 9px;
   text-decoration: none;
@@ -78,16 +76,13 @@
 
 .formCard {
   background: var(--surface);
-  border: 8px solid var(--ink);
-  padding: 32px;
 }
 
 .formHeading h1 {
   color: var(--forest);
-  font-family: var(--font-editorial), sans-serif;
-  font-size: 40px;
+  font-size: 28px;
   font-weight: 600;
-  line-height: 1.12;
+  line-height: 1.25;
   margin: 0;
 }
 
@@ -118,7 +113,8 @@
 .form input {
   appearance: none;
   background: #fff;
-  border: 2px solid var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
   color: var(--ink);
   font: inherit;
   font-size: 16px;
@@ -153,8 +149,9 @@
 
 .submit {
   align-items: center;
-  background: var(--forest);
+  background: var(--teal);
   border: 0;
+  border-radius: var(--radius-sm);
   color: #fff;
   cursor: pointer;
   display: flex;

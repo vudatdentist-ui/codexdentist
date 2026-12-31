@@ -1,6 +1,12 @@
 /* Staff, stock, services, reports and settings. Loaded after the legacy sheets. */
-.app-shell .metric-grid { display: flex; flex-wrap: wrap; }
-.app-shell .metric-grid > * { flex: 1 1 130px; }
+/* Counts that only orient read as one line; the report's figures are its content and keep their columns. */
+.app-shell .metric-grid { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.app-shell .metric-grid:not(.reports-summary-grid) > * { display: flex; flex: none; flex-direction: row-reverse; align-items: baseline; justify-content: flex-end; gap: 7px; }
+.app-shell .metric-grid:not(.reports-summary-grid) strong { font-size: 15px; }
+.app-shell .metric-grid:not(.reports-summary-grid) span { font-size: 14px; }
+.app-shell .metric-grid:not(.reports-summary-grid) span::first-letter { text-transform: lowercase; }
+.app-shell .reports-summary-grid { gap: 14px 40px; }
+.app-shell .reports-summary-grid > * { flex: 1 1 130px; }
 .app-shell .metric-grid strong { white-space: nowrap; }
 .app-shell .panel:has(> .data-table) { display: grid; gap: 14px; align-content: start; }
 
@@ -26,7 +32,7 @@
 .inventory-attention li span { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
-  .app-shell .metric-grid > * { flex: 1 1 calc(50% - 14px); }
+  .app-shell .reports-summary-grid > * { flex: 1 1 calc(50% - 14px); }
   .app-shell .staff-day-picker .staff-day-picker-button { min-height: 58px; padding: 5px 3px; justify-items: center; }
   .app-shell .staff-month-start-badge { display: none; }
   .app-shell .staff-day-picker-stats { justify-content: center; gap: 2px; }
@@ -42,3 +48,11 @@
 
 .settings-access-config-form .settings-other-clinics { align-items: center; display: flex; flex-direction: row; gap: 8px; }
 .settings-access-config-form .settings-other-clinics input { flex: none; min-height: 0; width: auto; }
+
+/* Who is here today: names in columns, a dot for the state. */
+.app-shell .staff-today-list > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 32px; }
+.app-shell .staff-today-pill { gap: 9px; margin: 0; padding: 7px 0; border-bottom: 1px solid var(--line); background: none; font-size: 14px; font-weight: 500; }
+.app-shell .staff-today-pill > span:first-child { margin-top: 6px; border-radius: 50%; }
+.app-shell .staff-today-pill small { margin: 0; font-weight: 400; }
+.app-shell .staff-today-list > strong { margin: 0 0 4px; font-size: 14px; }
+.app-shell .staff-today-list > div > small { align-self: center; color: var(--muted); font-size: 14px; }

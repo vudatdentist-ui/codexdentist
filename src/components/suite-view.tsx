@@ -67,9 +67,9 @@ export function DentalSuiteView(model: Pick<DentalSuiteModel, "recordPatientId" 
                     setPatientLookupSearch(value);
                     setPatientFilterId("all");
                 }} matches={patientLookupSearchMatches} selectedPatient={selectedSharedPatient} placeholder={t.patientSearchPlaceholder} selectLabel={t.selectPatient} noResultsLabel={language === "vi" ? "Không có bệnh nhân phù hợp" : "No matching patients"} onSelect={(patient) => {
-                    setPatientFilterId(patient.id);
                     setPatientLookupSearch("");
-                    if (activeView === "patients") openPatientRoute("patients", patient.id);
+                    if (activeView !== "dashboard") setPatientFilterId(patient.id);
+                    if (activeView !== "schedule") openPatientRoute("patients", patient.id);
                 }}/>
                 {(patientLookupSearch || patientFilterId !== "all") && (<button className="chart-clear-search topbar-clear-search" type="button" onClick={() => {
                         setPatientLookupSearch("");
@@ -81,7 +81,7 @@ export function DentalSuiteView(model: Pick<DentalSuiteModel, "recordPatientId" 
               </>)}
           </div>)}
         </AppTopbar>
-        {activeView === "dashboard" && (<Dashboard collection={collection} production={production} todayVisits={todayVisits} utilization={utilization} visibleClinics={visibleClinics} visibleAppointments={patientScopedAppointments} taskInboxWorkspace={taskInboxWorkspace} dashboardWorkspace={dashboardWorkspace} scheduleWorkspace={scheduleWorkspace} permittedViews={permittedViews}/>)}
+        {activeView === "dashboard" && (<Dashboard permittedViews={permittedViews} collection={collection} production={production} todayVisits={todayVisits} utilization={utilization} visibleClinics={visibleClinics} visibleAppointments={patientScopedAppointments} taskInboxWorkspace={taskInboxWorkspace} dashboardWorkspace={dashboardWorkspace} scheduleWorkspace={scheduleWorkspace}/>)}
         {activeView === "schedule" && (<ScheduleBoard permittedViews={permittedViews} scheduleWorkspace={scheduleWorkspace} visibleAppointments={scheduleScopedAppointments} visibleClinics={visibleClinics}/>)}
         {activeView === "patients" && (<PatientsPanel permittedViews={permittedViews} patientWorkspace={patientWorkspace} role={session.role} text={workspaceText[language].patients} visibleClinics={visibleClinics} visiblePatients={visiblePatients}/>)}
         {(activeView === "journey" ||

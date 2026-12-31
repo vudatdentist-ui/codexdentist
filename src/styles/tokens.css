@@ -2,29 +2,29 @@
   color-scheme: light;
 
   /* Surfaces and text */
-  --color-bg: #dce6de;
-  --color-surface: #fdfefc;
-  --color-surface-subtle: #f2f6f3;
-  --color-surface-emphasis: #e8f0ea;
-  --color-text: #24423b;
-  --color-text-muted: #4c655d;
-  --color-text-subtle: #4c655d;
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f6f8f7;
+  --color-surface-emphasis: #eef3f0;
+  --color-text: #17231e;
+  --color-text-muted: #5a6862;
+  --color-text-subtle: #5a6862;
   --color-text-inverse: #ffffff;
-  --color-border: #d5e0d8;
-  --color-border-strong: #6b8577;
+  --color-border: #e2e7e4;
+  --color-border-strong: #b7c1bb;
 
   /* Brand and semantic state. Color communicates meaning, not decoration. */
-  --color-accent: #24423b;
-  --color-accent-hover: #35594f;
-  --color-accent-soft: #e8f0ea;
-  --color-success: #1c5a84;
-  --color-success-soft: #d6e6f0;
-  --color-warning: #6f4a0c;
-  --color-warning-soft: #f3e4b3;
-  --color-danger: #a8402f;
-  --color-danger-soft: #f6ddd6;
-  --color-info: #1f628f;
-  --color-info-soft: #d6e6f0;
+  --color-accent: #1f6150;
+  --color-accent-hover: #174c3f;
+  --color-accent-soft: #e6efeb;
+  --color-success: #23794f;
+  --color-success-soft: #e2f1e8;
+  --color-warning: #855600;
+  --color-warning-soft: #fbf0d0;
+  --color-danger: #b2321f;
+  --color-danger-soft: #fbe8e3;
+  --color-info: #1f62a3;
+  --color-info-soft: #e4eef8;
 
   /* Spacing: 4px base rhythm */
   --space-0: 0;
@@ -38,18 +38,18 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
-  --radius-xs: 0;
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
   --radius-pill: 0;
 
   --shadow-sm: none;
-  --shadow-md: none;
-  --shadow-lg: none;
+  --shadow-md: 0 8px 28px -12px rgb(23 35 30 / .32);
+  --shadow-lg: 0 24px 64px -24px rgb(23 35 30 / .45);
 
-  --focus-ring-color: #1f628f;
-  --focus-ring-width: 3px;
+  --focus-ring-color: #1f62a3;
+  --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
 
   --font-size-xs: 0.75rem;

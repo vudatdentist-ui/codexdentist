@@ -1,30 +1,29 @@
 /* The shared component set (src/shared/ui). Loaded after the legacy sheets; screens must not restyle these. */
-:is(.app-shell, .workspace-dialog, .login-shell) :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]) { border: 2px solid var(--ink); background: #fff; color: var(--ink); }
+:is(.app-shell, .workspace-dialog, .login-shell) :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]) { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: #fff; color: var(--ink); }
 :is(.app-shell, .workspace-dialog) :is(input, select, textarea):disabled { opacity: .6; }
-:is(.app-shell, .workspace-dialog) :is([type="checkbox"], [type="radio"]) { width: 20px; height: 20px; accent-color: var(--ink); }
+:is(.app-shell, .workspace-dialog) :is([type="checkbox"], [type="radio"]) { width: 18px; height: 18px; accent-color: var(--teal); }
 .app-shell .filter-bar { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 10px 12px; }
 .app-shell .filter-bar.has-leading { grid-template-columns: minmax(220px, 1fr) auto; align-items: center; }
 .app-shell .filter-bar.has-leading:not(.is-folded) { grid-template-columns: minmax(220px, 380px) minmax(0, 1fr); align-items: end; }
-.app-shell .filter-bar input, .app-shell .filter-bar select { width: 100%; min-height: 42px; padding: 0 12px; border: 2px solid var(--ink);  background: var(--surface); font: inherit; font-size: 13px; }
+.app-shell .filter-bar input, .app-shell .filter-bar select { width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 14px; }
 .app-shell .filter-bar.is-folded { margin-block: -8px; }
-.filter-bar-toggle { display: none; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; border: 2px solid var(--ink);  background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.filter-bar-toggle { display: none; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .filter-bar-toggle[aria-expanded="true"] { background: var(--surface-tint); }
 .filter-bar-toggle b { min-width: 20px; padding: 0 6px;  background: var(--teal); color: white; font-size: 13px; line-height: 20px; text-align: center; }
 .filter-bar-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; min-width: 0; }
 .filter-bar-fields > label { display: grid; flex: 1 1 170px; gap: 5px; max-width: 280px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .filter-bar-fields > select { flex: 1 1 170px; max-width: 280px; }
-.app-shell .filter-bar-fields > button { min-height: 42px; }
+.app-shell .filter-bar-fields > button { min-height: 38px; }
 .filter-bar-summary { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 13px; }
 .filter-bar.is-folded .filter-bar-toggle { display: inline-flex; }
-.filter-bar.is-folded .filter-bar-fields { grid-column: 1 / -1; padding: 16px; background: var(--surface); border: 1px solid var(--line);  }
+.filter-bar.is-folded .filter-bar-fields { grid-column: 1 / -1; padding: 14px 0 4px; }
 .filter-bar.is-folded[data-open="false"] .filter-bar-fields { display: none; }
-.filter-presets { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 3px; }
-.app-shell .filter-presets button { flex: 0 0 auto; min-height: 40px; padding: 0 14px; border: 2px solid transparent;  background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.app-shell .filter-presets button.active { background: var(--teal); border-color: var(--teal); color: white; }
 
-.data-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-.data-table th, .data-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; font-weight: 400; }
-.data-table thead th { border-bottom: 2px solid var(--ink); font-size: 14px; font-weight: 500; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.data-table th, .data-table td { padding: 9px 16px 9px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; font-weight: 400; }
+.data-table :is(th, td):last-child { padding-right: 0; }
+.data-table tbody tr:hover { background: var(--surface-muted); }
+.data-table thead th { padding-block: 6px; border-bottom-color: var(--line-strong); color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .data-table tbody th { font-weight: 600; }
 .data-table tbody tr:last-child > * { border-bottom: 0; }
 .app-shell .data-table .secondary-button { white-space: nowrap; }
@@ -39,7 +38,7 @@
 
 .empty-state p { margin: 0; }
 .empty-state p + * { margin-top: 12px; }
-.app-shell .field-control { width: 100%; min-height: 44px; padding: 0 12px; border: 2px solid var(--ink); background: var(--surface); font: inherit; font-size: 14px; }
+.app-shell .field-control { width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid var(--line-strong); background: var(--surface); font: inherit; font-size: 14px; }
 .app-shell textarea.field-control { min-height: 88px; padding: 10px 12px; }
 .app-shell [aria-busy="true"]:is(.primary-button, .secondary-button) { cursor: progress; }
 
@@ -58,13 +57,23 @@
   .data-table tbody :is(th, td) { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; border: 0; text-align: left; }
   .data-table tbody td .cell-stack { justify-items: end; text-align: right; }
   .data-table tbody td:not([data-label]) { justify-content: flex-end; padding-top: 8px; }
+  /* People in a list: who and how much, then how to reach them and when they come. The rest is in the record. */
+  .data-table tr:has(.row-link) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 0; }
+  .data-table tr:has(.row-link) > * { padding: 1px 0; }
+  .data-table tr:has(.row-link) > td { display: none; }
+  .data-table tr:has(.row-link) > :is([data-column="due"], [data-column="phone"], [data-column="next"], [data-column="paid"], [data-column="services"]) { display: flex; justify-content: flex-start; gap: 6px; }
+  .data-table tr:has(.row-link) > :is([data-column="due"], [data-column="next"], [data-column="paid"]) { justify-content: flex-end; }
+  .data-table tr:has(.row-link) > td::before { display: none; }
+  .data-table tr:has(.row-link) > :is([data-column="paid"], [data-column="services"])::before { display: block; max-width: none; }
+  .data-table tr:has(.row-link) > [data-column="due"] { grid-area: 1 / 2; }
+  .data-table tr:has(.row-link) > :is([data-column="phone"], [data-column="next"], [data-column="paid"], [data-column="services"]) { color: var(--muted); font-size: 13px; }
   .data-table td[data-label]::before { flex: none; max-width: 45%; content: attr(data-label); color: var(--muted); }
 }
 /* The result of the last action, readable from any scroll position and above an open dialog. */
 .schedule-alert.workspace-toast {
   position: fixed; inset: auto 16px 24px; width: fit-content; max-width: min(520px, calc(100vw - 32px)); margin: 0 auto;
-  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border: 2px solid var(--ink);
-  background: var(--surface); color: var(--ink);  line-height: 1.5;
+  display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 16px; border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+  background: var(--surface); box-shadow: var(--shadow-md); color: var(--ink); line-height: 1.5;
 }
 .schedule-alert.workspace-toast.refused { border-color: var(--amber); background: var(--amber-soft); color: var(--amber); }
 @media (max-width: 760px) { .schedule-alert.workspace-toast { bottom: calc(76px + env(safe-area-inset-bottom)); } }

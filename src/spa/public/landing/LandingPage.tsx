@@ -49,7 +49,7 @@ export function LandingPage() {
 
         <section className={styles.story} id="mot-ngay" aria-labelledby="story-title">
           <h2 id="story-title">Một ngày ở phòng khám</h2>
-          <div className={styles.rooms}>
+          <div className={styles.hours}>
             {day.map(([time, when, title, text]) => <article key={time}>
               <p className={styles.when}><time>{time}</time> {when}</p>
               <h3>{title}</h3>
@@ -59,17 +59,19 @@ export function LandingPage() {
           <p className={styles.more}>Phía sau còn có kho vật tư, đơn thuốc, biểu mẫu, chấm công, tính lương và báo cáo. <Link href="/features">Xem toàn bộ tính năng</Link></p>
         </section>
 
-        <section className={styles.mouth} id="dung-thu" aria-labelledby="trial-title">
+        <figure className={styles.mouth}>
           <Jaw />
-          <div className={styles.inside}>
+          <Jaw lower />
+          <figcaption>Răng trong sơ đồ của phần mềm, vẽ đúng tỉ lệ từng răng. Bác sĩ bấm vào mặt răng để ghi.</figcaption>
+        </figure>
+
+        <section className={styles.trial} id="dung-thu" aria-labelledby="trial-title">
             <div>
-              <h2 id="trial-title">30 ngày để thử thật.</h2>
+              <h2 id="trial-title">30 ngày để thử thật</h2>
               <p>Tạo phòng khám của bạn, mời đội ngũ vào dùng rồi tự đánh giá trên công việc hằng ngày.</p>
-              <Link className={styles.light} href="/signup">Tạo tài khoản miễn phí</Link>
+              <Link className={styles.primary} href="/signup">Tạo tài khoản miễn phí</Link>
             </div>
             <dl>{trial.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
-          </div>
-          <Jaw lower />
         </section>
 
         <section className={styles.faq} id="cau-hoi" aria-labelledby="faq-title">

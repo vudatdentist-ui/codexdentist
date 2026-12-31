@@ -230,7 +230,9 @@ export function useDentalSuiteModel({ activeView, staffDirectory = [], accountin
     const usesSharedPatientFilter = activeView === "schedule" || activeView === "patients" || activeView === "billing";
     // Prescriptions and forms opened for one patient are a section of that record.
     const recordPatientId = activeView === "pharmacy" || activeView === "forms" ? requestedPatientId : "";
-    const hasTopbarControls = usesJourneyControls || usesSharedPatientFilter;
+    // The home screen finds anybody by name and opens the record.
+    const findsPatients = activeView === "dashboard" && permittedViews.has("patients") && Boolean(scheduleWorkspace);
+    const hasTopbarControls = usesJourneyControls || usesSharedPatientFilter || findsPatients;
     const exactPatientFilter = usesSharedPatientFilter &&
         patientFilterId !== "all" &&
         visiblePatients.some((patient) => patient.id === patientFilterId)
@@ -267,7 +269,7 @@ export function useDentalSuiteModel({ activeView, staffDirectory = [], accountin
     const billingSelectedPatient = patientFilterId === "all"
         ? undefined
         : visiblePatients.find((patient) => patient.id === patientFilterId);
-    const patientLookupSearchMatches = patientSearchMatches(visiblePatients, patientLookupSearchQuery);
+    const patientLookupSearchMatches = patientSearchMatches(findsPatients ? scheduleWorkspace?.patients ?? [] : visiblePatients, patientLookupSearchQuery);
     const selectedSharedPatient = patientFilterId === "all"
         ? undefined
         : visiblePatients.find((patient) => patient.id === patientFilterId);

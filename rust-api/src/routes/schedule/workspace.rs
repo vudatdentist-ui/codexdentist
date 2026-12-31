@@ -1,5 +1,5 @@
 use crate::AppState;
-use crate::dates::{VIETNAM, iso_utc, vietnam_date_key, vietnam_time};
+use crate::dates::{VIETNAM, age_in_years, iso_utc, vietnam_date_key, vietnam_time};
 use crate::db::to_utc_primitive;
 use crate::demo_clinics::demo_clinic_defaults;
 use crate::error::{ApiError, ApiResult};
@@ -122,6 +122,16 @@ pub struct ScheduleWorkspace {
     /// What today's patients still owe, for people who may see money: the front desk collects it on the way out.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amount_due_by_patient: Option<HashMap<String, f64>>,
+    /// What to know before today's patients sit down, for people who may open their records.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cautions_by_patient: Option<HashMap<String, PatientCaution>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatientCaution {
+    pub age: Option<u32>,
+    pub alerts: Vec<String>,
 }
 
 pub async fn schedule_workspace(
@@ -162,16 +172,18 @@ pub async fn schedule_workspace(
     let patients = load_patients(&scope).await?;
     let providers = load_providers(&scope).await?;
     let appointments = load_appointments(&scope).await?;
+    let here_today = if patient_id.is_none() {
+        patients_of_today(&appointments, now)
+    } else {
+        Vec::new()
+    };
     let amount_due_by_patient = if patient_id.is_none() && auth.can_access_view(ViewKey::Billing) {
-        Some(
-            load_amounts_due(
-                &db,
-                org_id,
-                clinic_ids,
-                &patients_of_today(&appointments, now),
-            )
-            .await?,
-        )
+        Some(load_amounts_due(&db, org_id, clinic_ids, &here_today).await?)
+    } else {
+        None
+    };
+    let cautions_by_patient = if patient_id.is_none() && auth.can_access_view(ViewKey::Patients) {
+        Some(load_cautions(&scope, &here_today, now).await?)
     } else {
         None
     };
@@ -194,6 +206,7 @@ pub async fn schedule_workspace(
         chairs,
         appointments,
         amount_due_by_patient,
+        cautions_by_patient,
     }))
 }
 
@@ -346,6 +359,38 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<SchedulePatientOption
             name: row.get(1),
             clinic_id: row.get(2),
             phone: row.get(3),
+        })
+        .collect())
+}
+
+/// Age and medical alerts of the given patients, within the clinics this person may enter.
+async fn load_cautions(
+    scope: &Scope<'_>,
+    patient_ids: &[String],
+    now: OffsetDateTime,
+) -> ApiResult<HashMap<String, PatientCaution>> {
+    let rows = scope
+        .db
+        .query(
+            r#"SELECT "id", "dateOfBirth", COALESCE("medicalAlerts", ARRAY[]::text[])
+               FROM "Patient"
+               WHERE "organizationId" = $1
+                 AND "clinicId" = ANY($2)
+                 AND "id" = ANY($3)"#,
+            &[scope.org_id, scope.clinic_ids, &patient_ids],
+        )
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let born: Option<PrimitiveDateTime> = row.get(1);
+            (
+                row.get(0),
+                PatientCaution {
+                    age: born.map(|date| age_in_years(date.assume_utc(), now)),
+                    alerts: row.get(2),
+                },
+            )
         })
         .collect())
 }
@@ -700,6 +745,7 @@ mod tests {
             chairs: Vec::new(),
             appointments: Vec::new(),
             amount_due_by_patient: None,
+            cautions_by_patient: None,
         };
         let value = serde_json::to_value(&ws).unwrap();
         assert_eq!(value["source"], "database");
@@ -711,5 +757,6 @@ mod tests {
         assert!(value["chairs"].is_array());
         assert!(value["appointments"].is_array());
         assert!(value.get("amountDueByPatient").is_none());
+        assert!(value.get("cautionsByPatient").is_none());
     }
 }
