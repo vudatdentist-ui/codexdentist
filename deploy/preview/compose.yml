@@ -20,6 +20,7 @@ services:
       DEPLOYMENT_MODE: self-hosted
       DATABASE_URL: postgresql://thu:${THU_DB_PASSWORD:?}@db:5432/thu?schema=public
       APP_BASE_URL: https://thu.codexdentist.com
+      APP_ROOT_DOMAIN: thu.codexdentist.com # otherwise the host is taken for a customer workspace and sent to the live site
       AUTH_SECRET: ${THU_AUTH_SECRET:?}
       JOB_SECRET: ${THU_JOB_SECRET:?}
       SESSION_COOKIE_SECURE: "true"
