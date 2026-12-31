@@ -62,9 +62,9 @@
 /* The trial is offered inside an open mouth. */
 .landing main > .mouth { padding: 0; background: var(--mouth); }
 /* Bone, gum and the dark of the mouth run on past the last tooth, at the heights the teeth are drawn with. */
-.jaw { --tall: min(18vw, 216px); display: flex; justify-content: center; height: var(--tall); overflow: hidden; background: linear-gradient(#f3e0d2 0 56%, var(--gum) 0 67.6%, var(--mouth) 0); }
+.jaw { --tall: min(18vw, 248px); display: flex; justify-content: center; height: var(--tall); overflow: hidden; background: linear-gradient(#f3e0d2 0 42.7%, var(--gum) 54.7% 64.2%, var(--gum-deep) 0 65.1%, var(--mouth) 0); }
 .jaw svg { flex: none; width: auto; height: var(--tall); }
-.jaw.lower { background: linear-gradient(to top, #f3e0d2 0 56%, var(--gum) 0 67.6%, var(--mouth) 0); }
+.jaw.lower { background: linear-gradient(to top, #f3e0d2 0 42.7%, var(--gum) 54.7% 64.2%, var(--gum-deep) 0 65.1%, var(--mouth) 0); }
 .inside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 64px; max-width: 1240px; margin: 0 auto; padding: 44px clamp(16px, 4vw, 64px); background: var(--mouth); color: var(--surface); }
 .inside h2 { font-size: clamp(38px, 5.2vw, 76px); }
 .inside p { margin: 16px 0 0; }
