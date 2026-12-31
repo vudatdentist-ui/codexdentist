@@ -2,29 +2,29 @@
   color-scheme: light;
 
   /* Surfaces and text */
-  --color-bg: #f4a59d;
-  --color-surface: #fffdf8;
-  --color-surface-subtle: #fdf1ed;
-  --color-surface-emphasis: #fbe3de;
-  --color-text: #3a0f13;
-  --color-text-muted: #6b3539;
-  --color-text-subtle: #6b3539;
+  --color-bg: #dce6de;
+  --color-surface: #fdfefc;
+  --color-surface-subtle: #f2f6f3;
+  --color-surface-emphasis: #e8f0ea;
+  --color-text: #24423b;
+  --color-text-muted: #4c655d;
+  --color-text-subtle: #4c655d;
   --color-text-inverse: #ffffff;
-  --color-border: #ecd2cc;
-  --color-border-strong: #8d5a5b;
+  --color-border: #d5e0d8;
+  --color-border-strong: #6b8577;
 
   /* Brand and semantic state. Color communicates meaning, not decoration. */
-  --color-accent: #3a0f13;
-  --color-accent-hover: #5d1d22;
-  --color-accent-soft: #f8cfc9;
-  --color-success: #14598c;
-  --color-success-soft: #cfe5f5;
-  --color-warning: #7a4a00;
-  --color-warning-soft: #fbdf8b;
-  --color-danger: #c3231a;
-  --color-danger-soft: #fbd9d3;
-  --color-info: #1a639b;
-  --color-info-soft: #cfe5f5;
+  --color-accent: #24423b;
+  --color-accent-hover: #35594f;
+  --color-accent-soft: #e8f0ea;
+  --color-success: #1c5a84;
+  --color-success-soft: #d6e6f0;
+  --color-warning: #6f4a0c;
+  --color-warning-soft: #f3e4b3;
+  --color-danger: #a8402f;
+  --color-danger-soft: #f6ddd6;
+  --color-info: #1f628f;
+  --color-info-soft: #d6e6f0;
 
   /* Spacing: 4px base rhythm */
   --space-0: 0;
@@ -48,7 +48,7 @@
   --shadow-md: none;
   --shadow-lg: none;
 
-  --focus-ring-color: #1a639b;
+  --focus-ring-color: #1f628f;
   --focus-ring-width: 3px;
   --focus-ring-offset: 2px;
 

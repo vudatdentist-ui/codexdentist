@@ -6,9 +6,9 @@
 .app-shell .schedule-row strong { font-size: 15px; font-weight: 600; }
 .app-shell .schedule-row :is(span, small) { font-size: 14px; }
 .app-shell .schedule-row:is(.appointment-requested, .appointment-confirmed) { border-left-color: var(--line-strong); }
-.app-shell .schedule-row.appointment-arrived { border-left-color: #f5c542; }
+.app-shell .schedule-row.appointment-arrived { border-left-color: var(--mark-waits); }
 .app-shell .schedule-row.appointment-in-chair { border-left-color: var(--ink); }
-.app-shell .schedule-row.appointment-completed { border-left-color: #7fbbe6; }
+.app-shell .schedule-row.appointment-completed { border-left-color: var(--mark-done); }
 .app-shell .schedule-row:is(.appointment-no-show, .appointment-cancelled) { border-left-color: var(--rose); }
 .schedule-ops-layout.has-grid { grid-template-columns: minmax(0, 1fr); }
 .app-shell .schedule-view-switch { margin-left: auto; padding: 3px;  }
@@ -49,9 +49,9 @@
 
 /* The grid colours repeat the list's left edge: one status, one colour. */
 :is(.schedule-block, .schedule-chip):is(.appointment-requested, .appointment-confirmed) { border-left-color: var(--line-strong); }
-:is(.schedule-block, .schedule-chip).appointment-arrived { border-left-color: #f5c542; }
+:is(.schedule-block, .schedule-chip).appointment-arrived { border-left-color: var(--mark-waits); }
 :is(.schedule-block, .schedule-chip).appointment-in-chair { border-left-color: var(--ink); }
-:is(.schedule-block, .schedule-chip).appointment-completed { border-left-color: #7fbbe6; }
+:is(.schedule-block, .schedule-chip).appointment-completed { border-left-color: var(--mark-done); }
 :is(.schedule-block, .schedule-chip):is(.appointment-no-show, .appointment-cancelled) { border-left-color: var(--rose); }
 
 .operational-dialog:has(.schedule-detail-modal) { width: min(460px, calc(100vw - 24px)); }
@@ -71,6 +71,9 @@
 .floor-plan text.strong { font-weight: 600; }
 .floor-plan text.sign { font-family: var(--font-editorial), sans-serif; font-weight: 600; }
 .floor-plan text.light { fill: var(--surface); }
+/* Several people can be late at once, so lateness is quiet; solid red is left to the one invitation. */
+.floor-plan rect.late { fill: var(--rose-soft); stroke: var(--rose); stroke-width: 2; }
+.floor-plan text.late { fill: var(--rose); }
 .floor-plan .hit { fill: transparent; }
 .plan-press { cursor: pointer; }
 .plan-press.can-carry { cursor: grab; }

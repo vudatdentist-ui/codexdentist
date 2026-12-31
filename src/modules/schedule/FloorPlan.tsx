@@ -10,9 +10,9 @@ import { workspaceStories } from "@/workspaces/workspace-story";
 import { layOut, minutesLate, minutesOver, nextInvitation, placePeople, type FloorLayout, type Spot } from "./floor-plan-model";
 
 /** Each dentist keeps one colour for the day; it is the colour of the chair they are working at. */
-const coats = ["#7fbbe6", "#f5c542", "#c3a4e0", "#86c9a2", "#f0a35e", "#9ed0d3", "#e6a0bd", "#c9c46a"];
+const coats = ["#a3c3dc", "#ead08a", "#c6b8dc", "#a5cbb2", "#e5bb98", "#b3d2d3", "#dfb6c4", "#cfcd9b"];
 const hair = ["#2b1a18", "#4a2b22", "#3a2320", "#5b5450"];
-const clothes = ["#ffe3a1", "#b9daf3", "#e3d2f1", "#cfe0ee", "#f2d3de", "#d9d2cd"];
+const clothes = ["#f0dfb4", "#c4d9ea", "#dcd2e8", "#d3e0e8", "#ecd6dc", "#dad8d2"];
 const pick = (list: string[], key: string) => list[[...key].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) >>> 0, 7) % list.length];
 
 const words = {
@@ -182,7 +182,7 @@ export function FloorPlan({ amountDue, appointments, canMutate, chairs, language
           <g data-person={visitor.id} opacity={held?.id === visitor.id ? 0 : 1}><Person x={seat.x + 46} y={seat.y + 48} coat={pick(clothes, visitor.patientId)} head={pick(hair, visitor.patientId)} /></g>
           <text className="sign" x={seat.x} y={seat.y + 96} fontSize={visitor.patient.length > 15 ? 18 : 20}>{visitor.patient}</text>
           <text x={seat.x} y={seat.y + 116}>{lastWord(visitor.provider)}, {chairName(visitor.chairId)}</text>
-          {late > 15 ? <><rect x={seat.x} y={seat.y + 122} width={text.minutes(late).length * 9 + 18} height="25" fill="var(--rose)" /><text className="sign light" x={seat.x + 9} y={seat.y + 140.5} fontSize="17">{text.minutes(late)}</text></>
+          {late > 15 ? <><rect x={seat.x} y={seat.y + 122} width={text.minutes(late).length * 9 + 18} height="25" className="late" /><text className="sign late" x={seat.x + 9} y={seat.y + 140.5} fontSize="17">{text.minutes(late)}</text></>
             : <text className="strong" x={seat.x} y={seat.y + 137}>{text.booked(visitor.time)}</text>}
         </Press>;
       })}
@@ -190,7 +190,7 @@ export function FloorPlan({ amountDue, appointments, canMutate, chairs, language
         label={text.invite(lastWord(invitation.appointment.patient))} description={`${text.seat(chairName(invitation.chairId))}: ${invitation.appointment.patient}`} onPress={() => move(invitation.appointment, "IN_CHAIR", invitation.chairId)} />}
 
       {money && <>
-        <Person x={L.desk.x + L.desk.w - 54} y={L.desk.y - 30} coat="#f3e3df" head="#2b1a18" />
+        <Person x={L.desk.x + L.desk.w - 54} y={L.desk.y - 30} coat="#eef2ec" head="#2b1a18" />
         <rect x={L.desk.x} y={L.desk.y} width={L.desk.w} height="44" fill="var(--ink)" /><text className="sign light" x={L.desk.x + 18} y={L.desk.y + 31} fontSize="24">{text.desk}</text>
         {people.paying.length === 0 && <text x={L.desk.x + 18} y={L.desk.y + 84}>{text.nobodyPaying}</text>}
         {people.paying.map((visitor, index) => { const place = L.queue(index), owed = formatVnd(amountDue?.[visitor.patientId] ?? 0);
@@ -230,7 +230,7 @@ function ChairRoom({ L, index, item, now, text, coat, target, onPress }: { L: Fl
       <rect className="hit" x={8 - half} y="6" width={half * 2 - 16} height="418" />
       <text className="sign" x={14 - half} y="34" fontSize="24">{item.chair.name}</text>
       <g stroke="var(--ink)" strokeWidth="2.5" fill="var(--surface)"><rect x="-108" y="196" width="34" height="78" rx="9" /><circle cx="-91" cy="218" r="11" /><path d="M36 330Q92 330 92 292" fill="none" /><rect x="72" y="234" width="34" height="58" rx="7" /><path d="M81 244v36M89 244v36M97 244v36" strokeWidth="3" /></g>
-      <g stroke="var(--ink)" strokeWidth="2.5" fill={visit ? coat : "#dcd3ce"}><rect x="-24" y="88" width="48" height="44" rx="17" /><path d="M-46 146Q-50 124 -26 124H26Q50 124 46 146L42 290Q42 312 34 330L28 388Q26 402 12 402H-12Q-26 402 -28 388L-34 330Q-42 312 -42 290Z" /><path d="M-42 288Q0 304 42 288" fill="none" /></g>
+      <g stroke="var(--ink)" strokeWidth="2.5" fill={visit ? coat : "#dfe2dc"}><rect x="-24" y="88" width="48" height="44" rx="17" /><path d="M-46 146Q-50 124 -26 124H26Q50 124 46 146L42 290Q42 312 34 330L28 388Q26 402 12 402H-12Q-26 402 -28 388L-34 330Q-42 312 -42 290Z" /><path d="M-42 288Q0 304 42 288" fill="none" /></g>
       {!visit && <text className="sign" x="0" y="232" fontSize={busy ? 20 : 26} textAnchor="middle">{busy ? text.busy : text.free}</text>}
       {!visit && item.next && <><text y="344" textAnchor="middle" fontSize="14">{text.nextVisit}</text><text className="sign" y="368" textAnchor="middle" fontSize="20">{item.next.time}</text></>}
       {visit && <>
@@ -241,7 +241,7 @@ function ChairRoom({ L, index, item, now, text, coat, target, onPress }: { L: Fl
           <text className="sign" y="182" textAnchor="middle" fontSize={letters}>{first}</text><text className="sign" y="206" textAnchor="middle" fontSize={letters}>{second}</text>
           {wrap(visit.procedure, 18).map((line, row) => <text key={row} y={228 + row * 17} textAnchor="middle" fontSize="14">{line}</text>)}
         </g>
-        {over > 0 ? <><rect x="-62" y="344" width="124" height="30" fill="var(--rose)" /><text className="sign light" y="365" textAnchor="middle" fontSize="18">{text.over(over)}</text></>
+        {over > 0 ? <><rect x="-62" y="344" width="124" height="30" className="late" /><text className="sign late" y="365" textAnchor="middle" fontSize="18">{text.over(over)}</text></>
           : <><text y="350" textAnchor="middle">{text.left}</text><text className="sign" y="376" textAnchor="middle" fontSize="25">{-over}’</text></>}
       </>}
     </Press>

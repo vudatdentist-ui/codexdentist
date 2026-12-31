@@ -1,5 +1,5 @@
 .page {
-  --paper: var(--gum);
+  --paper: var(--page);
   --forest: var(--ink);
   --leaf: var(--ink);
   --quiet: var(--ink);

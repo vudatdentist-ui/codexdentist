@@ -63,7 +63,7 @@
 .app-shell .topbar-clear-search { min-height: 44px; padding: 0 12px; border: 2px solid var(--ink); background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; }
 .app-shell :is(.primary-button, .secondary-button), .workspace-dialog :is(.primary-button, .secondary-button) { min-height: 44px; border: 2px solid var(--ink); font-size: 14px; font-weight: 600; padding: 8px 16px; text-decoration: none; }
 .app-shell .primary-button, .workspace-dialog .primary-button { background: var(--ink); color: var(--surface); }
-.app-shell .primary-button:hover, .workspace-dialog .primary-button:hover { background: var(--mouth); }
+.app-shell .primary-button:hover, .workspace-dialog .primary-button:hover { background: var(--ink-soft); }
 .app-shell .primary-button.danger { background: var(--rose); border-color: var(--rose); }
 .app-shell .secondary-button, .workspace-dialog .secondary-button { background: transparent; color: var(--ink); }
 .app-shell .secondary-button:hover, .workspace-dialog .secondary-button:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
@@ -116,7 +116,7 @@
 .workspace-dialog-surface::before { content: ""; display: block; height: 12px; margin: -24px 14px 14px; background: linear-gradient(var(--ink), var(--ink)) left / 26px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) right / 26px 100% no-repeat; }
 .workspace-dialog button[type="submit"]:not([class]) { min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); background: var(--ink); color: var(--surface); font-weight: 600; }
 .workspace-dialog .notification-tabs { background: none; }
-.workspace-dialog::backdrop { background: rgb(93 29 34 / 62%); }
+.workspace-dialog::backdrop { background: color-mix(in srgb, var(--ink) 58%, transparent); }
 .workspace-dialog-surface { padding: 24px; background: var(--surface); min-width: 0; }
 .workspace-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .workspace-dialog-heading h2 { font-family: var(--font-editorial), sans-serif; font-size: 30px; font-weight: 600; line-height: 1.12; margin: 0; color: var(--ink); }

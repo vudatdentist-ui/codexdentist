@@ -83,11 +83,11 @@
 .patient-odontogram-editor [class*="_interarchSummary_"] span { color: inherit; font-size: 14px; font-weight: 500; text-transform: none; }
 .patient-odontogram-editor [class*="_interarchSummary_"] strong { font-size: 15px; font-weight: 600; }
 .patient-odontogram-editor [class*="_orientation_"] { font-size: 13px; text-transform: none; }
-.patient-odontogram-editor [class*="_arch_"] { max-width: none; padding-bottom: 6px; background: linear-gradient(transparent 0 calc(100% - 158px), var(--mouth) 0); }
-.patient-odontogram-editor [class*="_lowerArch_"] { padding: 4px 0 0; background: linear-gradient(var(--mouth) 0 calc(100% - 62px), transparent 0); }
+.patient-odontogram-editor [class*="_arch_"] { max-width: none; padding-bottom: 6px; background: linear-gradient(var(--gum) 0 calc(100% - 158px), var(--mouth) 0); }
+.patient-odontogram-editor [class*="_lowerArch_"] { padding: 4px 0 0; background: linear-gradient(var(--mouth) 0 calc(100% - 62px), var(--gum) 0); }
 .patient-odontogram-editor [class*="_archLabel_"] { font-size: 14px; font-weight: 600; text-transform: none; }
 .patient-odontogram-editor [class*="_archLabel_"] strong { color: inherit; font-size: 14px; font-weight: 500; }
-.patient-odontogram-editor [class*="_lowerArch_"] [class*="_archLabel_"] { color: #f3cdc8; }
+.patient-odontogram-editor [class*="_lowerArch_"] [class*="_archLabel_"] { color: var(--on-mouth); }
 .patient-odontogram-editor [class*="_archLabel_"]:hover span { color: inherit; text-decoration: underline; }
 .patient-odontogram-editor [class*="_teethRow_"] { max-width: 1540px; margin: 0 auto; padding-inline: 12px; gap: 0; }
 .patient-odontogram-editor [class*="_toothCell_"] { grid-template-rows: 116px 24px 46px; gap: 4px; padding: 0 0 6px; border: 0; border-radius: 0; }
@@ -96,12 +96,12 @@
 .patient-odontogram-editor [class*="_toothCell_"][class*="_toothSelected_"] { background: color-mix(in srgb, #fff 22%, transparent); box-shadow: none; }
 .patient-odontogram-editor [class*="_toothIllustration_"] { max-width: 92px; height: 116px; }
 .patient-odontogram-editor [class*="_toothArtwork_"] { filter: none; }
-.patient-odontogram-editor [class*="_toothNumber_"] { height: 24px; border-radius: 0; color: #f3cdc8; font-size: 15px; font-weight: 600; }
+.patient-odontogram-editor [class*="_toothNumber_"] { height: 24px; border-radius: 0; color: var(--on-mouth); font-size: 15px; font-weight: 600; }
 .patient-odontogram-editor :is([class*="_toothNumber_"]:hover, [class*="_toothSelected_"] [class*="_toothNumber_"]) { background: var(--surface); color: var(--ink); }
 .patient-odontogram-editor [class*="_surfaceMap_"] { max-width: 46px; }
 .patient-odontogram-editor [class*="_beforeMidline_"] { margin: 0; }
 .patient-odontogram-editor [class*="_beforeMidline_"]::after { top: 0; right: 0; bottom: 0; background: color-mix(in srgb, #fff 30%, transparent); }
-.patient-odontogram-editor [class*="_occlusalPlane_"] { max-width: none; margin: 0; padding: 0 24px; background: var(--mouth); color: #f3cdc8; font-size: 13px; text-transform: none; }
+.patient-odontogram-editor [class*="_occlusalPlane_"] { max-width: none; margin: 0; padding: 0 24px; background: var(--mouth); color: var(--on-mouth); font-size: 13px; text-transform: none; }
 .patient-odontogram-editor [class*="_occlusalPlane_"] span { background: color-mix(in srgb, #fff 26%, transparent); }
 .patient-odontogram-editor [class*="_toothAnatomyZone_"]:is(:hover, :focus-visible, [data-selected="true"]) { fill: color-mix(in srgb, var(--blue) 16%, transparent); stroke: var(--blue); }
 .patient-odontogram-editor [class*="_toothAnatomyZone_"]:is(:hover, :focus-visible, [data-selected="true"]) + [class*="_toothAnatomyContour_"] { stroke: var(--blue); }
@@ -146,7 +146,7 @@
 .public-odontogram [class*="_stageContext_"] :is(span, strong) { color: inherit; font-size: 14px; }
 .public-odontogram [class*="_stageContextActions_"] button { border: 2px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; }
 /* The general assessment is a dialog of the library's own; it wears the same bib. */
-.patient-odontogram-editor [class*="_quickDiagnosisBackdrop_"] { background: rgb(93 29 34 / 62%); }
+.patient-odontogram-editor [class*="_quickDiagnosisBackdrop_"] { background: color-mix(in srgb, var(--ink) 58%, transparent); }
 .patient-odontogram-editor [class*="_quickDiagnosisDialog_"] { border: 3px solid var(--ink); border-radius: 0; box-shadow: none; }
 .patient-odontogram-editor [class*="_quickDiagnosisDialog_"] > header { border: 0; }
 .patient-odontogram-editor [class*="_quickDiagnosisDialog_"] > header h2 { font-family: var(--font-editorial), sans-serif; font-size: 26px; font-weight: 600; }

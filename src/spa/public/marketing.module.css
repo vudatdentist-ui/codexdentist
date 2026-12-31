@@ -4,7 +4,7 @@
   --public-muted: var(--muted);
   --public-line: var(--line);
   --public-teal: var(--ink);
-  --public-teal-dark: var(--mouth);
+  --public-teal-dark: var(--ink-soft);
   --public-coral: var(--ink);
   background: var(--public-bg);
   color: var(--public-ink);
@@ -324,7 +324,7 @@ button.primaryCta {
 .terminalPreview {
   background: var(--ink);
   border: 1px solid var(--line-strong);
-  color: #f3cdc8;
+  color: var(--on-ink);
   min-width: 0;
 }
 
@@ -563,7 +563,7 @@ button.primaryCta {
 }
 
 .demoChecklist span {
-  color: #f3cdc8;
+  color: var(--on-ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 14px;
 }
@@ -697,7 +697,7 @@ button.primaryCta {
 
 .docsArticle pre {
   background: var(--ink);
-  color: #f3cdc8;
+  color: var(--on-ink);
   margin: 22px 0;
   max-width: 100%;
   overflow-x: auto;
@@ -922,7 +922,7 @@ button.primaryCta {
   align-items: center;
   background: var(--ink);
   border-bottom: 1px solid var(--line-strong);
-  color: #f3cdc8;
+  color: var(--on-ink);
   display: flex;
   font-size: 14px;
   font-weight: 600;
@@ -940,7 +940,7 @@ button.primaryCta {
   align-items: center;
   background: transparent;
   border: 1px solid var(--line-strong);
-  color: #f3cdc8;
+  color: var(--on-ink);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -950,7 +950,7 @@ button.primaryCta {
 }
 
 .publicShell :global(.docs-copy-command:hover) {
-  background: var(--mouth);
+  background: var(--ink-soft);
 }
 
 .expectedResult {
@@ -1074,7 +1074,7 @@ button.primaryCta {
 
 .guideHero {
   align-items: flex-end;
-  background: var(--gum);
+  background: var(--page);
   color: var(--ink);
   display: flex;
   padding: 72px max(24px, calc((100vw - 1240px) / 2)) 56px;

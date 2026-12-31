@@ -198,10 +198,10 @@ tables, empty states, tabs and dialogs from its entry point, and their look live
 inside a screen.
 
 The screens are drawn as the clinic itself, and every new screen keeps that language. The page is the
-corridor (gum pink), each `.panel` is a room whose walls it shares with its neighbours, the menu is the wall
-with the current room's door open, and a dialog is the patient's paper bib. Colours are named after the mouth in
-`legacy/01-foundation-shell.css` and mean the same everywhere: red needs somebody, yellow waits, solid is
-happening now, blue is done. Nothing inside a room is boxed again. Names, titles and figures are set in Phudu,
+corridor (pale lime-wash green), each `.panel` is a room whose walls it shares with its neighbours, the menu is the wall
+with the current room's door open, and a dialog is the patient's paper bib. Colours are named in `legacy/01-foundation-shell.css` and mean the same everywhere:
+red needs somebody, yellow waits, solid is happening now, blue is done. They stay muted: pink is only the gum in a
+mouth, and solid red is only the one thing to do next and an allergy. Nothing inside a room is boxed again. Names, titles and figures are set in Phudu,
 everything else in Archivo. `src/modules/schedule/FloorPlan.tsx` is the one drawing of the clinic: the schedule's
 first view for today, the top of Home and the public front page. It only reads appointments and sends the same
 actions as the list; `floor-plan-model.ts` decides who stands where. The tooth chart library is dressed as an open

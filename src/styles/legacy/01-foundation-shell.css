@@ -42,44 +42,50 @@
   /* Phudu is Vietnamese signboard lettering: names, titles and figures. Archivo carries everything else. */
   --font-body: "Archivo";
   --font-editorial: "Phudu";
-  /* Every colour is in the mouth: gum, tooth, blood, the blue of a filled canal. */
-  --gum: #f4a59d;
-  --gum-deep: #e87f78;
-  --mouth: #5d1d22;
-  --bg: var(--gum);
-  --brand-canvas: #fffdf8;
-  --brand-canvas-strong: #f8cfc9;
-  --brand-line: #e9c9c3;
-  --surface: #fffdf8;
+  /* The clinic is lime-washed: pale green walls, dark green woodwork. Pink belongs to the mouth and nowhere else. */
+  --page: #dce6de;
+  --gum: #ecc7be;
+  --gum-deep: #d99e94;
+  --mouth: #2f5148;
+  --on-mouth: #dbe8e0;
+  --bg: var(--page);
+  --brand-canvas: #fdfefc;
+  --brand-canvas-strong: #e8f0ea;
+  --brand-line: #d5e0d8;
+  --surface: #fdfefc;
   --surface-raised: #ffffff;
-  --surface-muted: #fdf1ed;
-  --surface-tint: #fbe3de;
-  --soft: #fbe3de;
-  --line: #ecd2cc;
-  --line-strong: #8d5a5b;
-  --ink: #3a0f13;
-  --muted: #6b3539;
-  --subtle: #6b3539;
-  --teal: #3a0f13;
-  --teal-strong: #3a0f13;
-  --teal-soft: #f8cfc9;
-  /* Blue is done, red needs somebody, yellow is under way. */
-  --blue: #1a639b;
-  --blue-soft: #cfe5f5;
-  --green: #14598c;
-  --green-soft: #cfe5f5;
-  --amber: #7a4a00;
-  --amber-soft: #fbdf8b;
-  --rose: #c3231a;
-  --rose-soft: #fbd9d3;
-  --violet: #6b4694;
-  --violet-soft: #e6d8f2;
+  --surface-muted: #f2f6f3;
+  --surface-tint: #e8f0ea;
+  --soft: #e8f0ea;
+  --line: #d5e0d8;
+  --line-strong: #6b8577;
+  --ink: #24423b;
+  --ink-soft: #35594f;
+  --on-ink: #d3e2d8;
+  --muted: #4c655d;
+  --subtle: #4c655d;
+  --teal: #24423b;
+  --teal-strong: #24423b;
+  --teal-soft: #e8f0ea;
+  /* Blue is done, red needs somebody, yellow is under way. Solid red is kept for the one thing to do next. */
+  --blue: #1f628f;
+  --blue-soft: #d6e6f0;
+  --green: #1c5a84;
+  --green-soft: #d6e6f0;
+  --amber: #6f4a0c;
+  --amber-soft: #f3e4b3;
+  --rose: #a8402f;
+  --rose-soft: #f6ddd6;
+  --violet: #5f4d80;
+  --violet-soft: #e5dff0;
+  --mark-done: #9dc0dd;
+  --mark-waits: #e3c266;
   --wall: 8px;
   --radius: 0px;
   --radius-sm: 0px;
   --shadow: none;
   --shadow-raised: none;
-  --focus-ring: 0 0 0 3px #1a639b;
+  --focus-ring: 0 0 0 3px #1f628f;
 }
 
 * {
