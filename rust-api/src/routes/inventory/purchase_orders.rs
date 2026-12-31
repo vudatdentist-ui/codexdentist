@@ -3,7 +3,7 @@ use super::access::{
 };
 use crate::AppState;
 use crate::access::requested_clinic_id;
-use crate::dates::optional_day;
+use crate::dates::{optional_day, vietnam_year};
 use crate::db::{
     AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
     write_audit_log,
@@ -117,7 +117,7 @@ pub async fn create_purchase_order(
         .or(item_clinic_id)
         .or_else(|| auth.session.active_clinic_id.clone());
 
-    let po_no = next_purchase_order_no(&tx, org_id, now.year()).await?;
+    let po_no = next_purchase_order_no(&tx, org_id, vietnam_year(now)).await?;
     let po_id = generate_id("po_")?;
     let line_id = generate_id("pol_")?;
     let qty_str = decimal_text(quantity);

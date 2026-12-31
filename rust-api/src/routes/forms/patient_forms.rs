@@ -1,6 +1,6 @@
 use super::templates::can_mutate_forms;
 use crate::AppState;
-use crate::dates::{iso_utc, optional_timestamp};
+use crate::dates::{iso_utc, optional_timestamp, vietnam_year};
 use crate::db::{
     AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
     write_audit_log,
@@ -127,7 +127,7 @@ pub async fn assign_patient_form(
     let now = OffsetDateTime::now_utc();
     let now_p = to_utc_primitive(now);
     let expires_at_p = expires_at.map(to_utc_primitive);
-    let form_no = next_global_document_no(&tx, "FRM", now.year()).await?;
+    let form_no = next_global_document_no(&tx, "FRM", vietnam_year(now)).await?;
     let patient_form_id = generate_id("pform_")?;
     let empty_attachments: Vec<String> = Vec::new();
 

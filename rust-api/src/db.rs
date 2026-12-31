@@ -183,7 +183,7 @@ pub fn generate_dated_code(prefix: &str, now: OffsetDateTime) -> ApiResult<Strin
     let mut bytes = [0u8; 4];
     getrandom::fill(&mut bytes).map_err(|err| ApiError::from_internal("dated_code_random", err))?;
     let suffix = hex::encode_upper(bytes);
-    let date = now.date();
+    let date = now.to_offset(crate::dates::VIETNAM).date();
     let month: u8 = date.month().into();
     Ok(format!(
         "{prefix}-{:04}{month:02}{:02}-{suffix}",

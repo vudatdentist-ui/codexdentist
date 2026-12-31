@@ -2,6 +2,7 @@ use super::access::{PharmacyMutationResponse, require_pharmacy_mutation};
 use super::allergies;
 use super::medications::display_medication_name;
 use crate::AppState;
+use crate::dates::vietnam_year;
 use crate::db::{
     AuditLogEntry, database_actor_id, generate_id, lock_resources_ordered, to_utc_primitive,
     write_audit_log,
@@ -152,7 +153,7 @@ pub async fn create_prescription(
         return Err(ApiError::Conflict(ALLERGY_CONFLICT));
     }
 
-    let prescription_no = next_global_prescription_no(&tx, now.year()).await?;
+    let prescription_no = next_global_prescription_no(&tx, vietnam_year(now)).await?;
     let should_sign_now = intent.as_deref() == Some("sign");
     let status = if should_sign_now { "SIGNED" } else { "DRAFT" };
     let signed_at_p = if should_sign_now { Some(now_p) } else { None };

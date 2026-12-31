@@ -183,6 +183,11 @@ pub fn start_of_today(now: OffsetDateTime) -> OffsetDateTime {
     start_of_day(now.to_offset(VIETNAM).date())
 }
 
+/// The calendar year in Vietnam: a document made in the first hours of January belongs to the new year.
+pub fn vietnam_year(now: OffsetDateTime) -> i32 {
+    now.to_offset(VIETNAM).year()
+}
+
 /// Whole years on the calendar in Vietnam, where birthdays are entered.
 pub fn age_in_years(born: OffsetDateTime, now: OffsetDateTime) -> u32 {
     let born = born.to_offset(VIETNAM);
@@ -273,6 +278,12 @@ mod tests {
         assert_eq!(age_in_years(born, datetime!(2026-05-09 16:59 UTC)), 35);
         assert_eq!(age_in_years(born, datetime!(2026-05-09 17:00 UTC)), 36);
         assert_eq!(age_in_years(born, datetime!(1980-01-01 00:00 UTC)), 0);
+    }
+
+    #[test]
+    fn the_new_year_starts_at_midnight_in_vietnam() {
+        assert_eq!(vietnam_year(datetime!(2026-12-31 16:59 UTC)), 2026);
+        assert_eq!(vietnam_year(datetime!(2026-12-31 17:00 UTC)), 2027);
     }
 
     #[test]
