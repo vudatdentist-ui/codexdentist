@@ -1,5 +1,5 @@
+import { ToothArt } from "codexdentist-odontogram";
 import Link from "@/shared/navigation/Link";
-import { toothPictures } from "@/lib/tooth-pictures";
 import { LandingNav } from "./LandingNav";
 import { DayPreview } from "./DayPreview";
 import styles from "./landing.module.css";
@@ -23,11 +23,11 @@ const trial = [
   ["Không cần thẻ khi bắt đầu", "Dùng trước, quyết định sau."],
 ] as const;
 
-/** A row of real teeth from the tooth chart, from molar to molar. */
+/** The teeth of the tooth chart itself, from second molar to second molar. */
 function Jaw({ lower = false }: { lower?: boolean }) {
-  const half = [16, 16, 14, 14, 13, 11, 11];
+  const half = [7, 6, 5, 4, 3, 2, 1], [right, left] = lower ? [4, 3] : [1, 2];
   return <div className={lower ? `${styles.jaw} ${styles.lower}` : styles.jaw} aria-hidden="true">
-    {[...half, ...[...half].reverse()].map((tooth, index) => <img key={index} src={`${toothPictures}/${tooth}-adult.svg`} alt="" width="41" height="64" data-right={index >= half.length || undefined} />)}
+    {[...half.map((at) => `${right}${at}`), ...[...half].reverse().map((at) => `${left}${at}`)].map((tooth) => <ToothArt key={tooth} tooth={tooth} />)}
   </div>;
 }
 

@@ -42,7 +42,7 @@ try {
       assert.ok(layout.chart.right <= layout.inspector.left + 2 || layout.chart.bottom <= layout.inspector.top + 2,
         `The tooth chart must never overlap its inspector: ${JSON.stringify(layout)}`);
       assert.ok(layout.documentWidth <= width + 2, 'Only the chart may scroll horizontally, never the whole page');
-      assert.equal(await chart.locator('button[aria-label^="Ch\u1ecdn r\u0103ng "]').count(), 32,
+      assert.equal(await chart.locator('button[aria-label^="Ch\u1ecdn r\u0103ng "]:is([data-fdi^="1"], [data-fdi^="2"], [data-fdi^="3"], [data-fdi^="4"])').count(), 32,
         'The CSS integration must retain every permanent FDI tooth');
       if (layout.chartScrollWidth > layout.chartClientWidth + 2) {
         assert.equal(layout.chartOverflow, 'auto', 'Narrow charts must expose their off-screen teeth');
@@ -67,6 +67,39 @@ try {
       await page.screenshot({ path: `${output}/failure-${width}.png`, fullPage: true });
     }
   }
+  try {
+    // What the chart can say must survive the server: a graded mark, planned work, and more readings than a mark has.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    const none = editor.getByRole('button', { name: 'B\u1ecf ch\u1ecdn t\u1ea5t c\u1ea3', exact: true });
+    if (await none.count()) await none.click();
+    const symbol = async (group, id) => { await editor.locator(`[data-group=${group}]`).click(); const button = editor.locator(`[data-marker=${id}]`); if (await button.getAttribute('aria-pressed') !== 'true') await button.click(); };
+    const saved = () => page.waitForResponse(response => response.url().endsWith('/savePatientOdontogramAction') && response.ok());
+    await editor.locator('[data-fdi="26"]').click();
+    let stored = saved();
+    await symbol('gum', 'furcation');
+    await inspector.locator('[data-finding=furcation] select[name=grade]').selectOption('1');
+    await inspector.locator('[data-finding=furcation] select[name=grade]').selectOption('3');
+    await symbol('treatment', 'crown');
+    await inspector.locator('[data-finding=crown] select[name=status]').selectOption('existing');
+    await inspector.locator('[data-finding=crown] select[name=status]').selectOption('planned');
+    await stored;
+    stored = saved();
+    await editor.getByRole('button', { name: 'Nha chu', exact: true }).click();
+    for (const site of ['MB', 'B', 'DB', 'ML', 'L', 'DL']) for (const key of ['pd', 'gm']) await editor.locator(`[data-metric="${site}.${key}"]`).selectOption('3');
+    // The first run of a chart and any later one must both have something to save.
+    for (const site of ['MB', 'B']) await editor.locator(`[data-metric="${site}.bop"]`).click();
+    await stored;
+    await editor.locator('.patient-odontogram-save-state').getByText('\u0110\u00e3 l\u01b0u', { exact: true }).waitFor();
+    await page.goto('about:blank');
+    await page.goto(`${baseUrl}/journey?patientId=${encodeURIComponent(patientId)}#chart-odontogram`, { waitUntil: 'networkidle' });
+    await editor.locator('[data-fdi="26"]').click();
+    assert.equal(await inspector.locator('[data-finding=furcation] select[name=grade]').inputValue(), '3');
+    assert.equal(await inspector.locator('[data-finding=crown] select[name=status]').inputValue(), 'planned');
+    await inspector.getByRole('button', { name: 'M\u1edf', exact: true }).click();
+    assert.equal(await editor.locator('[data-metric="DL.cal"]').innerText(), '6');
+    await editor.screenshot({ path: `${output}/periodontal.png` });
+    results.push({ name: 'findings-survive-the-server', status: 'passed' });
+  } catch (error) { results.push({ name: 'findings-survive-the-server', status: 'failed', error: String(error) }); await page.screenshot({ path: `${output}/failure-findings.png` }); }
   try {
     // The first visit may complete a record that was written by hand; after that, looking changes nothing.
     await page.setViewportSize({ width: 1440, height: 1000 });

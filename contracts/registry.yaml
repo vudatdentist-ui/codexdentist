@@ -983,11 +983,6 @@ routes:
     methods: [GET]
     permissions:
       - requireSession
-  - kind: api
-    path: "/api/v1/odontogram-assets/{fileName}"
-    legacy_path: "/api/odontogram-assets/{fileName}"
-    methods: [GET]
-    permissions: []
   - kind: binary
     path: "/api/v1/patient-files/{fileId}"
     legacy_path: "/patient-files/{fileId}"

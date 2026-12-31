@@ -5,6 +5,8 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
 const MAX_ODONTOGRAM_SNAPSHOT_BYTES: usize = 64 * 1024;
+/// Six sites around a tooth, five readings at each, and what is said of the tooth as a whole.
+const MAX_ENTRY_ATTRIBUTES: usize = 36;
 
 const ADULT_UPPER_TEETH: &[&str] = &[
     "18", "17", "16", "15", "14", "13", "12", "11", "21", "22", "23", "24", "25", "26", "27", "28",
@@ -401,7 +403,7 @@ fn normalize_entry_target(value: &Value) -> Option<OdontogramEntryTarget> {
 
 fn normalize_entry_attributes(value: &Value) -> Option<BTreeMap<String, OdontogramAttributeValue>> {
     let obj = value.as_object()?;
-    if obj.len() > 12 {
+    if obj.len() > MAX_ENTRY_ATTRIBUTES {
         return None;
     }
 
@@ -927,6 +929,41 @@ mod tests {
             "generalAssessment": { "both": {}, "upper": {}, "lower": {} }
         });
         assert!(normalize_odontogram_data(&bad_surface).is_none());
+    }
+
+    #[test]
+    fn a_whole_mouth_of_periodontal_readings_fits() {
+        let readings = |extra: usize| {
+            let mut all = serde_json::Map::new();
+            for site in ["MB", "B", "DB", "ML", "L", "DL"] {
+                for key in ["pd", "gm", "bop", "plaque", "pus"] {
+                    all.insert(format!("{site}.{key}"), json!("1"));
+                }
+            }
+            for index in 0..extra {
+                all.insert(format!("more{index}"), json!("0"));
+            }
+            all
+        };
+        let chart = |extra| {
+            let entries: Vec<_> = ADULT_UPPER_TEETH
+                .iter()
+                .chain(ADULT_LOWER_TEETH)
+                .map(|tooth| {
+                    json!({
+                        "id": format!("perio:{tooth}"), "conceptId": "periodontal", "kind": "condition", "status": "observed",
+                        "target": { "scope": "tooth", "teeth": [tooth], "dentition": "adult" },
+                        "attributes": readings(extra)
+                    })
+                })
+                .collect();
+            json!({ "version": 2, "entries": entries, "generalAssessment": { "both": {}, "upper": {}, "lower": {} } })
+        };
+        assert_eq!(
+            normalize_odontogram_data(&chart(2)).unwrap().entries.len(),
+            32
+        );
+        assert!(normalize_odontogram_data(&chart(7)).is_none());
     }
 
     #[test]

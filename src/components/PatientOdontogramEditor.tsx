@@ -17,7 +17,6 @@ import {
 } from "@/spa/actions/journey-odontogram";
 import type { Language } from "@/components/AppLanguage";
 import { sameOdontogram, sameOdontogramPart } from "@/lib/odontogram-compare";
-import { toothPictures } from "@/lib/tooth-pictures";
 import {
   odontogramStages,
   type PatientOdontogramStage,
@@ -97,6 +96,7 @@ const copyLabels: Record<
 
 export function PatientOdontogramEditor({
   canEdit,
+  initialDentition,
   chartFooter,
   initialOdontogram,
   language,
@@ -105,6 +105,8 @@ export function PatientOdontogramEditor({
   selectedTeeth,
 }: {
   canEdit: boolean;
+  /** Which teeth to open with; left out, the chart decides from what is recorded. */
+  initialDentition?: "primary" | "mixed" | undefined;
   chartFooter?: ReactNode;
   initialOdontogram: PatientOdontogramSummary | null;
   language: Language;
@@ -648,11 +650,12 @@ export function PatientOdontogramEditor({
       </div>
 
       <Odontogram
-        assetBaseUrl={toothPictures}
         chartFooter={chartFooter}
         defaultValue={activeSnapshot}
         embedded
+        english={language === "en"}
         hideResetAction
+        initialDentition={initialDentition}
         key={`${patientId}:${activeStage}:${chartVersions[activeStage]}`}
         onChange={handleChange}
         onSelectionChange={onSelectionChange}

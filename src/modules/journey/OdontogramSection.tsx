@@ -5,14 +5,17 @@ import { Button, PanelHeader } from "@/shared/ui";
 import { formatVnd } from "@/lib/data";
 import { archTargets, treatmentTargetLabel, serviceCatalogOptionName, } from "./journey-shared";
 import type { PatientJourneyPanelModel } from "./journey-model";
-export function OdontogramSection(model: Pick<PatientJourneyPanelModel, "jt" | "treatmentServices" | "selectedPatientKey" | "odontogramReady" | "selectedArchTargets" | "toggleArchTarget" | "language" | "selectedServiceTargets" | "journeyServiceDatabaseReady" | "selectedLibraryService" | "setSelectedTeeth" | "odontogramDiagnosis" | "setOdontogramDiagnosis" | "selectedServiceId" | "setSelectedServiceId" | "serviceOptions" | "addServicesFromOdontogram" | "selectedOdontogram" | "updateSelectedToothTargets" | "selectedTeeth" | "selectedToothTargets">) {
-    const { jt, treatmentServices, selectedPatientKey, odontogramReady, selectedArchTargets, toggleArchTarget, language, selectedServiceTargets, journeyServiceDatabaseReady, selectedLibraryService, setSelectedTeeth, odontogramDiagnosis, setOdontogramDiagnosis, selectedServiceId, setSelectedServiceId, serviceOptions, addServicesFromOdontogram, selectedOdontogram, updateSelectedToothTargets, selectedToothTargets } = model;
+export function OdontogramSection(model: Pick<PatientJourneyPanelModel, "jt" | "treatmentServices" | "selectedPatientKey" | "selectedPatient" | "odontogramReady" | "selectedArchTargets" | "toggleArchTarget" | "language" | "selectedServiceTargets" | "journeyServiceDatabaseReady" | "selectedLibraryService" | "setSelectedTeeth" | "odontogramDiagnosis" | "setOdontogramDiagnosis" | "selectedServiceId" | "setSelectedServiceId" | "serviceOptions" | "addServicesFromOdontogram" | "selectedOdontogram" | "updateSelectedToothTargets" | "selectedTeeth" | "selectedToothTargets">) {
+    const { jt, treatmentServices, selectedPatientKey, selectedPatient, odontogramReady, selectedArchTargets, toggleArchTarget, language, selectedServiceTargets, journeyServiceDatabaseReady, selectedLibraryService, setSelectedTeeth, odontogramDiagnosis, setOdontogramDiagnosis, selectedServiceId, setSelectedServiceId, serviceOptions, addServicesFromOdontogram, selectedOdontogram, updateSelectedToothTargets, selectedToothTargets } = model;
+    // Milk teeth fall out between six and twelve: a child's chart opens with the teeth a child has.
+    const age = selectedPatient?.dateOfBirth ? selectedPatient.age : 99;
+    const permanent = Object.values(selectedOdontogram?.stages ?? {}).some((stage) => stage?.snapshot.entries.some((entry) => entry.target.teeth.some((tooth) => Number(tooth) < 50)));
     return (<section className="panel journey-odontogram-panel" id="chart-odontogram">
             <PanelHeader icon={Activity} title={jt.odontogram.title} action={treatmentServices.length > 0 ? (<a className="journey-services-link" href="#chart-services" onClick={(event) => {
                     event.preventDefault();
                     document.getElementById("chart-services")?.scrollIntoView({ behavior: "smooth" });
                 }}>{jt.services.title} ({treatmentServices.length}) ↓</a>) : undefined}/>
-            <PatientOdontogramEditor key={selectedPatientKey} canEdit={odontogramReady} chartFooter={<div className="odontogram-workbench">
+            <PatientOdontogramEditor key={selectedPatientKey} initialDentition={age < 6 && !permanent ? "primary" : age < 13 ? "mixed" : undefined} canEdit={odontogramReady} chartFooter={<div className="odontogram-workbench">
                   <div className="odontogram-target-toolbar">
                     <div className="odontogram-target-actions">
                       <p className="eyebrow">{jt.odontogram.targetPrompt}</p>

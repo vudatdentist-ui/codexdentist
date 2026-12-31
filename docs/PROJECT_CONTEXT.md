@@ -204,8 +204,12 @@ red needs somebody, yellow waits, solid is happening now, blue is done. They sta
 mouth, and solid red is only the one thing to do next and an allergy. Nothing inside a room is boxed again. Names, titles and figures are set in Phudu,
 everything else in Archivo. `src/modules/schedule/FloorPlan.tsx` is the one drawing of the clinic: the schedule's
 first view for today, the top of Home and the public front page. It only reads appointments and sends the same
-actions as the list; `floor-plan-model.ts` decides who stands where. The tooth chart library is dressed as an open
-mouth in `care-record.css`, and the build repaints its pictures (`scripts/paint-odontogram-assets.mjs`).
+actions as the list; `floor-plan-model.ts` decides who stands where. The tooth chart is our own library
+(`vudatdentist-ui/Odontogram`), packed in `vendor/`: it draws every tooth and symbol as SVG, so there are no pictures
+to serve, and takes its colours from `--odontogram-*` in `care-record.css`. Its catalogue of findings, their choices
+and what contradicts what live in the library; Rust checks shape and size, not vocabulary, so a new symbol needs no
+migration. Opening a chart must never save it. To change the chart, change the library, bump its version, replace the
+file in `vendor/` and run `npm install`.
 
 `src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`,
 `/billing`, and on `/pharmacy` and `/forms` when opened with a `patientId`: name, medical alerts and amount due stay

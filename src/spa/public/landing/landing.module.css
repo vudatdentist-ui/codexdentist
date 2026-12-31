@@ -60,11 +60,11 @@
 .more { margin: 22px 0 0; }
 
 /* The trial is offered inside an open mouth. */
-.landing main > .mouth { padding: 0; background: linear-gradient(var(--gum) 0 64px, var(--mouth) 64px calc(100% - 64px), var(--gum) 0); }
-.jaw { display: flex; justify-content: center; height: 132px; padding-inline: 8px; }
-.jaw img { flex: 0 1 88px; min-width: 0; width: 88px; height: 132px; object-fit: contain; object-position: top; }
-.jaw.lower { transform: scaleY(-1); }
-.jaw img[data-right] { transform: scaleX(-1); }
+.landing main > .mouth { padding: 0; background: var(--mouth); }
+/* Bone, gum and the dark of the mouth run on past the last tooth, at the heights the teeth are drawn with. */
+.jaw { --tall: min(18vw, 216px); display: flex; justify-content: center; height: var(--tall); overflow: hidden; background: linear-gradient(#f3e0d2 0 56%, var(--gum) 0 67.6%, var(--mouth) 0); }
+.jaw svg { flex: none; width: auto; height: var(--tall); }
+.jaw.lower { background: linear-gradient(to top, #f3e0d2 0 56%, var(--gum) 0 67.6%, var(--mouth) 0); }
 .inside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 64px; max-width: 1240px; margin: 0 auto; padding: 44px clamp(16px, 4vw, 64px); background: var(--mouth); color: var(--surface); }
 .inside h2 { font-size: clamp(38px, 5.2vw, 76px); }
 .inside p { margin: 16px 0 0; }
@@ -97,8 +97,8 @@
   .rooms article + article { border-top: var(--wall) solid var(--ink); border-left: 0; }
   .dayTabs button { flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px 8px; }
   .dayTabs strong { font-size: 21px; }
-  .landing main > .mouth { background: linear-gradient(var(--gum) 0 44px, var(--mouth) 44px calc(100% - 44px), var(--gum) 0); }
-  .jaw, .jaw img { height: 90px; }
-  .jaw img:is(:nth-child(1), :nth-child(3), :nth-child(12), :nth-child(14)) { display: none; }
+  /* The molars stay behind on a phone, so the front teeth keep their size. */
+  .jaw { --tall: 30vw; }
+  .jaw svg:is(:nth-child(-n + 2), :nth-last-child(-n + 2)) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) { .landing { scroll-behavior: smooth; } }

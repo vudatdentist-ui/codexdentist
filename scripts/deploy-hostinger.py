@@ -163,8 +163,7 @@ def check_migrations(source, previous, reviewed=None):
 
 def health(base):
     headers = {"Host": "codexdentist.com", "User-Agent": "codexdentist-production-health"}
-    for route in ["/api/health", "/", "/signup", "/login", "/features",
-                  "/api/odontogram-assets/11-adult-crown.svg"]:
+    for route in ["/api/health", "/", "/signup", "/login", "/features", "/odontogram"]:
         request = urllib.request.Request(base + route, headers=headers)
         with urllib.request.urlopen(request, timeout=20) as response:
             if response.status != 200 or not response.read(1):
