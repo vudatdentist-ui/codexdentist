@@ -97,9 +97,15 @@ try {
     await symbol('gum', 'furcation');
     await inspector.locator('[data-finding=furcation] select[name=grade]').selectOption('1');
     await inspector.locator('[data-finding=furcation] select[name=grade]').selectOption('3');
-    await symbol('treatment', 'crown');
+    await symbol('prosthetic', 'crown');
     await inspector.locator('[data-finding=crown] select[name=status]').selectOption('existing');
     await inspector.locator('[data-finding=crown] select[name=status]').selectOption('planned');
+    await editor.locator('[data-fdi="26"]').click();
+    await editor.locator('[data-fdi="16"]').click();
+    await symbol('prosthetic', 'onlay');
+    await inspector.locator('[data-finding=onlay] select[name=cusps]').selectOption('lingual');
+    await editor.locator('[data-fdi="16"]').click();
+    await editor.locator('[data-fdi="26"]').click();
     await stored;
     stored = saved();
     await editor.getByRole('button', { name: 'Nha chu', exact: true }).click();
@@ -113,6 +119,11 @@ try {
     await editor.locator('[data-fdi="26"]').click();
     assert.equal(await inspector.locator('[data-finding=furcation] select[name=grade]').inputValue(), '3');
     assert.equal(await inspector.locator('[data-finding=crown] select[name=status]').inputValue(), 'planned');
+    await editor.locator('[data-fdi="26"]').click();
+    await editor.locator('[data-fdi="16"]').click();
+    assert.equal(await inspector.locator('[data-finding=onlay] select[name=cusps]').inputValue(), 'lingual');
+    await editor.locator('[data-fdi="16"]').click();
+    await editor.locator('[data-fdi="26"]').click();
     await inspector.getByRole('button', { name: 'M\u1edf', exact: true }).click();
     assert.equal(await editor.locator('[data-metric="DL.cal"]').innerText(), '6');
     await editor.screenshot({ path: `${output}/periodontal.png` });
