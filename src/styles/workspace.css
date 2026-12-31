@@ -2,7 +2,7 @@
    and every dialog is the paper bib clipped round the patient's neck. */
 .app-shell, .workspace-dialog, .login-shell { color: var(--ink); }
 .app-shell { display: block; min-height: 100dvh; overflow-x: clip; background: var(--bg); }
-.app-shell .workspace { min-width: 0; max-width: 1640px; margin: 0 auto; padding: 0 clamp(16px, 2vw, 32px) 72px; }
+.app-shell .workspace { --page-gutter: clamp(16px, 2vw, 32px); min-width: 0; max-width: 1640px; margin: 0 auto; padding: 0 var(--page-gutter) 72px; }
 
 /* The wall along the top carries the signs; the room you are in has its door open. */
 .app-shell .story-sidebar { position: relative; z-index: 36; display: flex; flex-direction: row; align-items: flex-start; gap: 0 20px; height: auto; padding: 0 clamp(16px, 2vw, 32px); overflow: visible; border: 0; background: var(--ink); color: var(--surface); }
@@ -257,7 +257,7 @@
   .app-shell .language-switch button { min-width: 36px; }
 }
 @media (max-width: 480px) {
-  .app-shell .workspace { padding: 0 12px calc(92px + env(safe-area-inset-bottom)); }
+  .app-shell .workspace { --page-gutter: 12px; padding: 0 var(--page-gutter) calc(92px + env(safe-area-inset-bottom)); }
   .workspace-context-controls .topbar-chain-field { width: 100%; max-width: none; }
   /* A selected patient adds a clear button; let it drop below instead of squeezing the name. */
   .workspace-context-controls .topbar-controls { flex-basis: 100%; flex-wrap: wrap; gap: 8px; }

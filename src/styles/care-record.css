@@ -48,8 +48,8 @@
   .app-shell .billing-balance-form { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The chart is the patient's mouth, open to both edges of the page, with its symbols beside it. The chart library draws
-   it; the page only names the colours and the type. Prefix selectors deliberately exclude CSS-module build hashes. */
+/* The chart is the patient's mouth in a room of its own, with its symbols beside it. The chart library draws it; the
+   page only names the colours and the type. Prefix selectors deliberately exclude CSS-module build hashes. */
 .app-shell .journey-odontogram-panel.panel { padding: 0; border: 0; background: none; }
 .app-shell .journey-odontogram-panel.panel::after { display: none; }
 /* The open tab already names the chart. */
@@ -61,30 +61,21 @@
 .patient-odontogram-editor, .public-odontogram {
   --odontogram-ink: var(--ink); --odontogram-page: var(--bg); --odontogram-paper: var(--surface); --odontogram-tint: var(--soft); --odontogram-line: var(--line); --odontogram-focus: var(--blue);
   --odontogram-mouth: var(--mouth); --odontogram-on-mouth: var(--on-mouth); --odontogram-gum: var(--gum); --odontogram-gum-line: var(--gum-deep); --odontogram-bad: var(--rose); --odontogram-plan-soft: var(--amber-soft);
+  /* The symbols stop below the record header, which stays in view. */
+  --odontogram-top: 140px;
 }
-.patient-odontogram-editor [class*="_workspace_"] { margin-inline: calc(50% - 50vw); }
 .app-shell .patient-odontogram-editor [data-odontogram] :is(button, select) { min-height: 38px; }
-.patient-odontogram-editor [class*="_chartFooter_"] { padding-inline: clamp(16px, 2vw, 32px); }
+/* Without room for both, the mouth takes the whole width of the page and the symbols follow below. */
+@container odontogram (max-width: 1139.9px) {
+  .patient-odontogram-editor [class*="_chartPanel_"] { margin-inline: calc(-1 * var(--page-gutter)); }
+}
 .patient-odontogram-editor [data-odontogram] :is(h2, h3), .patient-odontogram-editor [class*="_toolbarStats_"] strong { font-family: var(--font-editorial), sans-serif; font-weight: 600; }
 .patient-odontogram-editor [data-odontogram] h3 small { font-family: var(--font-body), sans-serif; font-weight: 500; }
 /* The same mouth on its own public page. */
-.public-odontogram { min-height: 100dvh; overflow-x: clip; background: var(--bg); color: var(--ink); }
+.public-odontogram { --odontogram-top: 0px; --page-gutter: clamp(12px, 2vw, 32px); min-height: 100dvh; overflow-x: clip; background: var(--bg); color: var(--ink); }
 .public-odontogram [class*="_standalone_"] { background: none; }
 .public-odontogram [class*="_stageSwitcher_"] button { font-family: var(--font-editorial), sans-serif; }
 .patient-odontogram-editor [class*="_assessmentNote_"] :is(span, small, textarea) { color: var(--ink); font-size: 14px; }
-@container patient-chart (max-width: 820px) {
-  .patient-odontogram-editor [class*="_inspector_"] { grid-template-columns: minmax(0, 1fr); padding: 14px; }
-  .patient-odontogram-editor [class*="_inspector_"] > * { grid-column: 1; grid-row: auto; }
-  .patient-odontogram-editor [class*="_clinicalMarkerGrid_"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
-}
-/* The mouth keeps its sixteen teeth in one row; a phone looks into it by sliding. */
-@container patient-chart (max-width: 960px) {
-  .patient-odontogram-editor [class*="_teethRow_"]:not([class*="_teethRowPrimary_"]) { grid-template-columns: repeat(16, 68px); width: max-content; row-gap: 0; }
-  .patient-odontogram-editor [class*="_teethRow_"]:not([class*="_teethRowPrimary_"]) [class*="_toothCell_"]:nth-child(9) { margin-top: 0; }
-  .patient-odontogram-editor :is([class*="_arch_"], [class*="_occlusalPlane_"]) { width: max-content; min-width: 100%; }
-  .patient-odontogram-editor :is([class*="_archLabel_"], [class*="_chartFooter_"], [class*="_interarchSummary_"]) { position: sticky; left: 0; width: 100vw; margin-inline: 0; padding-inline: 12px; }
-}
-
 /* One record header across profile, chart and billing: the name on the corridor, the sections as doors in the wall below. */
 .patient-record-header { position: sticky; top: 0; z-index: 25; background: var(--bg); }
 /* The tab row scrolls inside the header; it must never widen the page. */

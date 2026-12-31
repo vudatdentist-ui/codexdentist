@@ -6,7 +6,8 @@ import { loginForBrowserAudit } from './browser-login.mjs';
 const baseUrl = process.env.BROWSER_QA_BASE_URL ?? 'http://127.0.0.1:3000';
 const output = 'output/workspace-qa/odontogram';
 await mkdir(output, { recursive: true });
-const browser = await chromium.launch();
+// Scrollbars are shown as Windows shows them: hidden ones once let a page pass that was cut off and barred on both sides.
+const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 const page = await context.newPage();
 page.setDefaultTimeout(15000);
@@ -26,7 +27,7 @@ try {
   const patientId = new URL(page.url()).searchParams.get('patientId');
   await page.goto(`${baseUrl}/journey?patientId=${encodeURIComponent(patientId)}#chart-odontogram`, { waitUntil: 'networkidle' });
   await editor.waitFor({ state: 'visible' });
-  for (const width of [1920, 1440, 1100, 820, 390, 320]) {
+  for (const width of [2560, 1920, 1887, 1536, 1440, 1366, 1100, 820, 390, 320]) {
     try {
       await page.setViewportSize({ width, height: width < 700 ? 844 : 1000 });
       await page.evaluate(() => document.fonts.ready);
@@ -37,8 +38,25 @@ try {
         return { chart: chart.getBoundingClientRect().toJSON(), inspector: inspector.getBoundingClientRect().toJSON(),
           chartScrollWidth: chart.scrollWidth, chartClientWidth: chart.clientWidth,
           chartOverflow: getComputedStyle(chart).overflowX,
-          viewport: innerWidth, documentWidth: document.documentElement.scrollWidth };
+          viewport: innerWidth, documentWidth: document.documentElement.scrollWidth, cut: cutOff(root),
+          bars: [chart.offsetHeight - chart.clientHeight, chart.offsetWidth - chart.clientWidth] };
+        // Everything a person presses must lie inside whatever trims it; what scrolls sideways may be scrolled to.
+        function cutOff(root) {
+          return [...root.querySelectorAll('button, input, select, aside, h3')].flatMap(node => {
+            const box = node.getBoundingClientRect();
+            if (!box.width || !node.checkVisibility()) return [];
+            for (let outer = node.parentElement; outer && outer !== document.body; outer = outer.parentElement) {
+              const flow = getComputedStyle(outer).overflowX, edge = outer.getBoundingClientRect();
+              if (flow === 'auto' || flow === 'scroll') return [];
+              if ((flow === 'clip' || flow === 'hidden') && (box.left < edge.left - 1 || box.right > edge.right + 1)) return [`${node.tagName} ${node.textContent.trim().slice(0, 30)}`];
+            }
+            return [];
+          });
+        }
       });
+      assert.deepEqual(layout.cut, [], 'No control of the chart may be cut off');
+      assert.equal(layout.bars[1], 0, 'The chart must never scroll up and down inside the page');
+      if (width >= 1000) assert.deepEqual(layout.bars, [0, 0], 'A wide page needs no scrollbar on the chart');
       assert.ok(layout.chart.right <= layout.inspector.left + 2 || layout.chart.bottom <= layout.inspector.top + 2,
         `The tooth chart must never overlap its inspector: ${JSON.stringify(layout)}`);
       assert.ok(layout.documentWidth <= width + 2, 'Only the chart may scroll horizontally, never the whole page');
