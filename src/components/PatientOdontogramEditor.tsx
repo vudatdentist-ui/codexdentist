@@ -16,6 +16,7 @@ import {
   savePatientOdontogramAction,
 } from "@/spa/actions/journey-odontogram";
 import type { Language } from "@/components/AppLanguage";
+import { sameOdontogram, sameOdontogramPart } from "@/lib/odontogram-compare";
 import { toothPictures } from "@/lib/tooth-pictures";
 import {
   odontogramStages,
@@ -117,6 +118,8 @@ export function PatientOdontogramEditor({
   const [stageRecords, setStageRecords] = useState<StageRecords>(() =>
     recordsFromSummary(initialOdontogram),
   );
+  const stageRecordsRef = useRef(stageRecords);
+  stageRecordsRef.current = stageRecords;
   const [saveStates, setSaveStates] = useState<StageSaveStates>(() =>
     saveStatesFromSummary(initialOdontogram),
   );
@@ -200,7 +203,7 @@ export function PatientOdontogramEditor({
 
           if (!result.ok) {
             setStageSaveState(setSaveStates, stage, "error");
-            setStageMessage(setSaveMessages, stage, result.message);
+            setStageMessage(setSaveMessages, stage, refusalText(result, languageRef.current));
             return;
           }
 
@@ -283,6 +286,10 @@ export function PatientOdontogramEditor({
       }
 
       const stage = activeStageRef.current;
+      // The chart also reports what it was just given to show. Looking at a record is not an edit:
+      // saving it would add a version nobody made and turn away the next person who has it open.
+      const recorded = stageRecordsRef.current[stage];
+      if (!latestEdits.current[stage] && recorded && sameOdontogram(recorded.snapshot, data)) return;
       latestEdits.current[stage] = data;
       setStageSaveState(setSaveStates, stage, "pending");
       setStageMessage(setSaveMessages, stage, "");
@@ -488,11 +495,8 @@ export function PatientOdontogramEditor({
             CURRENT: "error",
             EXPECTED: "error",
           });
-          setSaveMessages({
-            INITIAL: result.message,
-            CURRENT: result.message,
-            EXPECTED: result.message,
-          });
+          const message = refusalText(result, languageRef.current);
+          setSaveMessages({ INITIAL: message, CURRENT: message, EXPECTED: message });
           return;
         }
 
@@ -724,6 +728,12 @@ function setStageMessage(
   setter((current) => ({ ...current, [stage]: message }));
 }
 
+function refusalText(result: { code: string; message: string }, language: Language) {
+  return language === "vi" && result.code === "CONFLICT"
+    ? "Người khác vừa cập nhật sơ đồ răng này. Vui lòng tải lại hồ sơ."
+    : result.message;
+}
+
 function formatSavedAt(value: string, language: Language) {
   return new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", {
     dateStyle: "short",
@@ -754,7 +764,7 @@ function compareSnapshots(
     const previousEntry = previousEntries.get(entryId);
     const currentEntry = currentEntries.get(entryId);
     if (
-      JSON.stringify(previousEntry) !== JSON.stringify(currentEntry)
+      !sameOdontogramPart(previousEntry, currentEntry)
     ) {
       for (const tooth of [
         ...(previousEntry?.target.teeth ?? []),
@@ -767,8 +777,7 @@ function compareSnapshots(
 
   return {
     archChanged:
-      JSON.stringify(previous.generalAssessment) !==
-      JSON.stringify(current.generalAssessment),
+      !sameOdontogramPart(previous.generalAssessment, current.generalAssessment),
     teeth: [...changed].sort((left, right) =>
       left.localeCompare(right, "en", { numeric: true }),
     ),

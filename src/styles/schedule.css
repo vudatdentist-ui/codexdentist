@@ -18,7 +18,7 @@
 .schedule-grid-view { display: grid; gap: 12px; }
 .schedule-grid-hint { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
 
-.schedule-day-grid { --grid-hour: 72px; display: grid; grid-template-columns: 52px repeat(var(--grid-columns), minmax(132px, 1fr)); max-height: 78vh; overflow: auto; border: 1px solid var(--line);  background: var(--surface); }
+.schedule-day-grid { --grid-hour: 96px; display: grid; grid-template-columns: 52px repeat(var(--grid-columns), minmax(132px, 1fr)); max-height: 78vh; overflow: auto; border: 1px solid var(--line);  background: var(--surface); }
 .schedule-day-corner, .schedule-day-head { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .schedule-day-corner { left: 0; z-index: 4; }
 .schedule-day-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; border-left: 1px solid var(--line); }
@@ -30,9 +30,10 @@
 .schedule-day-column { position: relative; height: calc(var(--grid-hour) * var(--grid-hours)); border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--grid-hour)); }
 .schedule-open-slot { position: absolute; left: 0; width: 100%; border: 0; background: transparent; color: transparent; font-size: 13px; cursor: pointer; }
 .schedule-open-slot:hover { background: var(--surface-tint); color: var(--teal); }
-.schedule-block { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; position: absolute; z-index: 1; min-height: 26px; padding: 4px 8px; overflow: hidden; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong);  background: var(--surface-tint); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
-.schedule-block > * { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; line-height: 1.4; }
-.schedule-block strong { font-size: 13px; }
+/* A line that does not fit whole wraps out of sight instead of being cut through the letters. */
+.schedule-block { display: flex; flex-flow: column wrap; column-gap: 24px; align-content: flex-start; align-items: stretch; justify-content: flex-start; position: absolute; z-index: 1; min-height: 26px; padding: 3px 8px; overflow: hidden; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong);  background: var(--surface-tint); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.schedule-block > * { flex: none; width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; line-height: 1.4; }
+.schedule-block strong { order: -1; font-size: 15px; font-weight: 600; }
 .schedule-block:is(:hover, :focus-visible) { z-index: 2;  }
 
 .schedule-week-scroll { overflow-x: auto; }

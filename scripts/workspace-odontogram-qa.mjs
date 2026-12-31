@@ -7,7 +7,8 @@ const baseUrl = process.env.BROWSER_QA_BASE_URL ?? 'http://127.0.0.1:3000';
 const output = 'output/workspace-qa/odontogram';
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+const page = await context.newPage();
 page.setDefaultTimeout(15000);
 const results = [], errors = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -66,6 +67,26 @@ try {
       await page.screenshot({ path: `${output}/failure-${width}.png`, fullPage: true });
     }
   }
+  try {
+    // The first visit may complete a record that was written by hand; after that, looking changes nothing.
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await editor.locator('.patient-odontogram-save-state').getByText('\u0110\u00e3 l\u01b0u', { exact: true }).waitFor();
+    const saves = [];
+    const count = request => { if (request.url().endsWith('/savePatientOdontogramAction')) saves.push(request.url()); };
+    const other = await context.newPage();
+    for (const view of [page, other]) view.on('request', count);
+    for (const view of [page, other]) {
+      await view.goto('about:blank');
+      await view.goto(`${baseUrl}/journey?patientId=${encodeURIComponent(patientId)}#chart-odontogram`, { waitUntil: 'networkidle' });
+      await view.locator('.patient-odontogram-editor').waitFor({ state: 'visible' });
+    }
+    for (const stage of ['current', 'initial']) await page.locator(`.odontogram-stage-switcher [data-stage=${stage}]`).click();
+    await page.waitForTimeout(1500); // Longer than the pause before an edit is saved.
+    assert.deepEqual(saves, [], 'Opening a tooth chart must not save it');
+    assert.equal(await other.locator('.patient-odontogram-save-state').getByText('Ch\u01b0a l\u01b0u \u0111\u01b0\u1ee3c').count(), 0);
+    await other.close();
+    results.push({ name: 'looking-is-not-editing', status: 'passed' });
+  } catch (error) { results.push({ name: 'looking-is-not-editing', status: 'failed', error: String(error) }); }
   assert.deepEqual(errors, []);
 } catch (error) {
   results.push({ status: 'failed', error: String(error) });

@@ -26,6 +26,19 @@ test('patient lookup preserves codes, accent-insensitive matching, stable order 
   assert.equal(matchesChartSearch('binh', [undefined, null, b.name]), true);
 });
 
+test('a chart read back from the record is the same chart; one more mark is not', async () => {
+  const { sameOdontogram } = await import('../src/lib/odontogram-compare.ts');
+  const caries = { id: 'surface:36:O', conceptId: 'caries', target: { scope: 'surface', teeth: ['36'], surface: 'O' }, note: undefined };
+  const crown = { id: 'marker:11:crown', conceptId: 'crown', target: { scope: 'tooth', teeth: ['11'] } };
+  const shown = { version: 2, entries: [caries, crown] };
+  const stored = { entries: [{ target: { teeth: ['11'], scope: 'tooth' }, id: 'marker:11:crown', conceptId: 'crown' },
+    { target: { surface: 'O', teeth: ['36'], scope: 'surface' }, id: 'surface:36:O', conceptId: 'caries' }], version: 2 };
+  assert.equal(sameOdontogram(stored, shown), true);
+  assert.equal(sameOdontogram(stored, { ...shown, entries: [caries] }), false);
+  assert.equal(sameOdontogram(stored, { ...shown, entries: [{ ...caries, conceptId: 'restoration' }, crown] }), false);
+  assert.equal(sameOdontogram(stored, { ...shown, generalAssessment: { gingivitis: 'localized' } }), false);
+});
+
 test('optional browser storage supports normal access and isolates local/session stores', () => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const mock = () => {
