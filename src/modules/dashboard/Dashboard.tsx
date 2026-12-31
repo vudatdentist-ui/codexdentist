@@ -7,8 +7,12 @@ import { NotificationComposer } from "@/components/WorkspaceNotifications";
 import { Button, EmptyState, PanelHeader, StatusPill, WorkspaceNotice } from "@/shared/ui";
 import { formatVnd, type Appointment, type Clinic } from "@/lib/data";
 import type { DashboardWorkspace } from "@/lib/dashboard-types";
+import type { ViewKey } from "@/lib/permissions";
+import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
+import { ClinicFloor } from "@/modules/schedule/ClinicFloor";
 import { summarizeClinicDay } from "@/workspaces/clinic-day";
+import { taskTitle } from "@/workspaces/task-text";
 
 const statusNames: Record<string, [string, string]> = {
   REQUESTED: ["Chờ xác nhận", "Requested"], CONFIRMED: ["Đã xác nhận", "Confirmed"], ARRIVED: ["Đã đến", "Arrived"],
@@ -29,9 +33,10 @@ const notices: Record<string, [string, string]> = {
   "notification-retried": ["Đã gửi lại thông báo.", "Notification retried."],
 };
 
-export function Dashboard({ collection, dashboardWorkspace, production, todayVisits, utilization, visibleClinics, visibleAppointments, taskInboxWorkspace }: {
+export function Dashboard({ collection, dashboardWorkspace, permittedViews, production, scheduleWorkspace, todayVisits, utilization, visibleClinics, visibleAppointments, taskInboxWorkspace }: {
   collection: number; dashboardWorkspace?: DashboardWorkspace | null; production: number; todayVisits: number;
   utilization: number; visibleClinics: Clinic[]; visibleAppointments: Appointment[]; taskInboxWorkspace?: TaskInboxWorkspace | null;
+  permittedViews?: ReadonlySet<ViewKey>; scheduleWorkspace?: ScheduleWorkspace | null;
 }) {
   const { language } = useAppLanguage();
   const vi = language === "vi";
@@ -53,14 +58,16 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
   const updated = dashboardWorkspace?.generatedAt ?? taskInboxWorkspace?.generatedAt;
   return <section className="view-stack narrative-day">
     <WorkspaceNotice message={dashboardWorkspace?.message} notice={notice} />
-    <div className="day-opening"><div className="day-context">{updated && <small>{text("Cập nhật", "Updated")}: {updated}</small>}</div>
-      <Link className="primary-button" href="/schedule"><CalendarDays size={17} aria-hidden="true" />{text("Mở lịch hẹn", "Open appointments")}<ArrowRight size={16} aria-hidden="true" /></Link>
+    <div className="day-opening">
+      <dl className="day-pulse" aria-label={text("Tình hình lịch hẹn", "Appointment overview")}>
+        <div><dt>{text("Lịch hẹn hôm nay", "Appointments today")}</dt><dd data-day-total>{total}</dd></div>
+        <div><dt>{text("Đang trên ghế", "In chair")}</dt><dd>{hasSummary ? day.inChair : "—"}</dd></div>
+        <div><dt>{text("Lượt hẹn hoàn tất", "Completed visits")}</dt><dd>{hasSummary ? day.completed : "—"}</dd></div>
+      </dl>
+      <div className="day-context">{updated && <small>{text("Cập nhật", "Updated")}: {updated}</small>}
+        <Link className="primary-button" href="/schedule"><CalendarDays size={17} aria-hidden="true" />{text("Mở lịch hẹn", "Open appointments")}</Link></div>
     </div>
-    <dl className="day-pulse" aria-label={text("Tình hình lịch hẹn", "Appointment overview")}>
-      <div><dt>{text("Lịch hẹn hôm nay", "Appointments today")}</dt><dd data-day-total>{total}</dd></div>
-      <div><dt>{text("Đang trên ghế", "In chair")}</dt><dd>{hasSummary ? day.inChair : "—"}</dd></div>
-      <div><dt>{text("Lượt hẹn hoàn tất", "Completed visits")}</dt><dd>{hasSummary ? day.completed : "—"}</dd></div>
-    </dl>
+    {scheduleWorkspace && <ClinicFloor clinics={visibleClinics} permittedViews={permittedViews} scheduleWorkspace={scheduleWorkspace} />}
     <div className="day-work-grid">
       <section className="panel day-appointments" aria-labelledby="day-appointments-title">
         <div className="day-section-heading"><div><h2 id="day-appointments-title">{text("Lịch hẹn hôm nay", "Today's appointments")}</h2></div><Link className="workspace-text-link" href="/schedule">{text("Xem lịch", "View schedule")}<ArrowRight size={16} aria-hidden="true" /></Link></div>
@@ -72,7 +79,7 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
         <div className="day-section-heading"><div><h2 id="day-tasks-title">{text("Công việc · Tất cả phòng khám bạn được truy cập", "Tasks across all accessible clinics")}</h2></div></div>
         {taskInboxWorkspace?.message && <div className="schedule-alert">{taskInboxWorkspace.message}</div>}
         <div className="day-task-list">{items.slice(0, 12).map(item => <article className="day-task" key={item.id}>
-          <strong>{item.title}</strong><p>{item.detail}</p><small>{[item.patientName, item.clinicName, item.assignedToName, item.dueAt].filter(Boolean).join(" · ")}</small>
+          <strong>{taskTitle(item.title, language)}</strong><p>{item.detail}</p><small>{[item.patientName, item.clinicName, item.assignedToName, item.dueAt].filter(Boolean).join(" · ")}</small>
           <div className="day-task-actions"><StatusPill status={item.priority} label={status(item.priority)} />
             {item.kind === "notification" && item.status === "FAILED" && item.sourceId ? <form action={retryFailedNotificationAction}><input name="notificationId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}>{text("Gửi lại", "Retry notification")}</Button></form>
             : item.actionable && item.sourceId ? <form action={completeWorkItemAction}><input name="workItemId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}><CheckCircle2 size={15} aria-hidden="true" />{text("Hoàn tất", "Complete")}</Button></form>

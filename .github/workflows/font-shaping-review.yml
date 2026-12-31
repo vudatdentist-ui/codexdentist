@@ -33,7 +33,7 @@ jobs:
           const cdp = await page.context().newCDPSession(page); await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
           const sample = 'Ti\u1ebfp t\u1ee5c ch\u0103m s\u00f3c \u0111\u1ec3 ng\u01b0\u1eddi b\u1ec7nh y\u00ean t\u00e2m. \u0103 \u00e2 \u0111 \u00ea \u00f4 \u01a1 \u01b0 \u1eef \u1ed7 \u1ef5 \u1ea5 \u1eab \u1ed9 \u1ec7';
           const manifest = [], results = [];
-          for (const [family, weight] of [['Be Vietnam Pro',400],['Be Vietnam Pro',500],['Be Vietnam Pro',600],['Be Vietnam Pro',700],['Noto Serif',400]]) {
+          for (const [family, weight] of [['Archivo',400],['Archivo',500],['Archivo',600],['Archivo',700],['Phudu',600]]) {
             const key = `${family.toLowerCase().replaceAll(' ','-')}-${weight}`;
             const url = `https://fonts.googleapis.com/css2?family=${family.replaceAll(' ','+')}:wght@${weight}&display=swap`;
             const css = await (await fetch(url,{headers:{'User-Agent':'CodexDentist-font-review/1.0'}})).text();

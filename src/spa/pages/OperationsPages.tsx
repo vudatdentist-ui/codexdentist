@@ -4,13 +4,12 @@ import { WorkspaceStatusBanner } from "@/components/WorkspaceStatusBanner";
 import { OperationsWorkspaceShell } from "@/workspaces/operations/OperationsWorkspaceShell";
 import { CreateLabCaseForm, LabCaseStatusForm } from "@/workspaces/operations/lab-forms";
 import { labStatusLabels } from "@/workspaces/operations/lab-labels";
-import labStyles from "@/workspaces/operations/lab.module.css";
+import styles from "@/workspaces/operations/register.module.css";
 import {
   SterilizationCreateForms,
   SterilizationStatusForm,
 } from "@/workspaces/operations/sterilization-forms";
 import { sterilizationStatusLabels } from "@/workspaces/operations/sterilization-labels";
-import sterilizationStyles from "@/workspaces/operations/sterilization.module.css";
 import { canPerformAction } from "@/lib/actions/permissions";
 import { accessibleClinicIds } from "@/lib/tenant-scope";
 import { accessibleViews, effectiveRoles, roleLabels } from "@/lib/permissions";
@@ -131,38 +130,38 @@ export function SpaLabPage() {
       organizationName={session.organizationName}
       roleLabel={roleLabels[effectiveRoles(session)[0] ?? session.role]}
     >
-      <div className={labStyles.page}>
-        <header className={labStyles.header}>
+      <div className={styles.page}>
+        <header className={styles.header}>
           <div>
-            <p className={labStyles.eyebrow}>
+            <p className={styles.eyebrow}>
               {session.clinics.find((clinic) => clinic.id === session.activeClinicId)?.name ??
                 "Các phòng khám được phép"}
             </p>
             <h2>Phiếu gửi và tiến độ labo</h2>
-            <p className={labStyles.lede}>
+            <p className={styles.lede}>
               Theo dõi phiếu gửi labo theo đúng bệnh nhân, phòng khám và dịch vụ điều trị.
             </p>
           </div>
-          <Link className={labStyles.backLink} href="/patients">
+          <Link className={styles.backLink} href="/patients">
             Về danh sách bệnh nhân
           </Link>
         </header>
         {canPerformAction(session, "lab.case.create") && <CreateLabCaseForm />}
         {cases.length === 0 ? (
-          <section className={labStyles.empty}>
+          <section className={styles.empty}>
             <h2>Chưa có ca labo</h2>
             <p>Các phiếu gửi labo và tiến độ thực hiện sẽ xuất hiện tại đây.</p>
           </section>
         ) : (
-          <section className={labStyles.grid} aria-label="Danh sách ca labo">
+          <section className={styles.grid} aria-label="Danh sách ca labo">
             {cases.map((labCase) => (
-              <article className={labStyles.card} key={labCase.id}>
-                <div className={labStyles.topline}>
+              <article className={styles.card} key={labCase.id}>
+                <div className={styles.topline}>
                   <strong>{labCase.caseNo}</strong>
                   <span>{labStatusLabels[labCase.status] ?? labCase.status}</span>
                 </div>
                 <h2>{labCase.title}</h2>
-                <p className={labStyles.meta}>
+                <p className={styles.meta}>
                   {labCase.patient.fullName} · {labCase.clinic.name}
                 </p>
                 <dl>
@@ -282,19 +281,19 @@ export function SpaSterilizationPage() {
       organizationName={session.organizationName}
       roleLabel={roleLabels[effectiveRoles(session)[0] ?? session.role]}
     >
-      <div className={sterilizationStyles.page}>
-        <header className={sterilizationStyles.header}>
+      <div className={styles.page}>
+        <header className={styles.header}>
           <div>
-            <p className={sterilizationStyles.eyebrow}>
+            <p className={styles.eyebrow}>
               {session.clinics.find((clinic) => clinic.id === session.activeClinicId)?.name ??
                 "Các phòng khám được phép"}
             </p>
             <h2>Dụng cụ và lịch sử vô trùng</h2>
-            <p className={sterilizationStyles.lede}>
+            <p className={styles.lede}>
               Theo dõi từng chu kỳ và các dụng cụ được xử lý cùng nhau.
             </p>
           </div>
-          <Link className={sterilizationStyles.backLink} href="/inventory">
+          <Link className={styles.backLink} href="/inventory">
             Về kho
           </Link>
         </header>
@@ -308,28 +307,28 @@ export function SpaSterilizationPage() {
           />
         )}
         {cycles.length === 0 ? (
-          <section className={sterilizationStyles.empty}>
+          <section className={styles.empty}>
             <h2>Chưa có chu kỳ</h2>
             <p>Lịch sử xử lý và kết quả kiểm tra dụng cụ sẽ xuất hiện tại đây.</p>
           </section>
         ) : (
-          <section className={sterilizationStyles.grid} aria-label="Danh sách chu kỳ vô trùng">
+          <section className={styles.grid} aria-label="Danh sách chu kỳ vô trùng">
             {cycles.map((cycle) => (
-              <article className={sterilizationStyles.card} key={cycle.id}>
-                <div className={sterilizationStyles.topline}>
+              <article className={styles.card} key={cycle.id}>
+                <div className={styles.topline}>
                   <strong>{cycle.cycleNo}</strong>
                   <span>{sterilizationStatusLabels[cycle.status] ?? cycle.status}</span>
                 </div>
                 <h2>{cycle.method}</h2>
-                <p className={sterilizationStyles.meta}>
+                <p className={styles.meta}>
                   {cycle.machineName || "Chưa chỉ định máy"}
                 </p>
-                <p className={sterilizationStyles.instruments}>
+                <p className={styles.instruments}>
                   {cycle.instruments
                     .map((item) => `${item.instrument.code} · ${item.instrument.name}`)
                     .join("; ")}
                 </p>
-                <p className={sterilizationStyles.date}>
+                <p className={styles.date}>
                   Tạo lúc {formatDateTime(cycle.createdAt)}
                 </p>
                 {canPerformAction(session, "sterilization.update") && (

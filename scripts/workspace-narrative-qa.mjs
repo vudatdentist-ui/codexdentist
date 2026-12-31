@@ -446,6 +446,47 @@ try {
       }
     }
   });
+  await test('The floor plan is the first screen of the day and moves a visit from the bench to the chair and out', async () => {
+    const records = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    const desk = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    const deskPage = await desk.newPage();
+    deskPage.on('pageerror', error => errors.push(error.message));
+    const id = `qa-floor-${randomUUID()}`;
+    try {
+      const chairs = await records.chair.findMany({ where: { clinicId: 'hcm-q1', active: true } });
+      const seated = await records.appointment.findMany({ where: { clinicId: 'hcm-q1', status: 'IN_CHAIR' }, select: { chairId: true } });
+      const free = chairs.find(chair => chair.operationalStatus !== 'BUSY' && !seated.some(visit => visit.chairId === chair.id));
+      assert.ok(free, 'The seeded clinic has a free chair');
+      const patient = await records.patient.findUniqueOrThrow({ where: { id: 'patient-minh-anh' } });
+      const startsAt = new Date(), endsAt = new Date(Date.now() + 30 * 60_000);
+      await records.appointment.create({ data: { id, clinicId: 'hcm-q1', patientId: patient.id, providerId: 'user-dentist', chairId: free.id, status: 'ARRIVED', startsAt, endsAt, reason: 'Synthetic floor visit' } });
+      await loginForBrowserAudit(deskPage, { baseUrl: base, email: 'frontdesk@nhavista.vn', password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!', evidencePath: `${output}/login-failure-floor` });
+      await deskPage.goto(`${base}/schedule`); await deskPage.waitForLoadState('networkidle');
+      const plan = deskPage.locator('.floor-plan');
+      assert.equal(await plan.locator('[data-chair]').count(), chairs.length, 'Every chair of the clinic is drawn');
+      const status = async () => (await records.appointment.findUniqueOrThrow({ where: { id } })).status;
+      const visit = plan.locator('.plan-press', { has: deskPage.locator(`[data-person="${id}"]`) });
+      await visit.focus(); await deskPage.keyboard.press('Enter');
+      const dialog = deskPage.locator('dialog[open]');
+      await dialog.getByRole('button', { name: `Mời vào ${free.name}`, exact: true }).click();
+      await deskPage.locator(`[data-chair="${free.id}"] [data-person="${id}"]`).waitFor();
+      assert.equal(await status(), 'IN_CHAIR');
+      await deskPage.screenshot({path:`${output}/floor-plan.png`});
+      await deskPage.locator(`[data-chair="${free.id}"]`).click();
+      assert.equal(await dialog.locator('.schedule-row select').count(), 1, 'Every other change stays available');
+      await dialog.getByRole('button', { name: 'Xong ca này', exact: true }).click();
+      await deskPage.waitForFunction(chair => !document.querySelector(`[data-chair="${chair}"] [data-person]`), free.id);
+      assert.equal(await status(), 'COMPLETED');
+      for (const width of [768, 390, 320]) {
+        await deskPage.setViewportSize({width,height:844});
+        assert.ok(await deskPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), `The floor plan must fit ${width}px`);
+        assert.equal(await plan.locator('[data-chair]').count(), chairs.length);
+      }
+    } finally {
+      await records.appointment.deleteMany({ where: { id } });
+      await records.$disconnect(); await desk.close();
+    }
+  });
   await test('Front desk: schedule first, phone shortcuts and a way out of a forbidden page', async () => {
     const desk = await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
     const deskPage = await desk.newPage();
@@ -456,8 +497,13 @@ try {
       for (const [width, height, limit] of [[1440, 900, 400], [390, 844, 500]]) {
         await deskPage.setViewportSize({width,height});
         await deskPage.goto(`${base}/schedule`); await deskPage.waitForLoadState('networkidle');
-        const top = await deskPage.locator('.schedule-row:not(.schedule-row-head), .schedule-empty-row').first().evaluate(node => node.getBoundingClientRect().top + scrollY);
-        assert.ok(top < limit, `The schedule must start above ${limit}px at ${width}px, got ${top}`);
+        const top = async selector => deskPage.locator(selector).first().evaluate(node => node.getBoundingClientRect().top + scrollY);
+        await deskPage.getByRole('button', {name:'Phòng khám', exact:true}).click();
+        const plan = await top('.floor-plan svg');
+        assert.ok(plan < limit, `The floor plan must start above ${limit}px at ${width}px, got ${plan}`);
+        await deskPage.getByRole('button', {name:'Danh sách', exact:true}).click();
+        const list = await top('.schedule-row:not(.schedule-row-head), .schedule-empty-row');
+        assert.ok(list < limit, `The schedule must start above ${limit}px at ${width}px, got ${list}`);
         await deskPage.screenshot({path:`${output}/front-desk-schedule-${width}.png`});
       }
       await deskPage.setViewportSize({width:1440,height:900});

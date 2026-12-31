@@ -25,13 +25,17 @@ function clinicIsActive(clinic: Pick<Clinic, "active">) {
   return clinic.active !== false;
 }
 
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The server writes "31 Dec, 11:15"; Vietnamese screens read "31/12, 11:15". */
+const vietnameseDate = (value: string) => value.replace(/^(\d{1,2}) ([A-Z][a-z]{2})\b/, (_, day: string, month: string) => `${day.padStart(2, "0")}/${String(months.indexOf(month) + 1).padStart(2, "0")}`);
+
 function patientVisitLabel(value: string | null | undefined, language: Language) {
   if (value?.trim().toLowerCase() === "no visit") return language === "vi" ? "Chưa ghi nhận lần khám" : "No visit";
   if (!value || /^not booked$/i.test(value)) {
     return language === "vi" ? "Chưa có lịch hẹn" : "Not booked";
   }
 
-  return value;
+  return language === "vi" ? vietnameseDate(value) : value;
 }
 
 function workspaceMessageText(message: string | null | undefined, language: Language) {

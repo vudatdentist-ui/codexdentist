@@ -275,7 +275,7 @@ export function WorkspaceViewPage({ view }: { view: ViewKey }) {
                 to: reportsTo,
               })
             : Promise.resolve(null),
-          view === "schedule" || usesPatientJourney || view === "billing"
+          view === "schedule" || usesPatientJourney || view === "billing" || (view === "dashboard" && canAccessView(session, "schedule"))
             ? fetchRustJson<ScheduleWorkspace>("/workspaces/schedule", {
                 scope: scheduleScope,
                 patientId: selectedJourneyPatientId ?? undefined,

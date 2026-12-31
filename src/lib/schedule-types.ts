@@ -31,4 +31,6 @@ export type ScheduleWorkspace = {
   providers: ScheduleProviderOption[];
   chairs: ScheduleChairOption[];
   appointments: Appointment[];
+  /** What today's patients still owe; absent for people who may not see money. */
+  amountDueByPatient?: Record<string, number>;
 };

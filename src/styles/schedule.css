@@ -1,47 +1,57 @@
 /* Schedule: list, day and week grids. */
+.app-shell .view-stack:has(> .schedule-toolbar) { gap: 14px; }
+.app-shell .schedule-table { gap: 0; }
+.app-shell .schedule-row { border-width: 1px 0 0 5px; border-color: var(--line); background: transparent; }
+.app-shell .schedule-row-head { border-top: 0; border-left-color: transparent; background: none; font-size: 14px; }
+.app-shell .schedule-row strong { font-size: 15px; font-weight: 600; }
+.app-shell .schedule-row :is(span, small) { font-size: 14px; }
+.app-shell .schedule-row:is(.appointment-requested, .appointment-confirmed) { border-left-color: var(--line-strong); }
+.app-shell .schedule-row.appointment-arrived { border-left-color: #f5c542; }
+.app-shell .schedule-row.appointment-in-chair { border-left-color: var(--ink); }
+.app-shell .schedule-row.appointment-completed { border-left-color: #7fbbe6; }
+.app-shell .schedule-row:is(.appointment-no-show, .appointment-cancelled) { border-left-color: var(--rose); }
 .schedule-ops-layout.has-grid { grid-template-columns: minmax(0, 1fr); }
-.app-shell .schedule-view-switch { margin-left: auto; padding: 3px; border-radius: 4px; }
-.app-shell .schedule-view-switch button { min-height: 36px; border-radius: 3px; font-size: 13px; font-weight: 500; }
+.app-shell .schedule-view-switch { margin-left: auto; padding: 3px;  }
+.app-shell .schedule-view-switch button { min-height: 36px;  font-size: 13px; font-weight: 500; }
 .app-shell .schedule-view-switch button.active { background: var(--teal); color: white; }
 .schedule-range-nav { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .schedule-grid-view { display: grid; gap: 12px; }
 .schedule-grid-hint { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
 
-.schedule-day-grid { --grid-hour: 72px; display: grid; grid-template-columns: 52px repeat(var(--grid-columns), minmax(132px, 1fr)); max-height: 78vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.schedule-day-grid { --grid-hour: 72px; display: grid; grid-template-columns: 52px repeat(var(--grid-columns), minmax(132px, 1fr)); max-height: 78vh; overflow: auto; border: 1px solid var(--line);  background: var(--surface); }
 .schedule-day-corner, .schedule-day-head { position: sticky; top: 0; z-index: 3; background: var(--surface); border-bottom: 1px solid var(--line-strong); }
 .schedule-day-corner { left: 0; z-index: 4; }
 .schedule-day-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; border-left: 1px solid var(--line); }
 .schedule-day-head :is(strong, small), .schedule-week tbody th :is(strong, small) { display: block; font-size: 13px; }
-.schedule-day-head small, .schedule-week tbody th small { color: var(--muted); font-size: 12px; font-weight: 400; }
-.app-shell .schedule-day-head button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--teal); }
+.schedule-day-head small, .schedule-week tbody th small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.app-shell .schedule-day-head button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line);  background: var(--surface); color: var(--teal); }
 .schedule-day-hours { position: sticky; left: 0; z-index: 2; background: var(--surface); }
-.schedule-day-hours span { display: block; height: var(--grid-hour); padding: 2px 8px 0 0; color: var(--muted); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.schedule-day-hours span { display: block; height: var(--grid-hour); padding: 2px 8px 0 0; color: var(--muted); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 .schedule-day-column { position: relative; height: calc(var(--grid-hour) * var(--grid-hours)); border-left: 1px solid var(--line); background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--grid-hour)); }
-.schedule-open-slot { position: absolute; left: 0; width: 100%; border: 0; background: transparent; color: transparent; font-size: 11px; cursor: pointer; }
+.schedule-open-slot { position: absolute; left: 0; width: 100%; border: 0; background: transparent; color: transparent; font-size: 13px; cursor: pointer; }
 .schedule-open-slot:hover { background: var(--surface-tint); color: var(--teal); }
-.schedule-block { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; position: absolute; z-index: 1; min-height: 26px; padding: 4px 8px; overflow: hidden; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong); border-radius: 4px; background: var(--surface-tint); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
-.schedule-block > * { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 1.4; }
+.schedule-block { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; position: absolute; z-index: 1; min-height: 26px; padding: 4px 8px; overflow: hidden; border: 1px solid var(--line-strong); border-left: 4px solid var(--line-strong);  background: var(--surface-tint); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.schedule-block > * { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; line-height: 1.4; }
 .schedule-block strong { font-size: 13px; }
-.schedule-block:is(:hover, :focus-visible) { z-index: 2; box-shadow: 0 0 0 1px var(--teal); }
+.schedule-block:is(:hover, :focus-visible) { z-index: 2;  }
 
 .schedule-week-scroll { overflow-x: auto; }
 .schedule-week { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; }
 .schedule-week :is(th, td) { padding: 8px; border: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 13px; }
 .schedule-week thead th { color: var(--muted); font-weight: 500; }
-.schedule-week thead th[aria-current] { color: var(--teal); font-weight: 600; box-shadow: inset 0 -2px var(--teal); }
+.schedule-week thead th[aria-current] { color: var(--teal); font-weight: 600;  }
 .schedule-week :is(thead, tbody) th:first-child { position: sticky; left: 0; z-index: 1; width: 132px; background: var(--surface); }
-.schedule-chip { display: block; width: 100%; margin-bottom: 4px; padding: 5px 7px; border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.schedule-chip { display: block; width: 100%; margin-bottom: 4px; padding: 5px 7px; border: 1px solid var(--line); border-left: 4px solid var(--line-strong);  background: var(--surface); color: var(--ink); text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
 .schedule-chip:hover { background: var(--surface-tint); }
-.schedule-week-add { display: grid; place-items: center; width: 100%; min-height: 28px; border: 1px dashed transparent; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
+.schedule-week-add { display: grid; place-items: center; width: 100%; min-height: 28px; border: 1px dashed transparent;  background: transparent; color: var(--muted); cursor: pointer; }
 .schedule-week-add:is(:hover, :focus-visible) { border-color: var(--line-strong); color: var(--teal); }
 
 /* The grid colours repeat the list's left edge: one status, one colour. */
-:is(.schedule-block, .schedule-chip).appointment-requested { border-left-color: #64748b; }
-:is(.schedule-block, .schedule-chip).appointment-confirmed { border-left-color: var(--blue); }
-:is(.schedule-block, .schedule-chip).appointment-arrived { border-left-color: #d97706; }
-:is(.schedule-block, .schedule-chip).appointment-in-chair { border-left-color: #7c3aed; }
-:is(.schedule-block, .schedule-chip).appointment-completed { border-left-color: var(--teal); }
-:is(.schedule-block, .schedule-chip):is(.appointment-no-show, .appointment-cancelled) { border-left-color: #be123c; }
+:is(.schedule-block, .schedule-chip):is(.appointment-requested, .appointment-confirmed) { border-left-color: var(--line-strong); }
+:is(.schedule-block, .schedule-chip).appointment-arrived { border-left-color: #f5c542; }
+:is(.schedule-block, .schedule-chip).appointment-in-chair { border-left-color: var(--ink); }
+:is(.schedule-block, .schedule-chip).appointment-completed { border-left-color: #7fbbe6; }
+:is(.schedule-block, .schedule-chip):is(.appointment-no-show, .appointment-cancelled) { border-left-color: var(--rose); }
 
 .operational-dialog:has(.schedule-detail-modal) { width: min(460px, calc(100vw - 24px)); }
 .operational-dialog .schedule-detail-modal .schedule-row { min-width: 0; grid-template-columns: 78px minmax(0, 1fr); align-items: start; padding: 14px; }
@@ -53,3 +63,30 @@
   .schedule-day-grid { grid-template-columns: 44px repeat(var(--grid-columns), minmax(136px, 1fr)); max-height: 70vh; }
 }
 .schedule-table-panel .panel-header-action:has(.schedule-range-nav) { padding: 0; border: 0; background: none; }
+
+/* The clinic from above: rooms, chairs, the bench, the desk and the street. */
+.floor-plan svg { display: block; width: 100%; font-size: 15px; user-select: none; }
+.floor-plan text { fill: var(--ink); font-weight: 500; }
+.floor-plan text.strong { font-weight: 600; }
+.floor-plan text.sign { font-family: var(--font-editorial), sans-serif; font-weight: 600; }
+.floor-plan text.light { fill: var(--surface); }
+.floor-plan .hit { fill: transparent; }
+.plan-press { cursor: pointer; }
+.plan-press.can-carry { cursor: grab; }
+.plan-press:hover .hit { fill: color-mix(in srgb, var(--ink) 7%, transparent); }
+.plan-press.is-target .hit { fill: color-mix(in srgb, var(--blue) 22%, transparent); }
+.app-shell .schedule-ops-layout.has-room { grid-template-columns: minmax(0, 1fr); }
+.app-shell .schedule-ops-layout.has-room { padding: 0; }
+.app-shell .schedule-side-stack { display: grid; align-content: start; gap: 0; padding: 0 var(--wall) var(--wall) 0; }
+.app-shell .schedule-side-stack > .panel { margin: 0 calc(-1 * var(--wall)) calc(-1 * var(--wall)) 0; }
+.app-shell .schedule-availability-details summary { padding: 0; cursor: pointer; }
+.app-shell .schedule-availability-details summary svg { display: none; }
+.app-shell .schedule-availability-details summary strong { font-family: var(--font-editorial), sans-serif; font-size: 20px; }
+.app-shell .schedule-availability-details summary b { padding: 0; background: none; font-size: 15px; font-weight: 500; }
+.app-shell .appointment-quick-links a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 2px solid var(--ink); background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; }
+.app-shell .appointment-quick-links a:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.schedule-ops-layout.has-room .schedule-side-stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.visit-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.visit-actions form { flex: 1 1 auto; }
+.visit-actions button { width: 100%; }
+.visit-actions-empty { margin: 0; font-weight: 600; }

@@ -2,29 +2,29 @@
   color-scheme: light;
 
   /* Surfaces and text */
-  --color-bg: #f3f6f8;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f7fafb;
-  --color-surface-emphasis: #eef7f6;
-  --color-text: #16232b;
-  --color-text-muted: #60717b;
-  --color-text-subtle: #87939b;
+  --color-bg: #f4a59d;
+  --color-surface: #fffdf8;
+  --color-surface-subtle: #fdf1ed;
+  --color-surface-emphasis: #fbe3de;
+  --color-text: #3a0f13;
+  --color-text-muted: #6b3539;
+  --color-text-subtle: #6b3539;
   --color-text-inverse: #ffffff;
-  --color-border: #dbe4e8;
-  --color-border-strong: #c5d2d8;
+  --color-border: #ecd2cc;
+  --color-border-strong: #8d5a5b;
 
   /* Brand and semantic state. Color communicates meaning, not decoration. */
-  --color-accent: #08766f;
-  --color-accent-hover: #075f5a;
-  --color-accent-soft: #dff5f1;
-  --color-success: #138a48;
-  --color-success-soft: #e1f7ea;
-  --color-warning: #a85a08;
-  --color-warning-soft: #fff1d6;
-  --color-danger: #c91d45;
-  --color-danger-soft: #ffe8ed;
-  --color-info: #2563eb;
-  --color-info-soft: #e6efff;
+  --color-accent: #3a0f13;
+  --color-accent-hover: #5d1d22;
+  --color-accent-soft: #f8cfc9;
+  --color-success: #14598c;
+  --color-success-soft: #cfe5f5;
+  --color-warning: #7a4a00;
+  --color-warning-soft: #fbdf8b;
+  --color-danger: #c3231a;
+  --color-danger-soft: #fbd9d3;
+  --color-info: #1a639b;
+  --color-info-soft: #cfe5f5;
 
   /* Spacing: 4px base rhythm */
   --space-0: 0;
@@ -38,17 +38,17 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-pill: 999px;
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-pill: 0;
 
-  --shadow-sm: 0 1px 2px rgb(20 35 45 / 0.05);
-  --shadow-md: 0 8px 24px rgb(20 35 45 / 0.08);
-  --shadow-lg: 0 18px 45px rgb(20 35 45 / 0.14);
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
 
-  --focus-ring-color: rgb(8 118 111 / 0.34);
+  --focus-ring-color: #1a639b;
   --focus-ring-width: 3px;
   --focus-ring-offset: 2px;
 

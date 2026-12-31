@@ -29,7 +29,7 @@ test('operational modals cannot regress to unfocused div backdrops', () => {
     assert.ok(!source.includes('<SourceBadge'), `${path}: internal data-source labels are not product copy`);
     native += [...source.matchAll(/<OperationalDialog\b/g)].length;
   }
-  assert.equal(native, 37);
+  assert.equal(native, 38);
   assert.match(text('src/modules/schedule/AppointmentControls.tsx'), /<OperationalDialog label=\{title\}[^>]*[\s\S]*?action=\{rescheduleAppointmentAction\}/);
 });
 test('screens never speak about the machinery behind them, nor show broken Vietnamese', () => {
@@ -46,8 +46,8 @@ test('font families use checksum-pinned complete self-hosted Vietnamese faces', 
   const packageJson = JSON.parse(text('package.json'));
   assert.equal([...assets.matchAll(/sha256: "[0-9a-f]{64}"/g)].length, 5);
   assert.equal([...globals.matchAll(/@font-face/g)].length, 5);
-  assert.match(globals, /--font-body: "Be Vietnam Pro"/);
-  assert.match(globals, /--font-editorial: "Noto Serif"/);
+  assert.match(globals, /--font-body: "Archivo"/);
+  assert.match(globals, /--font-editorial: "Phudu"/);
   assert.match(packageJson.scripts['build:spa'], /npm run fonts:assets/);
   assert.match(text('src/styles/workspace.css'), /font-synthesis: none/);
 });

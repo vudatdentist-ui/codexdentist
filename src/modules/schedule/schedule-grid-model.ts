@@ -2,8 +2,8 @@ import type { Appointment } from "@/lib/data";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import { vietnamDateInputFromIso, vietnamTimeInputFromIso } from "./schedule-dates";
 
-export type ScheduleView = "list" | "chair" | "provider";
-export type GridView = Exclude<ScheduleView, "list">;
+export type ScheduleView = "room" | "list" | "chair" | "provider";
+export type GridView = Exclude<ScheduleView, "list" | "room">;
 export type GridResource = { id: string; name: string; clinicId?: string };
 export type GridSlot = { date: string; time: string; clinicId?: string; chairId?: string; providerId?: string };
 

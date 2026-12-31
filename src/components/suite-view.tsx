@@ -81,8 +81,8 @@ export function DentalSuiteView(model: Pick<DentalSuiteModel, "recordPatientId" 
               </>)}
           </div>)}
         </AppTopbar>
-        {activeView === "dashboard" && (<Dashboard collection={collection} production={production} todayVisits={todayVisits} utilization={utilization} visibleClinics={visibleClinics} visibleAppointments={patientScopedAppointments} taskInboxWorkspace={taskInboxWorkspace} dashboardWorkspace={dashboardWorkspace}/>)}
-        {activeView === "schedule" && (<ScheduleBoard scheduleWorkspace={scheduleWorkspace} visibleAppointments={scheduleScopedAppointments} visibleClinics={visibleClinics}/>)}
+        {activeView === "dashboard" && (<Dashboard collection={collection} production={production} todayVisits={todayVisits} utilization={utilization} visibleClinics={visibleClinics} visibleAppointments={patientScopedAppointments} taskInboxWorkspace={taskInboxWorkspace} dashboardWorkspace={dashboardWorkspace} scheduleWorkspace={scheduleWorkspace} permittedViews={permittedViews}/>)}
+        {activeView === "schedule" && (<ScheduleBoard permittedViews={permittedViews} scheduleWorkspace={scheduleWorkspace} visibleAppointments={scheduleScopedAppointments} visibleClinics={visibleClinics}/>)}
         {activeView === "patients" && (<PatientsPanel permittedViews={permittedViews} patientWorkspace={patientWorkspace} role={session.role} text={workspaceText[language].patients} visibleClinics={visibleClinics} visiblePatients={visiblePatients}/>)}
         {(activeView === "journey" ||
             activeView === "clinical" ||

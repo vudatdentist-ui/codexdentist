@@ -1,14 +1,13 @@
 .billing-service-progress i {
-  background: linear-gradient(90deg, #0f766e, #16a34a);
-  border-radius: inherit;
+  background: var(--blue);
   display: block;
   height: 100%;
 }
 
 .billing-service-progress small {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .journey-billing-controls {
@@ -27,7 +26,6 @@
 .journey-billing-controls input,
 .journey-billing-controls select {
   border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
@@ -47,13 +45,12 @@
   max-width: min(220px, 100%);
   max-height: 140px;
   border: 1px solid var(--line);
-  border-radius: 8px;
   object-fit: cover;
   margin-top: 10px;
 }
 
 .timeline-video-preview {
-  background: #0f172a;
+  background: var(--ink);
   width: min(360px, 100%);
 }
 
@@ -68,7 +65,7 @@
 }
 
 .timeline-image-button:focus-visible {
-  outline: 3px solid rgba(20, 184, 166, 0.28);
+  outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
 
@@ -90,8 +87,8 @@
 
 .timeline-file-link small {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .timeline-attachment-list {
@@ -130,31 +127,27 @@
   max-height: 92vh;
   display: grid;
   gap: 10px;
-  border-radius: 8px;
   background: var(--surface);
   padding: 12px;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
 }
 
 .image-lightbox-panel img {
   max-width: 100%;
   max-height: 78vh;
   object-fit: contain;
-  border-radius: 6px;
 }
 
 .image-lightbox-panel span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .image-lightbox-close {
   position: absolute;
   top: 10px;
   right: 10px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18);
+  background: var(--surface);
 }
 
 .chart-header {
@@ -172,22 +165,20 @@
 .avatar {
   width: 48px;
   height: 48px;
-  border-radius: 8px;
   display: grid;
   place-items: center;
   background: var(--blue-soft);
   color: var(--blue);
-  font-weight: 900;
+  font-weight: 600;
 }
 
 textarea {
   min-height: 180px;
   resize: vertical;
   border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 12px;
   color: var(--ink);
-  background: #f9fbfb;
+  background: var(--surface-muted);
   line-height: 1.45;
 }
 
@@ -222,8 +213,8 @@ textarea {
 
 .plan-head span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .invoice-row {
@@ -248,10 +239,9 @@ textarea {
 
 .billing-invoice-cell span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   margin-bottom: 3px;
-  text-transform: uppercase;
 }
 
 .billing-invoice-cell strong {
@@ -262,8 +252,8 @@ textarea {
 .billing-credit-note {
   color: var(--violet);
   display: block;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   margin-top: 3px;
 }
 
@@ -285,23 +275,21 @@ textarea {
 .invoice-actions select {
   min-height: 30px;
   border: 1px solid var(--line);
-  border-radius: 7px;
   background: var(--surface);
   padding: 0 8px;
-  font-size: 12px;
+  font-size: 13px;
   max-width: 104px;
 }
 
 .invoice-actions a,
 .invoice-actions button {
   border: 1px solid var(--line);
-  border-radius: 7px;
   min-height: 30px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 9px;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .invoice-actions a {
@@ -313,8 +301,8 @@ textarea {
 
 .invoice-actions .danger-link {
   background: var(--rose-soft);
-  border-color: #fecdd3;
-  color: #be123c;
+  border-color: var(--rose);
+  color: var(--rose);
 }
 
 .bar-chart {
@@ -341,8 +329,8 @@ textarea {
 
 .report-row span small {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   margin-top: 2px;
 }
 
@@ -350,7 +338,7 @@ textarea {
   color: var(--muted);
   display: block;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
   margin-top: 4px;
 }
 
@@ -369,9 +357,8 @@ textarea {
 .report-aging-row,
 .report-service-row {
   align-items: center;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(72px, 0.4fr) minmax(140px, 1fr) minmax(92px, 0.45fr);
@@ -393,7 +380,7 @@ textarea {
 
 .report-drilldown-row:hover,
 .report-drilldown-row:focus-visible {
-  border-color: #2563eb;
+  border-color: var(--blue);
   outline: none;
 }
 
@@ -408,7 +395,7 @@ textarea {
 .report-aging-row strong,
 .report-service-row strong {
   display: block;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .report-aging-row small,
@@ -416,16 +403,15 @@ textarea {
 .report-service-row strong small {
   color: var(--muted);
   display: block;
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   margin-top: 2px;
 }
 
 .report-trend-row > div,
 .report-aging-row > div,
 .report-service-row > div {
-  background: #eef3f6;
-  border-radius: 999px;
+  background: var(--surface-muted);
   display: grid;
   gap: 4px;
   padding: 4px;
@@ -434,7 +420,6 @@ textarea {
 .report-trend-row i,
 .report-aging-row i,
 .report-service-row i {
-  border-radius: 999px;
   display: block;
   height: 7px;
 }
@@ -459,9 +444,8 @@ textarea {
 }
 
 .dashboard-provider-row {
-  background: #fbfcfd;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 10px;
   padding: 12px;

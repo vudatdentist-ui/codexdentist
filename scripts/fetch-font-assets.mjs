@@ -4,29 +4,29 @@ import { fileURLToPath } from "node:url";
 
 const assets = [
   {
-    file: "be-vietnam-pro-400.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVPSTAyLFyeg_IDWvOJmVES_Eww.ttf",
-    sha256: "4ad53eac036092be79a34b5fa0aa32d0ebb3c7e5df4bc058764f5614fbf148a0",
+    file: "archivo-400.ttf",
+    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTTNDNp8A.ttf",
+    sha256: "01170409e32e22123a354fbaa7dcb5ca5300790bb77c05d569ec8fdc394e78c9",
   },
   {
-    file: "be-vietnam-pro-500.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HTEJl8y.ttf",
-    sha256: "557a1c42a7f8eb83f84255d475017b1235c1101b899367f974a1cbfa19cd7c3d",
+    file: "archivo-500.ttf",
+    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTTBjNp8A.ttf",
+    sha256: "bf52802dc93c0d9933f92a8d0da0126124f8c37a838b3cc513190036df14587d",
   },
   {
-    file: "be-vietnam-pro-600.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HToIV8y.ttf",
-    sha256: "cbf437bf71c8536a7aaed632dce2583ea5ec97c07efffc625c31991d1027ba3b",
+    file: "archivo-600.ttf",
+    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTT6jRp8A.ttf",
+    sha256: "f3a513d89abf3bf1d5aa906b15f21eefe7a7c98a6cf6463929a0a4032639d264",
   },
   {
-    file: "be-vietnam-pro-700.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HSMIF8y.ttf",
-    sha256: "aef76cd15b8c9faa1ff21951bb71963a774aa381526c557e5a52f38d430c4650",
+    file: "archivo-700.ttf",
+    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTT0zRp8A.ttf",
+    sha256: "bed60488c2f5c0b24e01d931760b6f3e9a82619dcd081ed9bff643d9f4fd9e3d",
   },
   {
-    file: "noto-serif-400.ttf",
-    url: "https://fonts.gstatic.com/s/notoserif/v33/ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCjwA.ttf",
-    sha256: "5473d2e43bdd018ee124a4addba8091fd0a29894b121cbb741023af6549662b6",
+    file: "phudu-600.ttf",
+    url: "https://fonts.gstatic.com/s/phudu/v6/0FlJVPSHk0ya-7OUeO_U-Lwm7PkKa2vUSw.ttf",
+    sha256: "0ea48e02098a523193cb8ddcc06a3079c9bf825af68c6a4864d5a51b48678d14",
   },
 ];
 

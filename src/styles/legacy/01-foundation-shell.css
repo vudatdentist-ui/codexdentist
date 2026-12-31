@@ -1,78 +1,85 @@
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-400.ttf") format("truetype");
+  font-family: "Archivo";
+  src: url("/fonts/archivo-400.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-500.ttf") format("truetype");
+  font-family: "Archivo";
+  src: url("/fonts/archivo-500.ttf") format("truetype");
   font-style: normal;
   font-weight: 500;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-600.ttf") format("truetype");
+  font-family: "Archivo";
+  src: url("/fonts/archivo-600.ttf") format("truetype");
   font-style: normal;
   font-weight: 600;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-700.ttf") format("truetype");
+  font-family: "Archivo";
+  src: url("/fonts/archivo-700.ttf") format("truetype");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Noto Serif";
-  src: url("/fonts/noto-serif-400.ttf") format("truetype");
+  font-family: "Phudu";
+  src: url("/fonts/phudu-600.ttf") format("truetype");
   font-style: normal;
-  font-weight: 400;
+  font-weight: 600;
   font-display: swap;
 }
 
 :root {
-  --font-body: "Be Vietnam Pro";
-  --font-editorial: "Noto Serif";
-  --bg: #f3f6f8;
-  --brand-canvas: #fafaf4;
-  --brand-canvas-strong: #f2f5ed;
-  --brand-line: #d9e6df;
-  --surface: #ffffff;
+  /* Phudu is Vietnamese signboard lettering: names, titles and figures. Archivo carries everything else. */
+  --font-body: "Archivo";
+  --font-editorial: "Phudu";
+  /* Every colour is in the mouth: gum, tooth, blood, the blue of a filled canal. */
+  --gum: #f4a59d;
+  --gum-deep: #e87f78;
+  --mouth: #5d1d22;
+  --bg: var(--gum);
+  --brand-canvas: #fffdf8;
+  --brand-canvas-strong: #f8cfc9;
+  --brand-line: #e9c9c3;
+  --surface: #fffdf8;
   --surface-raised: #ffffff;
-  --surface-muted: #f7fafb;
-  --surface-tint: #eef7f6;
-  --soft: #f6f8fa;
-  --line: #dbe4e8;
-  --line-strong: #c5d2d8;
-  --ink: #16232b;
-  --muted: #60717b;
-  --subtle: #87939b;
-  --teal: #08766f;
-  --teal-strong: #075f5a;
-  --teal-soft: #dff5f1;
-  --blue: #2563eb;
-  --blue-soft: #e6efff;
-  --green: #138a48;
-  --green-soft: #e1f7ea;
-  --amber: #c76a08;
-  --amber-soft: #fff1d6;
-  --rose: #d51f4c;
-  --rose-soft: #ffe8ed;
-  --violet: #6852d9;
-  --violet-soft: #eeebff;
-  --radius: 8px;
-  --radius-sm: 6px;
-  --shadow: 0 10px 26px rgba(20, 35, 45, 0.06);
-  --shadow-raised: 0 18px 45px rgba(20, 35, 45, 0.12);
-  --focus-ring: 0 0 0 3px rgba(8, 118, 111, 0.18);
+  --surface-muted: #fdf1ed;
+  --surface-tint: #fbe3de;
+  --soft: #fbe3de;
+  --line: #ecd2cc;
+  --line-strong: #8d5a5b;
+  --ink: #3a0f13;
+  --muted: #6b3539;
+  --subtle: #6b3539;
+  --teal: #3a0f13;
+  --teal-strong: #3a0f13;
+  --teal-soft: #f8cfc9;
+  /* Blue is done, red needs somebody, yellow is under way. */
+  --blue: #1a639b;
+  --blue-soft: #cfe5f5;
+  --green: #14598c;
+  --green-soft: #cfe5f5;
+  --amber: #7a4a00;
+  --amber-soft: #fbdf8b;
+  --rose: #c3231a;
+  --rose-soft: #fbd9d3;
+  --violet: #6b4694;
+  --violet-soft: #e6d8f2;
+  --wall: 8px;
+  --radius: 0px;
+  --radius-sm: 0px;
+  --shadow: none;
+  --shadow-raised: none;
+  --focus-ring: 0 0 0 3px #1a639b;
 }
 
 * {
@@ -102,13 +109,12 @@ textarea {
 
 input[type="file"]::file-selector-button {
   border: 1px solid var(--line);
-  border-radius: 7px;
   background: var(--surface-muted);
   color: var(--ink);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   margin-right: 10px;
   min-height: 30px;
   padding: 0 10px;
@@ -120,9 +126,9 @@ button {
 
 .demo-workspace-banner {
   align-items: center;
-  background: #fff4e8;
-  border-bottom: 1px solid #edc89c;
-  color: #633713;
+  background: var(--amber-soft);
+  border-bottom: 1px solid var(--amber);
+  color: var(--amber);
   display: flex;
   gap: 16px;
   justify-content: space-between;
@@ -141,20 +147,20 @@ button {
 
 .demo-workspace-banner span,
 .demo-workspace-banner a {
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .demo-workspace-banner a {
-  color: #8b3f20;
+  color: var(--amber);
   text-decoration: none;
 }
 
 .trial-workspace-banner {
   align-items: center;
-  background: #edf5e8;
-  border-bottom: 1px solid #c6d8bd;
-  color: #294d39;
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--line);
+  color: var(--green);
   display: flex;
   gap: 16px;
   justify-content: space-between;
@@ -171,8 +177,8 @@ button {
 }
 
 .trial-workspace-banner span {
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 @media (max-width: 620px) {
@@ -193,8 +199,8 @@ button {
 }
 
 .sidebar {
-  background: #102027;
-  color: #e8f4f3;
+  background: var(--ink);
+  color: var(--surface-muted);
   padding: 20px 16px;
   display: flex;
   flex-direction: column;
@@ -216,10 +222,9 @@ button {
 .brand-mark {
   width: 42px;
   height: 42px;
-  border-radius: 8px;
   display: grid;
   place-items: center;
-  background: #e9f7f4;
+  background: var(--surface-muted);
   color: var(--teal);
   overflow: hidden;
   flex: 0 0 auto;
@@ -229,7 +234,6 @@ button {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: inherit;
   object-fit: contain;
 }
 
@@ -243,7 +247,7 @@ button {
 }
 
 .brand span {
-  color: #9db2b7;
+  color: var(--blue);
   font-size: 13px;
 }
 
@@ -262,16 +266,13 @@ button {
 .eyebrow {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: 12px;
-  text-transform: uppercase;
-  font-weight: 800;
-  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 h1,
 h2 {
   margin: 0;
-  letter-spacing: 0;
 }
 
 h1 {
@@ -310,7 +311,6 @@ h2 {
   gap: 8px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 0 10px;
 }
 
@@ -342,8 +342,8 @@ h2 {
 
 .topbar-chain-field span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -354,19 +354,17 @@ h2 {
 .module-ai-note {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.45;
 }
 
 .pwa-install-banner {
   align-items: center;
-  background: #102027;
+  background: var(--ink);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
   bottom: max(14px, env(safe-area-inset-bottom));
-  box-shadow: var(--shadow);
-  color: #ffffff;
+  color: #fff;
   display: grid;
   gap: 10px;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -386,20 +384,19 @@ h2 {
 }
 
 .pwa-install-banner span {
-  color: #bdd0d5;
-  font-size: 12px;
+  color: var(--blue-soft);
+  font-size: 13px;
   line-height: 1.35;
 }
 
 .pwa-install-banner button {
   align-items: center;
-  background: #ecfdf5;
+  background: var(--surface-muted);
   border: 0;
-  border-radius: 8px;
   color: var(--teal);
   display: inline-flex;
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 600;
   gap: 6px;
   min-height: 36px;
   padding: 0 10px;
@@ -407,7 +404,7 @@ h2 {
 
 .pwa-install-banner .pwa-install-close {
   background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  color: #fff;
   min-width: 36px;
   padding: 0;
   justify-content: center;
@@ -433,8 +430,6 @@ h2 {
 .patient-search-results {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.14);
   left: 0;
   max-height: 320px;
   overflow-y: auto;
@@ -448,7 +443,6 @@ h2 {
 .patient-search-option {
   background: transparent;
   border: 0;
-  border-radius: 6px;
   color: var(--ink);
   cursor: pointer;
   display: grid;
@@ -467,7 +461,7 @@ h2 {
 .patient-search-option span,
 .patient-search-empty {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .patient-search-empty {
@@ -490,7 +484,6 @@ h2 {
 .journey-patient-menu {
   background: var(--surface);
   border-left: 1px solid var(--line);
-  box-shadow: -18px 0 44px rgba(15, 23, 42, 0.16);
   display: grid;
   gap: 14px;
   grid-template-rows: auto auto auto minmax(0, 1fr);
@@ -518,9 +511,8 @@ h2 {
 .journey-patient-menu-header span,
 .journey-patient-current span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 900;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .journey-patient-menu-header h3 {
@@ -539,9 +531,8 @@ h2 {
 }
 
 .journey-patient-current {
-  background: color-mix(in srgb, var(--soft) 68%, #ffffff);
+  background: color-mix(in srgb, var(--soft) 68%, var(--surface));
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 7px;
   padding: 12px;
@@ -557,7 +548,7 @@ h2 {
 
 .journey-patient-current small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .journey-patient-current div {
@@ -594,9 +585,8 @@ h2 {
 }
 
 .journey-patient-menu-card {
-  background: #ffffff;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   cursor: pointer;
   display: grid;
@@ -614,7 +604,6 @@ h2 {
 .journey-patient-menu-card:focus-visible,
 .journey-patient-menu-card.active {
   border-color: color-mix(in srgb, var(--teal) 38%, var(--line));
-  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.1);
   outline: 0;
 }
 
@@ -626,7 +615,7 @@ h2 {
 .journey-patient-menu-card span,
 .journey-patient-menu-card small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -635,10 +624,9 @@ h2 {
 
 .journey-patient-menu-empty {
   border: 1px dashed var(--line);
-  border-radius: 8px;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
   padding: 14px;
   text-align: center;
 }
@@ -648,7 +636,6 @@ h2 {
   height: 40px;
   border: 1px solid var(--line);
   background: var(--surface);
-  border-radius: 8px;
   display: grid;
   place-items: center;
   color: var(--ink);
@@ -656,13 +643,12 @@ h2 {
 
 .notification-badge {
   align-items: center;
-  background: #dc2626;
+  background: var(--rose);
   border: 2px solid var(--bg);
-  border-radius: 999px;
-  color: #ffffff;
+  color: #fff;
   display: inline-flex;
-  font-size: 10px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   height: 19px;
   justify-content: center;
   min-width: 19px;
@@ -682,7 +668,6 @@ h2 {
 .notification-tabs {
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 4px;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -692,22 +677,21 @@ h2 {
 .notification-tabs button {
   background: transparent;
   border: 0;
-  border-radius: 6px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   min-height: 32px;
   padding: 0 6px;
 }
 
 .notification-tabs button.active {
   background: var(--ink);
-  color: #ffffff;
+  color: #fff;
 }
 
 .notification-list-toolbar {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   justify-content: space-between;
 }
 
@@ -715,7 +699,7 @@ h2 {
   background: transparent;
   border: 0;
   color: var(--teal);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .notification-list {
@@ -730,7 +714,6 @@ h2 {
   background: var(--bg);
   border: 1px solid var(--line);
   border-left: 4px solid var(--teal);
-  border-radius: 8px;
   gap: 10px;
   justify-content: space-between;
   padding: 10px;

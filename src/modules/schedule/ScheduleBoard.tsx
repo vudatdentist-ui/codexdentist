@@ -5,18 +5,21 @@ import { createAppointmentAction } from "@/spa/actions/schedule";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
 import type { Appointment, Clinic, Patient } from "@/lib/data";
 import { patientCodeFor } from "@/lib/patient-presentation";
+import type { ViewKey } from "@/lib/permissions";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import { normalizeSearchText } from "@/shared/search";
 import { Button, EmptyState, FilterBar, IconButton, OperationalDialog, PanelHeader, WorkspaceNotice } from "@/shared/ui";
 import { ScheduleAppointmentRow } from "./AppointmentControls";
 import { ChairStatusCard, ProviderStatusCard } from "./ResourceStatusCards";
+import { FloorPlan } from "./FloorPlan";
 import { ScheduleGrid } from "./ScheduleGrid";
-import { dateInputRange, schedulePresetRange, shiftDateInput, vietnamDateInputFromIso } from "./schedule-dates";
+import { VisitActions } from "./VisitActions";
+import { dateInputRange, schedulePresetRange, shiftDateInput, vietnamDateInputFromIso, vietnamTimeInputFromIso } from "./schedule-dates";
 import { maxGridDays, type GridSlot, type ScheduleView } from "./schedule-grid-model";
 import { displayStatus, noticeText, scheduleLabels, scheduleText } from "./schedule-text";
 
 const scheduleViewKey = "codexdentist:schedule-view";
-const scheduleViews: ScheduleView[] = ["list", "chair", "provider"];
+const scheduleViews: ScheduleView[] = ["room", "list", "chair", "provider"];
 
 function useNoticeText(notice: string | null) {
   const { language } = useAppLanguage();
@@ -30,6 +33,9 @@ function workspaceMessageText(message: string | null | undefined, _language: Lan
 function clinicIsActive(clinic: Pick<Clinic, "active">) {
   return clinic.active !== false;
 }
+
+/** The next quarter of an hour: the earliest time that can still be booked. */
+const nextQuarter = () => vietnamTimeInputFromIso(new Date(Math.ceil((Date.now() + 60_000) / 900_000) * 900_000).toISOString());
 
 type PatientSearchRecord = Pick<Patient, "id" | "name" | "phone"> & Partial<Pick<Patient, "address" | "age" | "city" | "consent" | "email" | "flags" | "gender" | "guardianName" | "leadSource" | "nationalId" | "patientCode" | "visitReason">>;
 
@@ -104,10 +110,12 @@ function patientMatchesExactSelectorSearch(patient: PatientSearchRecord, query: 
 }
 
 export function ScheduleBoard({
+  permittedViews,
   scheduleWorkspace,
   visibleAppointments,
   visibleClinics,
 }: {
+  permittedViews?: ReadonlySet<ViewKey>;
   scheduleWorkspace?: ScheduleWorkspace | null;
   visibleAppointments: Appointment[];
   visibleClinics: Clinic[];
@@ -174,7 +182,8 @@ export function ScheduleBoard({
   const [providerFilter, setProviderFilter] = useState(requestedProviderFilter);
   const [statusFilter, setStatusFilter] = useState(requestedStatusFilter);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<ScheduleView>("list");
+  const [view, setView] = useState<ScheduleView>("room");
+  const [roomClinicId, setRoomClinicId] = useState("");
   const [openAppointmentId, setOpenAppointmentId] = useState<string | null>(null);
   const [createSlot, setCreateSlot] = useState<GridSlot | null>(null);
   const initialCreatePatient =
@@ -342,7 +351,12 @@ export function ScheduleBoard({
                 : labels.bookingDisabled;
   // Cancelled and missed visits free their chair, so the grid leaves them to the list unless they are asked for.
   const gridAppointments = statusFilter === "all" ? activeDayAppointments : dayAppointments;
-  const gridView = view !== "list" && rangeDays <= maxGridDays ? view : null;
+  const gridView = view !== "list" && view !== "room" && rangeDays <= maxGridDays ? view : null;
+  // The floor plan is the clinic as it is now, so it only stands for today; other days read as a list.
+  const showsRoom = view === "room" && scheduleStartDate === today && scheduleEndDate === today;
+  const roomClinics = scheduleResourceClinics.filter((clinic) => filteredChairs.some((chair) => chair.clinicId === clinic.id));
+  const roomClinic = roomClinics.find((clinic) => clinic.id === roomClinicId)
+    ?? roomClinics.find((clinic) => dayAppointments.some((appointment) => appointment.clinicId === clinic.id)) ?? roomClinics[0];
   const openAppointment = visibleAppointments.find((appointment) => appointment.id === openAppointmentId);
   const createChairs = formChairs?.filter((chair) => chair.clinicId === createClinicId) ?? [];
   const scheduleFilterContext = {
@@ -407,7 +421,7 @@ export function ScheduleBoard({
           <div><dt>{labels.busy}</dt><dd>{inChairAppointments.length}</dd></div>
         </dl>
         <div className="segmented schedule-view-switch" role="group" aria-label={text.scheduleView}>
-          {([["list", labels.viewList], ["chair", labels.viewChair], ["provider", labels.viewProvider]] as const).map(([key, label]) => (
+          {([["room", labels.viewRoom], ["list", labels.viewList], ["chair", labels.viewChair], ["provider", labels.viewProvider]] as const).map(([key, label]) => (
             <button aria-pressed={view === key} className={view === key ? "active" : ""} key={key} type="button" onClick={() => chooseView(key)}>{label}</button>
           ))}
         </div>
@@ -566,9 +580,10 @@ export function ScheduleBoard({
         <OperationalDialog label={labels.detailTitle} onClose={() => setOpenAppointmentId(null)}>
           <div className="progress-modal schedule-detail-modal" onClick={(event) => event.stopPropagation()} onSubmit={() => setOpenAppointmentId(null)}>
             <div className="progress-modal-header">
-              <div><h3>{labels.detailTitle}</h3></div>
+              <div><h3>{openAppointment.patient}</h3></div>
               <IconButton small label={language === "vi" ? "Đóng" : "Close"} onClick={() => setOpenAppointmentId(null)}><X size={16} /></IconButton>
             </div>
+            <VisitActions appointment={openAppointment} appointments={visibleAppointments} canMutate={canMutate} chairs={formChairs ?? []} labels={labels} scheduleContext={scheduleFilterContext} today={today} />
             <ScheduleAppointmentRow
               appointment={openAppointment}
               chairs={filteredChairs}
@@ -661,8 +676,16 @@ export function ScheduleBoard({
         </label>
       </FilterBar>
 
-      <section className={gridView ? "schedule-ops-layout has-grid" : "schedule-ops-layout"}>
-        <section className="panel schedule-table-panel">
+      {showsRoom && roomClinic ? <>
+        {roomClinics.length > 1 && <div className="filter-presets" role="group" aria-label={text.clinic}>{roomClinics.map((clinic) =>
+          <button key={clinic.id} type="button" className={clinic.id === roomClinic.id ? "active" : ""} aria-pressed={clinic.id === roomClinic.id} onClick={() => setRoomClinicId(clinic.id)}>{clinic.name}</button>)}</div>}
+        <FloorPlan amountDue={scheduleWorkspace?.amountDueByPatient} appointments={dayAppointments.filter((appointment) => appointment.clinicId === roomClinic.id)} canMutate={canMutate}
+          chairs={filteredChairs.filter((chair) => chair.clinicId === roomClinic.id)} language={language} onOpen={setOpenAppointmentId} permittedViews={permittedViews} providers={formProviders ?? []}
+          onBook={canMutate ? (chairId) => openCreateDialog({ date: today, time: nextQuarter(), clinicId: roomClinic.id, chairId }) : undefined} />
+      </> : null}
+
+      <section className={showsRoom ? "schedule-ops-layout has-room" : gridView ? "schedule-ops-layout has-grid" : "schedule-ops-layout"}>
+        {!showsRoom && <section className="panel schedule-table-panel">
           <PanelHeader icon={CalendarDays} title={labels.booked} action={
             <span className="schedule-range-nav">
               <IconButton small label={labels.previousRange} onClick={() => shiftRange(-1)}><ChevronLeft size={16} /></IconButton>
@@ -670,7 +693,7 @@ export function ScheduleBoard({
               <IconButton small label={labels.nextRange} onClick={() => shiftRange(1)}><ChevronRight size={16} /></IconButton>
             </span>
           } />
-          {view !== "list" && !gridView ? <p className="schedule-grid-hint">{labels.gridTooWide}</p> : null}
+          {view !== "list" && view !== "room" && !gridView ? <p className="schedule-grid-hint">{labels.gridTooWide}</p> : null}
           {gridView ? (
             <ScheduleGrid
               appointments={gridAppointments}
@@ -713,7 +736,7 @@ export function ScheduleBoard({
               <div className="schedule-empty-row">{text.available}</div>
             )}
           </div>}
-        </section>
+        </section>}
 
         <aside className="schedule-side-stack">
           <details className="panel schedule-availability-details">

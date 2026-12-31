@@ -69,7 +69,7 @@
     "contracts:verify": "node scripts/verify-contracts.mjs",
     "test:disposable-restore": "node scripts/disposable-postgres-restore-smoke.mjs",
     "dev:spa": "vite",
-    "build:spa": "npm run fonts:assets && codexdentist-odontogram-assets public/odontogram-assets && vite build && node scripts/prerender-pages.mjs",
+    "build:spa": "npm run fonts:assets && codexdentist-odontogram-assets public/odontogram-assets && vite build && node scripts/paint-odontogram-assets.mjs dist/odontogram-assets && node scripts/prerender-pages.mjs",
     "test:ai-native": "node --test scripts/ai-native.test.cjs"
   },
   "dependencies": {
