@@ -241,7 +241,7 @@ export function ScheduleBoard({
   const openCreateDialog = (slot?: GridSlot) => {
     const clinicId = slot?.clinicId ?? (clinicFilter !== "all" ? clinicFilter : createClinicId);
     setCreateClinicId(clinicId);
-    setCreateSlot(slot ?? { date: scheduleStartDate, time: "09:00" });
+    setCreateSlot(slot ?? { date: scheduleStartDate, time: scheduleStartDate === today ? nextQuarter() : "09:00" });
   };
   const applyScheduleRangePreset = (preset: (typeof scheduleRangePresets)[number]["key"]) => {
     setScheduleRangePreset(preset);

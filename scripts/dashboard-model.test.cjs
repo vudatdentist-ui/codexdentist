@@ -40,6 +40,7 @@ function html(model, language) {
     '@/shared/navigation/router': { useSearchParams: () => new URLSearchParams() },
     '@/spa/actions/dashboard': {}, '@/components/AppLanguage': { useAppLanguage: () => ({ language }) },
     '@/components/WorkspaceNotifications': { NotificationComposer: () => null },
+    '@/modules/schedule/ClinicFloor': { ClinicFloor: () => null },
     '@/shared/ui': { EmptyState: () => null, PanelHeader: () => null, StatusPill: () => null, WorkspaceNotice: () => null },
   });
   return renderToStaticMarkup(React.createElement(Dashboard, model));

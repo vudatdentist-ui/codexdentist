@@ -55,7 +55,7 @@
 :is(.app-shell, .workspace-dialog) :is(.search-field, .patient-search-combobox) { gap: 8px; border: 2px solid var(--ink); background: #fff; }
 :is(.app-shell, .workspace-dialog) :is(.search-field, .patient-search-combobox, .workspace-nav-search) input:is([type], :not([type])) { border: 0; background: transparent; outline-offset: -3px; }
 :is(.app-shell .story-sidebar, .workspace-dialog) .workspace-nav-search input:is([type], :not([type])) { border-bottom: 2px solid currentColor; color: inherit; }
-:is(.app-shell, .workspace-dialog) .search-field .patient-search-combobox { border: 0; }
+:is(.app-shell, .workspace-dialog) :is(.search-field .patient-search-combobox, .patient-search-combobox .search-field) { border: 0; }
 .booking-form .booking-patient-search .patient-search-combobox { padding: 0; }
 .workspace-context-controls :is(.topbar-clear-search, .journey-patient-menu-trigger) { flex: 0 0 auto; width: auto; }
 .workspace-context-controls .topbar-chain-field { max-width: 280px; }
@@ -82,7 +82,7 @@
 .app-shell .panel .panel { padding: 0; border: 0; }
 .app-shell .panel .panel::after { display: none; }
 /* Inside a room nothing is boxed again: figures stand under their label and rows are lines. */
-.app-shell :is(.record-tile, .billing-service-metric, .patient-chart-stats > div, .patient-admin-list > div, .journey-billing-stats > span, .payroll-line-list > span, .settings-permission-modules > span, .code-chip,
+.app-shell :is(.record-tile, .patient-chart-stats > div, .patient-admin-list > div, .journey-billing-stats > span, .payroll-line-list > span, .settings-permission-modules > span, .code-chip,
   .staff-workflow-details, .patient-admin-details, .consent-actions, .settings-clinic-form, .settings-provider-readiness, .settings-archive-note, .staff-today-list, .staff-day-picker, .phone-frame .mobile-card) { padding-inline: 0; border: 0; background: transparent; }
 .app-shell :is(.inventory-settings-card, .journey-billing-item, .payroll-accrual-card, .settings-archive-row, .settings-clinic-row, .settings-chair-row, .settings-provider-tile, .report-aging-row, .report-trend-row, .report-service-row,
   .inventory-alert-row, .portal-row, .schedule-resource-group, .chair-status-card, .provider-status-card) { padding: 12px 0; border-width: 1px 0 0; border-color: var(--line); background: transparent; }
@@ -114,6 +114,8 @@
 .workspace-dialog-surface { clip-path: polygon(25px 0, calc(100% - 25px) 0, 100% 25px, 100% 100%, 0 100%, 0 25px); }
 /* The two clips that hold the bib. */
 .workspace-dialog-surface::before { content: ""; display: block; height: 12px; margin: -24px 14px 14px; background: linear-gradient(var(--ink), var(--ink)) left / 26px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) right / 26px 100% no-repeat; }
+.workspace-dialog button[type="submit"]:not([class]) { min-height: 44px; padding: 8px 16px; border: 2px solid var(--ink); background: var(--ink); color: var(--surface); font-weight: 600; }
+.workspace-dialog .notification-tabs { background: none; }
 .workspace-dialog::backdrop { background: rgb(93 29 34 / 62%); }
 .workspace-dialog-surface { padding: 24px; background: var(--surface); min-width: 0; }
 .workspace-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import Link from "@/shared/navigation/Link";
 import { navigateTo } from "@/shared/navigation/router";
 import { updateAppointmentStatusAction } from "@/spa/actions/schedule";
@@ -57,14 +57,20 @@ function Person({ x = 0, y = 0, coat, head, turn = 0, size = 1 }: { x?: number; 
   </g>;
 }
 
+/** A drawing of the clinic for people who are only looking: nothing in it can be pressed. */
+const PictureContext = createContext(false);
+
 function Press({ label, onPress, className = "", children, ...rest }: { label: string; onPress: () => void; className?: string; children: ReactNode; "data-chair"?: string; onPointerDown?: (event: PointerEvent<SVGGElement>) => void }) {
+  if (useContext(PictureContext)) return <g data-chair={rest["data-chair"]}>{children}</g>;
   return <g {...rest} role="button" tabIndex={0} aria-label={label} className={`plan-press ${className}`} onClick={onPress}
     onKeyDown={(event: KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onPress(); } }}>{children}</g>;
 }
 
-export function FloorPlan({ amountDue, appointments, canMutate, chairs, language, onBook, onOpen, permittedViews, providers, now: fixedNow }: {
+export function FloorPlan({ amountDue, appointments, canMutate, chairs, language, onBook, onOpen, permittedViews, picture = false, providers, now: fixedNow }: {
   amountDue?: Record<string, number>; appointments: Appointment[]; canMutate: boolean; chairs: ScheduleChairOption[]; language: Language;
-  onBook?: (chairId: string) => void; onOpen: (appointmentId: string) => void; permittedViews?: ReadonlySet<ViewKey>; providers: ScheduleProviderOption[]; now?: number;
+  onBook?: (chairId: string) => void; onOpen: (appointmentId: string) => void; permittedViews?: ReadonlySet<ViewKey>; providers: ScheduleProviderOption[];
+  /** Shows a fixed moment as an illustration. */
+  picture?: boolean; now?: number;
 }) {
   const text = words[language];
   const host = useRef<HTMLDivElement>(null);
@@ -83,10 +89,14 @@ export function FloorPlan({ amountDue, appointments, canMutate, chairs, language
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 30_000); return () => window.clearInterval(timer); }, []);
+  useEffect(() => {
+    if (fixedNow !== undefined) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [fixedNow]);
 
   const people = useMemo(() => placePeople(appointments, chairs, amountDue), [appointments, chairs, amountDue]);
-  const invitation = canMutate ? nextInvitation(people) : null;
+  const invitation = canMutate || picture ? nextInvitation(people) : null;
   const L = layOut(width, chairs.length, people.waiting.length, people.paying.length, people.coming.length);
   // Only the dentists who see somebody today take a colour, so the first ones stay the easiest to tell apart.
   const today = providers.filter(provider => appointments.some(item => item.providerId === provider.id));
@@ -153,9 +163,9 @@ export function FloorPlan({ amountDue, appointments, canMutate, chairs, language
   const held = drag?.at ? people.waiting.find(item => item.id === drag.id) : undefined;
   const money = Boolean(amountDue);
 
-  return <div className="floor-plan" ref={host}>
-    <svg ref={svg} viewBox={`0 0 ${L.W} ${L.H}`} role="group" aria-label={text.title} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerLeave={() => setDrag(null)}
-      style={L.wide ? { height: `min(${(L.H / L.W) * width}px, max(560px, calc(100dvh - 150px)))` } : undefined}>
+  return <PictureContext.Provider value={picture}><div className="floor-plan" ref={host}>
+    <svg ref={svg} viewBox={`0 0 ${L.W} ${L.H}`} role={picture ? "img" : "group"} aria-label={text.title} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerLeave={() => setDrag(null)}
+      style={L.wide && !picture ? { height: `min(${(L.H / L.W) * width}px, max(560px, calc(100dvh - 150px)))` } : undefined}>
       {Array.from({ length: L.rows * L.columns }, (_, index) => { const room = L.room(index); return <rect key={index} x={room.x - L.cell / 2} y={room.y} width={L.cell + 1} height={L.roomHeight + 1} fill={index < chairs.length ? "var(--surface)" : "var(--teal-soft)"} />; })}
       {people.chairs.map((item, index) => <ChairRoom key={item.chair.id} L={L} index={index} item={item} now={now} text={text} coat={coatOf(item.now?.providerId)} target={Boolean(held) && !item.now}
         onPress={() => item.now ? open(item.now.id) : onBook ? onBook(item.chair.id) : item.next && open(item.next.id)} />)}
@@ -206,7 +216,7 @@ export function FloorPlan({ amountDue, appointments, canMutate, chairs, language
       {held && drag?.at && <g pointerEvents="none"><Person x={drag.at.x} y={drag.at.y} coat={pick(clothes, held.patientId)} head={pick(hair, held.patientId)} size={1.25} /></g>}
     </svg>
     {people.waiting.length === 0 && people.chairs.every(item => !item.now) && people.coming.length === 0 && <p className="visually-hidden">{text.nobodyWaiting}</p>}
-  </div>;
+  </div></PictureContext.Provider>;
 }
 
 type Words = (typeof words)[Language];
@@ -239,13 +249,15 @@ function ChairRoom({ L, index, item, now, text, coat, target, onPress }: { L: Fl
 }
 
 function Doors({ L, index, language, permittedViews }: { L: FloorLayout; index: number; language: Language; permittedViews?: ReadonlySet<ViewKey> }) {
-  const open = rooms.filter(view => permittedViews?.has(view)).slice(0, 4), room = L.room(index), height = L.roomHeight / Math.max(open.length, 1), left = room.x - L.cell / 2;
+  const picture = useContext(PictureContext);
+  const open = rooms.filter(view => picture || permittedViews?.has(view)).slice(0, 4), room = L.room(index), height = L.roomHeight / Math.max(open.length, 1), left = room.x - L.cell / 2;
   return <>{open.map((view, place) => { const top = room.y + place * height, lines = wrap(workspaceStories[view].label[language], Math.floor(L.cell / 13));
-    return <Link key={view} href={viewRoutes[view]} className="plan-press" aria-label={workspaceStories[view].label[language]}>
+    const name = <>
       <rect className="hit" x={left + 6} y={top + 6} width={L.cell - 12} height={height - 12} />
       {lines.map((line, row) => <text className="sign" key={row} x={left + 20} y={top + height / 2 + 8 + (row - (lines.length - 1) / 2) * 26} fontSize="23">{line}</text>)}
       {place > 0 && <path d={`M${left} ${top}H${room.x - 40}M${room.x + 40} ${top}H${left + L.cell}`} stroke="var(--ink)" strokeWidth="12" strokeLinecap="square" />}
-    </Link>; })}</>;
+    </>;
+    return picture ? <g key={view}>{name}</g> : <Link key={view} href={viewRoutes[view]} className="plan-press" aria-label={workspaceStories[view].label[language]}>{name}</Link>; })}</>;
 }
 
 function Walls({ L, chairs }: { L: FloorLayout; chairs: number }) {

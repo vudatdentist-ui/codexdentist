@@ -104,6 +104,7 @@ export function FormsPanel({
     formsWorkspace?.patients ??
     patientWorkspace?.patients.map((patient) => ({
       id: patient.id,
+      patientCode: patient.patientCode ?? null,
       name: patient.name,
       phone: patient.phone,
       clinicId: patient.clinicId,
@@ -143,6 +144,7 @@ export function FormsPanel({
     () =>
       patients.map((patient) => ({
         id: patient.id,
+        patientCode: patient.patientCode,
         name: patient.name,
         phone: patient.phone ?? "-",
       })),

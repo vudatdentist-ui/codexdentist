@@ -2,6 +2,7 @@ import type { Appointment, Clinic } from "@/lib/data";
 
 export type SchedulePatientOption = {
   id: string;
+  patientCode: string | null;
   name: string;
   clinicId: string;
   phone: string;

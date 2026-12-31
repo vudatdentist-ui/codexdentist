@@ -14,7 +14,7 @@ const c = { id: 'c', patientCode: 'PT003', name: 'An Nguy\u1ec5n', phone: '09030
 test('patient lookup preserves codes, accent-insensitive matching, stable order and source records', () => {
   const patients = [a, b, c];
   assert.equal(patientCodeFor(a), 'PT001');
-  assert.equal(patientCodeFor({ id: 'patient-42' }), 'PT000042');
+  assert.equal(patientCodeFor({ id: 'patient-42' }), '', 'A code comes from the clinic, never from the record id');
   assert.equal(normalizeSearchText('\u0110AU R\u0102NG'), 'dau rang');
   assert.deepEqual(patientSearchMatches(patients, 'nguyen'), [a, c]);
   assert.deepEqual(patientSearchMatches(patients, '0902'), [b]);

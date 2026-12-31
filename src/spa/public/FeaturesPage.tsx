@@ -58,8 +58,7 @@ export default function FeaturesPage() {
 
       <section className={styles.guideHero}>
         <div>
-          <p className={styles.kicker}>Product guide</p>
-          <h1>Tính năng và hướng dẫn sử dụng</h1>
+                    <h1>Tính năng và hướng dẫn sử dụng</h1>
           <p>
             Đi từ lịch hẹn đến điều trị, thanh toán và chăm sóc sau khám trong một
             luồng dữ liệu thống nhất.
@@ -279,7 +278,7 @@ export default function FeaturesPage() {
           <section id="bat-dau" className={styles.featureSection}>
             <FeatureHeading
               icon={Settings2}
-              eyebrow="Quick start"
+              eyebrow="Bắt đầu"
               title="Bắt đầu vận hành phòng khám"
               copy="Thiết lập theo thứ tự dưới đây để các module dùng chung đúng dữ liệu ngay từ đầu."
             />

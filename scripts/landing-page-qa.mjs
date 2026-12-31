@@ -72,7 +72,8 @@ try {
         layoutFindings.push(...await inspectLayout(page));
         if (["mobile", "desktop"].includes(name)) {
           const preview = page.getByRole("tablist").locator("..");
-          await preview.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          // The floor plan can be taller than the screen, so its top is what has to clear the header.
+          await preview.evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
           const top = await preview.evaluate(el => el.getBoundingClientRect().top);
           assert.ok(top >= await page.locator("header").evaluate(el => el.getBoundingClientRect().bottom), "Preview evidence must not be obscured by the sticky header");
           await preview.screenshot({ path: path.join(output, `${name}-chapter-${index + 1}.png`) });

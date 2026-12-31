@@ -197,6 +197,16 @@ tables, empty states, tabs and dialogs from its entry point, and their look live
 `src/styles/components.css`; add a missing component there instead of styling a new one
 inside a screen.
 
+The screens are drawn as the clinic itself, and every new screen keeps that language. The page is the
+corridor (gum pink), each `.panel` is a room whose walls it shares with its neighbours, the menu is the wall
+with the current room's door open, and a dialog is the patient's paper bib. Colours are named after the mouth in
+`legacy/01-foundation-shell.css` and mean the same everywhere: red needs somebody, yellow waits, solid is
+happening now, blue is done. Nothing inside a room is boxed again. Names, titles and figures are set in Phudu,
+everything else in Archivo. `src/modules/schedule/FloorPlan.tsx` is the one drawing of the clinic: the schedule's
+first view for today, the top of Home and the public front page. It only reads appointments and sends the same
+actions as the list; `floor-plan-model.ts` decides who stands where. The tooth chart library is dressed as an open
+mouth in `care-record.css`, and the build repaints its pictures (`scripts/paint-odontogram-assets.mjs`).
+
 `src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`,
 `/billing`, and on `/pharmacy` and `/forms` when opened with a `patientId`: name, medical alerts and amount due stay
 in view above the section tabs. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);

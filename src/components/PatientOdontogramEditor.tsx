@@ -16,6 +16,7 @@ import {
   savePatientOdontogramAction,
 } from "@/spa/actions/journey-odontogram";
 import type { Language } from "@/components/AppLanguage";
+import { toothPictures } from "@/lib/tooth-pictures";
 import {
   odontogramStages,
   type PatientOdontogramStage,
@@ -643,7 +644,7 @@ export function PatientOdontogramEditor({
       </div>
 
       <Odontogram
-        assetBaseUrl="/api/odontogram-assets"
+        assetBaseUrl={toothPictures}
         chartFooter={chartFooter}
         defaultValue={activeSnapshot}
         embedded

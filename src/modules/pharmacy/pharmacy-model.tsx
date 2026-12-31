@@ -31,6 +31,7 @@ export function usePharmacyModel({
     pharmacyWorkspace?.patients ??
     patientWorkspace?.patients.map((patient) => ({
       id: patient.id,
+      patientCode: patient.patientCode ?? null,
       name: patient.name,
       phone: patient.phone,
       clinicId: patient.clinicId,
@@ -81,6 +82,7 @@ export function usePharmacyModel({
     () =>
       patients.map((patient) => ({
         id: patient.id,
+        patientCode: patient.patientCode,
         name: patient.name,
         phone: patient.phone ?? "-",
       })),

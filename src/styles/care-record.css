@@ -59,7 +59,7 @@
 .patient-odontogram-editor > :is(.odontogram-stage-switcher, main) { grid-column: 1 / -1; }
 .patient-odontogram-editor > .patient-odontogram-save-state { align-self: center; justify-content: flex-end; }
 .patient-odontogram-editor { container: patient-chart / inline-size; }
-.app-shell .patient-odontogram-editor > main {
+.app-shell .patient-odontogram-editor > main, .public-odontogram > main {
   --od-bg: transparent; --od-surface: var(--surface); --od-ink: var(--ink); --od-muted: var(--ink); --od-line: var(--ink); --od-line-strong: var(--ink); --od-accent: var(--ink);
   overflow: visible; border: 0; font-family: var(--font-body), sans-serif;
 }
@@ -129,6 +129,22 @@
 .patient-odontogram-editor [class*="_inspectorActions_"] { grid-column: 1; margin: 0; grid-template-columns: 1fr; }
 .patient-odontogram-editor [class*="_inspectorActions_"] button { justify-content: flex-start; min-height: 36px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 14px; font-weight: 600; }
 .patient-odontogram-editor [class*="_inspectorActions_"] button:hover:not(:disabled) { background: none; text-decoration: underline; }
+/* The same mouth on its own public page. */
+.public-odontogram { min-height: 100dvh; padding: 0 clamp(16px, 2vw, 32px) 40px; overflow-x: clip; background: var(--bg); color: var(--ink); }
+.public-odontogram [class*="_header_"] { margin-inline: calc(50% - 50vw); padding-inline: clamp(16px, 2vw, 32px); min-height: 58px; border: 0; background: var(--ink); color: var(--surface); }
+.public-odontogram [class*="_header_"] :is(p, small, h1, strong, [class*="_savedState_"]) { color: inherit; }
+.public-odontogram [class*="_header_"] h1 { font-family: var(--font-editorial), sans-serif; font-size: 22px; font-weight: 600; }
+.public-odontogram [class*="_brand_"] small { display: none; }
+.public-odontogram :is([class*="_statusDot_"], [class*="_footer_"]) { display: none; }
+.public-odontogram [class*="_iconButton_"] { border: 0; background: none; color: inherit; }
+.public-odontogram [class*="_stagePanel_"] { padding: 14px 0 0; border: 0; background: none; }
+.public-odontogram [class*="_stageSwitcher_"] button { justify-content: flex-start; padding-left: 0; border: 0; background: none; color: var(--ink); font: 600 18px/1.15 var(--font-editorial), sans-serif; }
+.public-odontogram [class*="_stageSwitcher_"] button > span { width: 22px; height: 22px; overflow: hidden; border: 2px solid var(--ink); background: transparent; color: transparent; }
+.public-odontogram [class*="_stageSwitcher_"] button[class*="_stageActive_"][data-stage] { border: 0; background: none; color: var(--ink); }
+.public-odontogram [class*="_stageSwitcher_"] button[class*="_stageActive_"] > span { background: var(--ink); }
+.public-odontogram [class*="_stageContext_"] { border: 0; padding-left: 0; }
+.public-odontogram [class*="_stageContext_"] :is(span, strong) { color: inherit; font-size: 14px; }
+.public-odontogram [class*="_stageContextActions_"] button { border: 2px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); font-size: 14px; font-weight: 600; }
 /* The general assessment is a dialog of the library's own; it wears the same bib. */
 .patient-odontogram-editor [class*="_quickDiagnosisBackdrop_"] { background: rgb(93 29 34 / 62%); }
 .patient-odontogram-editor [class*="_quickDiagnosisDialog_"] { border: 3px solid var(--ink); border-radius: 0; box-shadow: none; }

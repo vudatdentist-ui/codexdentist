@@ -9,6 +9,7 @@ import {
   emptyOdontogramData,
   normalizeOdontogramData,
 } from "@/lib/odontogram-data";
+import { toothPictures } from "@/lib/tooth-pictures";
 
 const stageStorageKey = "codexdentist-odontogram-stages-v2";
 const singleSnapshotStorageKey = "codexdentist-odontogram-data-v1";
@@ -33,11 +34,13 @@ export function PublicOdontogram() {
   }
 
   return (
-    <StagedOdontogram
-      assetBaseUrl="/api/odontogram-assets"
-      defaultStages={initialStages}
-      onStagesChange={persistStageChange}
-    />
+    <div className="patient-odontogram-editor public-odontogram">
+      <StagedOdontogram
+        assetBaseUrl={toothPictures}
+        defaultStages={initialStages}
+        onStagesChange={persistStageChange}
+      />
+    </div>
   );
 }
 
