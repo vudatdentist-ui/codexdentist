@@ -1,9 +1,10 @@
+import { Initials } from "@/components/Initials";
 import { PatientReceiptForm } from "./PatientReceiptForm";
 import { BillingCollectionSection } from "./BillingCollectionSection";
 import { BillingAdjustmentsSection } from "./BillingAdjustmentsSection";
 import { BillingInvoicesSection } from "./BillingInvoicesSection";
 import { BillingBalancesSection } from "./BillingBalancesSection";
-import { Button, EmptyState, FilterBar, MetricCard, PanelHeader, RecordTile, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
+import { Button, DataTable, EmptyState, FilterBar, MetricCard, PanelHeader, RecordTile, WorkspaceTabs, WorkspaceNotice } from "@/shared/ui";
 import { FileText, UsersRound, WalletCards } from "lucide-react";
 import { createInvoiceAction } from "@/spa/actions/billing";
 import { MoneyInput } from "@/components/MoneyInput";
@@ -72,42 +73,23 @@ export function BillingPanelView({ permittedViews, ...model }: BillingPanelModel
 
       {!selectedBillingPatient && (<section className="panel billing-patient-worklist">
           <PanelHeader icon={UsersRound} title={bt.patientBillingList} action={`${patientBillingRows.length}/${scopedBillingPatients.length}`}/>
-          <div className="billing-patient-list">
-            {patientBillingRows.length > 0 ? (patientBillingRows.map((row) => (<button className="billing-patient-card" key={row.patient.id} onClick={() => {
-                    selectBillingPatient(row.patient.id);
-                    setBillingSection("collection");
-                }} type="button">
-                  <div>
-                    <strong>{row.patient.name}</strong>
-                    <span>
-                      {patientCodeFor(row.patient)} ·{" "}
-                      {visibleClinics.find((clinic) => clinic.id === row.patient.clinicId)
-                    ?.name ?? row.patient.city}
-                    </span>
-                  </div>
-                  <div>
-                    <small>{bt.serviceTitle}</small>
-                    <strong>{row.progressedServices.length}</strong>
-                  </div>
-                  <div>
-                    <small>{bt.minimumDue}</small>
-                    <strong>{formatVnd(row.minimumDueAmount)}</strong>
-                  </div>
-                  <div>
-                    <small>{bt.amountPaid}</small>
-                    <strong>{formatVnd(row.paidAmount)}</strong>
-                  </div>
-                  <div>
-                    <small>{bt.amountDue}</small>
-                    <strong>{formatVnd(row.dueAmount)}</strong>
-                  </div>
-                  <div>
-                    <small>{bt.creditBalance}</small>
-                    <strong>{formatVnd(row.creditBalance)}</strong>
-                  </div>
-                  <span>{bt.openPatientBilling}</span>
-                </button>))) : (<EmptyState label={bt.patientBillingEmpty}/>)}
-          </div>
+          <DataTable
+            caption={bt.patientBillingList}
+            empty={bt.patientBillingEmpty}
+            language={language}
+            pageSize={60}
+            rowKey={(row) => row.patient.id}
+            rows={patientBillingRows}
+            columns={[
+              { key: "name", header: language === "vi" ? "Bệnh nhân" : "Patient", cell: (row) => <><Initials name={row.patient.name} /><button className="row-link" type="button" onClick={() => { selectBillingPatient(row.patient.id); setBillingSection("collection"); }}>{row.patient.name}</button></> },
+              { key: "code", header: language === "vi" ? "Mã hồ sơ" : "Record", cell: (row) => patientCodeFor(row.patient) },
+              { key: "services", header: bt.serviceTitle, align: "end", cell: (row) => row.progressedServices.length },
+              { key: "minimum", header: bt.minimumDue, align: "end", cell: (row) => formatVnd(row.minimumDueAmount) },
+              { key: "paid", header: bt.amountPaid, align: "end", cell: (row) => formatVnd(row.paidAmount) },
+              { key: "credit", header: bt.creditBalance, align: "end", cell: (row) => formatVnd(row.creditBalance) },
+              { key: "due", header: bt.amountDue, align: "end", cell: (row) => row.dueAmount > 0 ? <strong>{formatVnd(row.dueAmount)}</strong> : formatVnd(row.dueAmount) },
+            ]}
+          />
         </section>)}
 
       {selectedBillingPatient && (<>

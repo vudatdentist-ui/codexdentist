@@ -22,8 +22,8 @@
   justify-content: flex-end;
   gap: 10px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   text-align: right;
 }
 
@@ -35,12 +35,11 @@
 .chart-clear-search {
   min-height: 34px;
   border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--surface);
   color: var(--teal);
   padding: 0 10px;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .patient-chart-topline {
@@ -89,19 +88,18 @@
 
 .patient-chart-meta span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .code-chip {
   align-items: center;
   background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 999px;
   color: var(--ink);
   display: inline-flex;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   min-height: 26px;
   overflow-wrap: anywhere;
   padding: 4px 9px;
@@ -120,15 +118,14 @@
   align-content: center;
   gap: 4px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f9fbfb;
+  background: var(--surface-muted);
   padding: 10px 12px;
 }
 
 .patient-chart-stats span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .patient-chart-stats strong {
@@ -142,8 +139,7 @@
 
 .patient-admin-details {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   grid-column: 1 / -1;
 }
 
@@ -169,8 +165,8 @@
 
 .patient-admin-details summary span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   overflow-wrap: anywhere;
   text-align: right;
 }
@@ -184,12 +180,11 @@
   display: inline-flex;
   align-items: center;
   min-height: 28px;
-  border-radius: 999px;
   background: var(--rose-soft);
-  color: #be123c;
+  color: var(--rose);
   padding: 0 10px;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .chart-filter-row {
@@ -232,8 +227,8 @@
 
 .timeline-day-header span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .timeline-day-events {
@@ -243,8 +238,7 @@
 .journey-timeline .chart-timeline-event {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f9fbfb;
+  background: var(--surface-muted);
   color: var(--ink);
   text-align: left;
 }
@@ -265,19 +259,19 @@
 
 .journey-timeline .chart-timeline-event:hover,
 .journey-timeline .chart-timeline-event[open] {
-  border-color: #99d8d0;
-  background: #f0fdfa;
+  border-color: var(--green);
+  background: var(--surface-muted);
 }
 
 .journey-timeline .chart-timeline-event > summary:focus-visible {
-  outline: 3px solid rgba(20, 184, 166, 0.24);
+  outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
 
 .journey-timeline .chart-timeline-event > summary > time {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   padding-top: 2px;
 }
 
@@ -298,7 +292,7 @@
 .journey-timeline .chart-timeline-event span,
 .journey-timeline .chart-timeline-event small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .journey-timeline .chart-timeline-event small {
@@ -317,7 +311,7 @@
 
 .timeline-event-detail p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.55;
   margin: 0;
 }
@@ -325,9 +319,7 @@
 .chart-event-marker {
   width: 12px;
   height: 12px;
-  border-radius: 999px;
   background: var(--muted);
-  box-shadow: 0 0 0 4px #eef4f3;
   margin-top: 3px;
 }
 
@@ -352,9 +344,8 @@
 }
 
 .timeline-unfinished {
-  background: #fffbeb;
-  border: 1px solid #efd28c;
-  border-radius: 8px;
+  background: var(--amber-soft);
+  border: 1px solid var(--amber);
   display: grid;
   gap: 10px;
   margin-bottom: 16px;
@@ -377,17 +368,16 @@
 .timeline-unfinished article small,
 .timeline-unfinished article time {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .timeline-unfinished-count {
   align-items: center;
-  background: #f5dfaa;
-  border-radius: 999px;
-  color: #784f08 !important;
+  background: var(--amber-soft);
+  color: var(--amber) !important;
   display: inline-flex;
   flex: 0 0 26px;
-  font-weight: 900;
+  font-weight: 600;
   height: 26px;
   justify-content: center;
 }
@@ -400,8 +390,7 @@
 .timeline-unfinished article {
   align-items: center;
   background: var(--surface);
-  border: 1px solid #ead9ad;
-  border-radius: 6px;
+  border: 1px solid var(--amber);
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -456,8 +445,8 @@
   display: grid;
   gap: 6px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .clinical-intake-form textarea,
@@ -469,7 +458,6 @@
 .timeline-comment-form textarea {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   padding: 10px;
@@ -501,8 +489,8 @@
 .patient-file-governance-form label {
   color: var(--muted);
   display: grid;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   gap: 6px;
 }
 
@@ -510,7 +498,6 @@
 .patient-file-governance-form select {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   min-height: 38px;
   padding: 0 10px;

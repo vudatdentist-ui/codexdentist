@@ -2,29 +2,29 @@
   color-scheme: light;
 
   /* Surfaces and text */
-  --color-bg: #f3f6f8;
+  --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f7fafb;
-  --color-surface-emphasis: #eef7f6;
-  --color-text: #16232b;
-  --color-text-muted: #60717b;
-  --color-text-subtle: #87939b;
+  --color-surface-subtle: #f6f8f7;
+  --color-surface-emphasis: #eff3f1;
+  --color-text: #1c1f1e;
+  --color-text-muted: #5f6865;
+  --color-text-subtle: #5f6865;
   --color-text-inverse: #ffffff;
-  --color-border: #dbe4e8;
-  --color-border-strong: #c5d2d8;
+  --color-border: #e9edeb;
+  --color-border-strong: #cdd5d1;
 
   /* Brand and semantic state. Color communicates meaning, not decoration. */
-  --color-accent: #08766f;
-  --color-accent-hover: #075f5a;
-  --color-accent-soft: #dff5f1;
-  --color-success: #138a48;
-  --color-success-soft: #e1f7ea;
-  --color-warning: #a85a08;
-  --color-warning-soft: #fff1d6;
-  --color-danger: #c91d45;
-  --color-danger-soft: #ffe8ed;
-  --color-info: #2563eb;
-  --color-info-soft: #e6efff;
+  --color-accent: #0e6e62;
+  --color-accent-hover: #0a564c;
+  --color-accent-soft: #dff0ec;
+  --color-success: #17734f;
+  --color-success-soft: #e0f5ec;
+  --color-warning: #825100;
+  --color-warning-soft: #fff3d6;
+  --color-danger: #c0361f;
+  --color-danger-soft: #fbe7e2;
+  --color-info: #1b5f9e;
+  --color-info-soft: #e4f0fb;
 
   /* Spacing: 4px base rhythm */
   --space-0: 0;
@@ -38,18 +38,19 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-pill: 999px;
+  --radius-xs: 7px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 0;
 
-  --shadow-sm: 0 1px 2px rgb(20 35 45 / 0.05);
-  --shadow-md: 0 8px 24px rgb(20 35 45 / 0.08);
-  --shadow-lg: 0 18px 45px rgb(20 35 45 / 0.14);
+  --shadow-sm: none;
+  /* Only what floats over the work casts a shadow; it then needs no frame. */
+  --shadow-md: 0 0 0 1px rgb(28 31 30 / .05), 0 16px 44px -10px rgb(28 31 30 / .24);
+  --shadow-lg: 0 32px 90px -24px rgb(28 31 30 / .5);
 
-  --focus-ring-color: rgb(8 118 111 / 0.34);
-  --focus-ring-width: 3px;
+  --focus-ring-color: #1b5f9e;
+  --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
 
   --font-size-xs: 0.75rem;
@@ -61,7 +62,7 @@
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700;
+  --font-weight-bold: 800;
 
   --control-height-sm: 2rem;
   --control-height-md: 2.5rem;

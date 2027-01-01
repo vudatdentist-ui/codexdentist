@@ -197,15 +197,34 @@ tables, empty states, tabs and dialogs from its entry point, and their look live
 `src/styles/components.css`; add a missing component there instead of styling a new one
 inside a screen.
 
-The tooth chart is our own library (`vudatdentist-ui/Odontogram`), packed in `vendor/`: it draws every tooth and symbol
-as SVG, so there are no pictures to serve, and takes its colours from `--odontogram-*` in `care-record.css`. Its
-catalogue of findings, their choices and what contradicts what live in the library; Rust checks shape and size, not
-vocabulary, so a new symbol needs no migration. Opening a chart must never save it. To change the chart, change the
-library, bump its version, replace the file in `vendor/` and run `npm install`.
+A screen is a workplace, not a page of sections. The home screen and the schedule are one `Desk`
+(`src/modules/schedule/Desk.tsx`): the day by chair fills the window, and a pane beside it lists whom to deal with next until a
+visit is opened, then shows that visit with its next step and the way into the record. A patient's record keeps the same pane
+(`PatientRecordHeader`): who it is, alerts, what is owed and the sections of the file stay put while the work on the right
+changes. The desk itself never scrolls, only its two parts do, so nothing jumps when a tablet's browser folds its bars. From
+1101 px the places to go stand in a rail on the left, because height is what a tablet and a laptop lack; on a phone what the
+pane shows opens over the board. Before adding a section to a screen, ask whether it belongs in the pane, in the record, or
+nowhere. A dialog is for creating something, never for looking at it.
+
+The look, chosen by the owner from three directions, is flat and calm with one large size: a white page for the work and a
+tinted side (`--side`) for where to go and whom it is about, one typeface (Manrope) whose title is 32 px at weight 800, no
+frames. What can be pressed or filled in is a soft patch (`--fill`), and what is chosen sits on a patch: tinted on the white
+page, white on the tinted side. Rows are parted by a hair line; only what floats over the work (a dialog, a menu, a notice)
+casts a shadow. Sentence case, no illustration standing in for information, no row of large figures that leads to no decision,
+no card around a thing that is already a row. Colours are named in `legacy/01-foundation-shell.css`. On the board a visit has
+the colour of its dentist, stronger once the patient is in the chair; its state is said in words, and yellow means waiting; red
+is an allergy, a visit over its time or money owed. `DayBoard.tsx` and
+`DayQueue.tsx` also draw the public front page. They only read appointments and send the same actions as the list;
+`day-board-model.ts` decides the hours, the places and whom to ask in next. The tooth chart is our own library
+(`vudatdentist-ui/Odontogram`), packed in `vendor/`: it draws every tooth and symbol as SVG, so there are no pictures
+to serve, and takes its colours from `--odontogram-*` in `care-record.css`. Its catalogue of findings, their choices
+and what contradicts what live in the library; Rust checks shape and size, not vocabulary, so a new symbol needs no
+migration. Opening a chart must never save it. To change the chart, change the library, bump its version, replace the
+file in `vendor/` and run `npm install`.
 
 `src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`,
 `/billing`, and on `/pharmacy` and `/forms` when opened with a `patientId`: name, medical alerts and amount due stay
-in view above the section tabs. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);
+in view beside the open section. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);
 the cashier's worklist is the second tab of the patient list. Tabs follow the permitted views, chart anchors stay stable for saved links, and chart sections stay mounted so drafts survive.
 "Amount due" is one figure everywhere: treatments under way less what was kept for them (a refund is owed again, a void
 returns nothing), plus open invoices that belong to no treatment. Rust owns its parts in `routes/billing/due.rs`.

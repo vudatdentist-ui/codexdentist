@@ -14,7 +14,7 @@
 .staff-form input:disabled,
 .staff-form textarea:disabled {
   color: var(--muted);
-  background: #eef2f4;
+  background: var(--surface-muted);
 }
 
 .staff-form textarea {
@@ -58,8 +58,8 @@
 
 .pharmacy-group-title span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .pharmacy-edit-tile {
@@ -101,7 +101,6 @@
 
 .pharmacy-prescription-step {
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 12px;
   padding: 12px;
@@ -116,11 +115,10 @@
 .pharmacy-prescription-step-header span {
   align-items: center;
   background: var(--ink);
-  border-radius: 999px;
   color: white;
   display: inline-flex;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   height: 24px;
   justify-content: center;
   width: 24px;
@@ -137,8 +135,8 @@
 .pharmacy-rx-row label {
   color: var(--muted);
   display: grid;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   gap: 6px;
 }
 
@@ -147,7 +145,6 @@
 .pharmacy-rx-row textarea {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   font: inherit;
   min-height: 38px;
@@ -161,9 +158,8 @@
 }
 
 .pharmacy-template-preview {
-  background: #f9fbfb;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 6px;
   padding: 10px;
@@ -172,7 +168,7 @@
 .pharmacy-template-preview small,
 .pharmacy-template-preview span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .pharmacy-template-preview div {
@@ -184,7 +180,6 @@
 .pharmacy-template-preview span {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 999px;
   padding: 4px 8px;
 }
 
@@ -194,9 +189,8 @@
 }
 
 .pharmacy-rx-row {
-  background: #f9fbfb;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 10px;
   padding: 12px;
@@ -212,11 +206,10 @@
 .pharmacy-rx-row-head > span {
   align-items: center;
   border: 1px solid var(--line);
-  border-radius: 999px;
   color: var(--muted);
   display: inline-flex;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   height: 30px;
   justify-content: center;
   width: 30px;
@@ -235,8 +228,6 @@
 .pharmacy-medication-results {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
   display: grid;
   margin-top: 4px;
   max-height: 220px;
@@ -251,7 +242,6 @@
 .pharmacy-medication-results div {
   background: transparent;
   border: 0;
-  border-radius: 6px;
   color: var(--ink);
   display: grid;
   gap: 2px;
@@ -260,12 +250,12 @@
 }
 
 .pharmacy-medication-results button:hover {
-  background: #eef6f5;
+  background: var(--surface-muted);
 }
 
 .pharmacy-medication-results span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .pharmacy-detail-grid {
@@ -277,7 +267,6 @@
 .pharmacy-detail-grid div,
 .pharmacy-detail-note {
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 4px;
   padding: 10px;
@@ -285,8 +274,8 @@
 
 .pharmacy-detail-grid span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .pharmacy-detail-note p {
@@ -304,9 +293,8 @@
 }
 
 .pharmacy-template-item {
-  background: #f9fbfb;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 10px;
   padding: 12px;
@@ -322,11 +310,10 @@
 .pharmacy-template-item-head span {
   align-items: center;
   border: 1px solid var(--line);
-  border-radius: 999px;
   color: var(--muted);
   display: inline-flex;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   height: 30px;
   justify-content: center;
   width: 30px;
@@ -335,8 +322,8 @@
 .pharmacy-template-item label {
   color: var(--muted);
   display: grid;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   gap: 6px;
 }
 
@@ -344,7 +331,6 @@
 .pharmacy-template-item input,
 .pharmacy-template-item textarea {
   border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   min-height: 38px;
@@ -365,7 +351,7 @@
 
 .pharmacy-prescription-item {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
@@ -374,9 +360,8 @@
 }
 
 .pharmacy-prescription-card {
-  background: #f9fbfb;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
 }
 
 .pharmacy-prescription-summary {
@@ -418,9 +403,8 @@
 }
 
 .pharmacy-medication-card {
-  background: #f9fbfb;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 0;
   position: relative;
 }
@@ -468,8 +452,8 @@
 .pharmacy-medication-strength span,
 .pharmacy-medication-facts span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .pharmacy-medication-card-summary p {
@@ -482,7 +466,6 @@
   align-self: start;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 3px;
   padding: 8px 10px;
@@ -491,17 +474,16 @@
 
 .pharmacy-medication-card-toggle {
   align-self: center;
-  background: #ecfdf5;
-  border: 1px solid #bbf7d0;
-  border-radius: 999px;
-  color: #047857 !important;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: var(--green) !important;
   justify-self: end;
   padding: 6px 10px;
   white-space: nowrap;
 }
 
 .pharmacy-medication-card[open] .pharmacy-medication-card-toggle {
-  background: #eef6f5;
+  background: var(--surface-muted);
   border-color: var(--line);
 }
 
@@ -511,20 +493,18 @@
 .pharmacy-medication-notes,
 .pharmacy-medication-more {
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 6px;
   padding: 10px;
 }
 
 .pharmacy-medication-indication {
-  background: #eef6f5;
+  background: var(--surface-muted);
 }
 
 .pharmacy-medication-strength {
   align-items: center;
-  background: #e3f3f1;
-  border-radius: 8px;
+  background: var(--surface-muted);
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -544,7 +524,6 @@
 .pharmacy-medication-facts div {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 4px;
   padding: 9px;
@@ -556,12 +535,12 @@
 }
 
 .pharmacy-medication-warning {
-  background: #fff1f2;
-  border-color: #fecdd3;
+  background: var(--surface-muted);
+  border-color: var(--rose);
 }
 
 .pharmacy-medication-warning strong {
-  color: #be123c;
+  color: var(--rose);
 }
 
 .pharmacy-medication-warning ul,
@@ -582,14 +561,14 @@
 .pharmacy-medication-more summary {
   color: var(--ink);
   cursor: pointer;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .pharmacy-action-note {
   color: var(--muted);
   display: inline-flex;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   max-width: 180px;
 }
 
@@ -643,16 +622,15 @@
 
 .staff-form label small {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.35;
 }
 
 .inventory-check-card {
   align-items: flex-start;
-  background: color-mix(in srgb, var(--soft) 72%, #ffffff);
+  background: color-mix(in srgb, var(--soft) 72%, var(--surface));
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   display: flex !important;
   flex-direction: row !important;
@@ -683,7 +661,7 @@
 
 .inventory-check-card small {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.4;
 }

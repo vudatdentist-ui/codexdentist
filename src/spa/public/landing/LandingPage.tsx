@@ -1,368 +1,95 @@
+import { ToothArt } from "codexdentist-odontogram";
 import Link from "@/shared/navigation/Link";
-import {
-  ArrowDown,
-  ArrowRight,
-  ArrowUpRight,
-  CalendarDays,
-  CheckCircle2,
-  HeartPulse,
-  Monitor,
-  ReceiptText,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-  UsersRound,
-} from "lucide-react";
 import { LandingNav } from "./LandingNav";
 import { DayPreview } from "./DayPreview";
 import styles from "./landing.module.css";
 
 const questions = [
-  [
-    "Thời gian dùng thử kéo dài bao lâu?",
-    "Tài khoản dùng thử có hiệu lực trong 30 ngày kể từ lúc tạo. Đây là workspace riêng của phòng khám, không phải phiên demo 24 giờ.",
-  ],
-  [
-    "Tôi có cần thẻ thanh toán để bắt đầu không?",
-    "Không. Bạn có thể tạo tài khoản và dùng thử trước mà không cần nhập thông tin thẻ thanh toán.",
-  ],
-  [
-    "Tôi có thể mời nhân sự cùng dùng thử không?",
-    "Có. Chủ phòng khám có thể tạo tài khoản cho đội ngũ và phân quyền theo vai trò để thử quy trình làm việc thực tế.",
-  ],
-  [
-    "Điều gì xảy ra sau 30 ngày?",
-    "Workspace sẽ dừng truy cập khi thời gian dùng thử kết thúc cho đến khi được chuyển sang gói sử dụng phù hợp. Dữ liệu trial không bị xoá theo cơ chế demo 24 giờ.",
-  ],
+  ["Thời gian dùng thử kéo dài bao lâu?", "30 ngày kể từ lúc tạo tài khoản. Đây là không gian riêng của phòng khám, không dùng chung với ai."],
+  ["Tôi có cần thẻ thanh toán để bắt đầu không?", "Không. Bạn tạo tài khoản và dùng thử trước, không phải nhập thông tin thẻ."],
+  ["Tôi có thể mời nhân sự cùng dùng thử không?", "Có. Chủ phòng khám tạo tài khoản cho lễ tân, bác sĩ, thu ngân và chọn từng người được xem gì, làm gì."],
+  ["Điều gì xảy ra sau 30 ngày?", "Phòng khám tạm dừng truy cập cho đến khi chuyển sang gói sử dụng phù hợp. Dữ liệu bạn đã nhập vẫn được giữ, không bị xóa."],
 ] as const;
+
+const day = [
+  ["08:00", "Trước buổi khám", "Đón đúng người, nắm đúng lịch.", "Lễ tân thấy lịch bác sĩ, ghế trống và ai chưa xác nhận. Khách đến thì bấm một lần, cả phòng khám cùng biết."],
+  ["10:30", "Trong buổi điều trị", "Mở hồ sơ là thấy cả hàm răng.", "Sơ đồ răng, việc đang làm dở, dị ứng và lần khám trước nằm trên một trang. Bác sĩ ghi thẳng lên răng."],
+  ["17:00", "Sau buổi khám", "Rõ khoản thu, nhớ lần hẹn tới.", "Thu tiền theo dịch vụ, theo dõi hóa đơn và công nợ, đặt luôn lịch tái khám trước khi khách ra về."],
+] as const;
+
+const trial = [
+  ["Không gian riêng cho phòng khám", "Bắt đầu bằng dữ liệu và cách sắp xếp của chính đội ngũ."],
+  ["Đủ thời gian để cả đội cùng thử", "Lễ tân, bác sĩ và quản lý có 30 ngày làm việc thật trên phần mềm."],
+  ["Không cần thẻ khi bắt đầu", "Dùng trước, quyết định sau."],
+] as const;
+
+/** The teeth of the tooth chart itself, from second molar to second molar. */
+function Jaw({ lower = false }: { lower?: boolean }) {
+  const half = [7, 6, 5, 4, 3, 2, 1], [right, left] = lower ? [4, 3] : [1, 2];
+  return <div className={lower ? `${styles.jaw} ${styles.lower}` : styles.jaw} aria-hidden="true">
+    {[...half.map((at) => `${right}${at}`), ...[...half].reverse().map((at) => `${left}${at}`)].map((tooth) => <ToothArt key={tooth} tooth={tooth} />)}
+  </div>;
+}
 
 export function LandingPage() {
   return (
     <div className={styles.landing} data-landing-page="true">
-      <a className={styles.skipLink} href="#noi-dung">
-        Đến nội dung chính
-      </a>
+      <a className={styles.skipLink} href="#noi-dung">Đến nội dung chính</a>
       <LandingNav />
-
       <main id="noi-dung" tabIndex={-1}>
-        <section
-          className={`${styles.container} ${styles.hero}`}
-          aria-labelledby="landing-title"
-        >
-          <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>
-              <span /> Nền tảng vận hành phòng khám nha khoa
-            </p>
-            <h1 id="landing-title">
-              Từ một lịch hẹn,
-              <br />
-              <em>đến cả hành trình</em> chăm sóc.
-            </h1>
-            <p className={styles.heroLead}>
-              Lịch hẹn, hồ sơ điều trị, thu chi và vận hành ở cùng một nơi.
-              Để lễ tân, bác sĩ và quản lý tiếp nối công việc mà không phải tìm
-              lại thông tin ở nhiều hệ thống.
-            </p>
-            <div className={styles.heroActions}>
-              <Link className={styles.primaryCta} href="/signup">
-                Dùng thử miễn phí 30 ngày
-                <ArrowUpRight size={19} aria-hidden="true" />
-              </Link>
-              <a className={styles.textLink} href="#mot-ngay">
-                Xem cách vận hành
-                <ArrowDown size={17} aria-hidden="true" />
-              </a>
-            </div>
-            <p className={styles.heroFootnote}>
-              Không cần thẻ thanh toán · Workspace riêng cho phòng khám.
-            </p>
+        <section className={styles.hero} aria-labelledby="landing-title">
+          <h1 id="landing-title">Từ một lịch hẹn, <em>đến cả hành trình</em> chăm sóc.</h1>
+          <div>
+            <p>Phần mềm phòng khám nha khoa nhìn là thấy phòng khám: ai đang ở ghế nào, ai đang chờ, ai còn chưa thanh toán.</p>
+            <p className={styles.actions}><Link className={styles.primary} href="/signup">Dùng thử miễn phí 30 ngày</Link><a href="#mot-ngay">Xem cách vận hành</a></p>
           </div>
-
-          <DayPreview />
         </section>
 
-        <div
-          className={`${styles.container} ${styles.principles}`}
-          aria-label="Giá trị sản phẩm"
-        >
-          <p>
-            Được thiết kế quanh nhịp vận hành nha khoa.
-            <br />
-            <strong>Một hệ thống để cả đội cùng làm việc.</strong>
-          </p>
-          <span>
-            <UsersRound size={21} aria-hidden="true" />
-            Cả đội trên một workspace
-          </span>
-          <span>
-            <ShieldCheck size={21} aria-hidden="true" />
-            Phân quyền theo vai trò
-          </span>
-          <span>
-            <Smartphone size={21} aria-hidden="true" />
-            Máy tính & điện thoại
-          </span>
-        </div>
+        <DayPreview />
 
-        <section
-          className={`${styles.container} ${styles.story}`}
-          id="mot-ngay"
-          aria-labelledby="story-title"
-        >
-          <div className={styles.sectionIntro}>
+        <section className={styles.story} id="mot-ngay" aria-labelledby="story-title">
+          <h2 id="story-title">Một ngày ở phòng khám</h2>
+          <div className={styles.hours}>
+            {day.map(([time, when, title, text]) => <article key={time}>
+              <p className={styles.when}><time>{time}</time> {when}</p>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </article>)}
+          </div>
+          <p className={styles.more}>Phía sau còn có kho vật tư, đơn thuốc, biểu mẫu, chấm công, tính lương và báo cáo. <Link href="/features">Xem toàn bộ tính năng</Link></p>
+        </section>
+
+        <figure className={styles.mouth}>
+          <Jaw />
+          <Jaw lower />
+          <figcaption>Răng trong sơ đồ của phần mềm, vẽ đúng tỉ lệ từng răng. Bác sĩ bấm vào mặt răng để ghi.</figcaption>
+        </figure>
+
+        <section className={styles.trial} id="dung-thu" aria-labelledby="trial-title">
             <div>
-              <p className={styles.eyebrow}>01 / Một ngày tại phòng khám</p>
-              <h2 id="story-title">
-                Nhiều việc cần làm.
-                <br />
-                <em>Không cần nhiều mảnh rời.</em>
-              </h2>
+              <h2 id="trial-title">30 ngày để thử thật</h2>
+              <p>Tạo phòng khám của bạn, mời đội ngũ vào dùng rồi tự đánh giá trên công việc hằng ngày.</p>
+              <Link className={styles.primary} href="/signup">Tạo tài khoản miễn phí</Link>
             </div>
-            <p>
-              Bệnh nhân đi qua nhiều điểm chạm. Thông tin về họ nên đi cùng,
-              không bắt đầu lại ở mỗi bước.
-            </p>
-          </div>
-
-          <div className={styles.chapters}>
-            <article className={styles.chapter}>
-              <div className={styles.chapterTop}>
-                <time>08:00</time>
-                <CalendarDays size={24} aria-hidden="true" />
-              </div>
-              <p className={styles.chapterLabel}>Trước buổi khám</p>
-              <h3>
-                Đón đúng người.
-                <br />
-                Nắm đúng lịch.
-              </h3>
-              <p>
-                Lễ tân nắm lịch bác sĩ, ghế điều trị và trạng thái cuộc hẹn.
-                Cả đội bắt đầu ngày làm việc từ cùng một lịch.
-              </p>
-              <div className={styles.chapterFlow}>
-                <span>Lịch hẹn</span>
-                <ArrowRight size={15} aria-hidden="true" />
-                <span>Đón tiếp</span>
-              </div>
-            </article>
-
-            <article className={styles.chapter}>
-              <div className={styles.chapterTop}>
-                <time>10:30</time>
-                <HeartPulse size={24} aria-hidden="true" />
-              </div>
-              <p className={styles.chapterLabel}>Trong buổi điều trị</p>
-              <h3>
-                Mở hồ sơ.
-                <br />
-                Tiếp nối chăm sóc.
-              </h3>
-              <p>
-                Journey kết nối ghi chú, odontogram và tiến trình điều trị.
-                Bác sĩ xem lại lịch sử trước khi ghi nhận bước tiếp theo.
-              </p>
-              <div className={styles.chapterFlow}>
-                <span>Hồ sơ</span>
-                <ArrowRight size={15} aria-hidden="true" />
-                <span>Điều trị</span>
-              </div>
-            </article>
-
-            <article className={styles.chapter}>
-              <div className={styles.chapterTop}>
-                <time>17:00</time>
-                <ReceiptText size={24} aria-hidden="true" />
-              </div>
-              <p className={styles.chapterLabel}>Sau buổi khám</p>
-              <h3>
-                Rõ khoản thu.
-                <br />
-                Nhớ lần hẹn tới.
-              </h3>
-              <p>
-                Kiểm tra dịch vụ, ghi nhận thu tiền, theo dõi hoá đơn và đặt
-                lịch tái khám. Một buổi khám khép lại, hành trình vẫn tiếp tục.
-              </p>
-              <div className={styles.chapterFlow}>
-                <span>Thu chi</span>
-                <ArrowRight size={15} aria-hidden="true" />
-                <span>Tái khám</span>
-              </div>
-            </article>
-          </div>
-
-          <div className={styles.storyFooter}>
-            <p>
-              Và phía sau mỗi buổi khám: kho, thuốc, nhân sự và báo cáo.
-            </p>
-            <Link className={styles.textLink} href="/features">
-              Xem toàn bộ tính năng
-              <ArrowUpRight size={17} aria-hidden="true" />
-            </Link>
-          </div>
+            <dl>{trial.map(([title, text]) => <div key={title}><dt>{title}</dt><dd>{text}</dd></div>)}</dl>
         </section>
 
-        <section
-          className={styles.ownership}
-          id="dung-thu"
-          aria-labelledby="trial-title"
-        >
-          <div className={`${styles.container} ${styles.ownershipInner}`}>
-            <div className={styles.ownershipCopy}>
-              <p className={styles.eyebrow}>02 / Bắt đầu bằng trải nghiệm thật</p>
-              <h2 id="trial-title">
-                30 ngày để thử thật.
-                <br />
-                <em>Không chỉ xem demo.</em>
-              </h2>
-              <p>
-                Tạo workspace cho chính phòng khám, mời đội ngũ vào dùng và
-                đánh giá sản phẩm trên quy trình thực tế trước khi quyết định.
-              </p>
-              <Link className={styles.lightCta} href="/signup">
-                Tạo tài khoản miễn phí
-                <ArrowUpRight size={18} aria-hidden="true" />
-              </Link>
-            </div>
-
-            <div className={styles.ownershipDetails}>
-              <article>
-                <Monitor size={25} aria-hidden="true" />
-                <div>
-                  <h3>Workspace riêng cho phòng khám</h3>
-                  <p>
-                    Bắt đầu bằng dữ liệu và cấu hình của chính đội ngũ, không
-                    dùng chung một môi trường demo công cộng.
-                  </p>
-                </div>
-              </article>
-              <article>
-                <UsersRound size={25} aria-hidden="true" />
-                <div>
-                  <h3>Đủ thời gian để cả đội cùng thử</h3>
-                  <p>
-                    Lễ tân, bác sĩ và quản lý có 30 ngày để kiểm tra cách hệ
-                    thống đi cùng quy trình thực tế.
-                  </p>
-                </div>
-              </article>
-              <article>
-                <CheckCircle2 size={25} aria-hidden="true" />
-                <div>
-                  <h3>Không cần thẻ khi bắt đầu</h3>
-                  <p>
-                    Tạo tài khoản trước, trải nghiệm sản phẩm trước, rồi mới
-                    quyết định bước tiếp theo.
-                  </p>
-                </div>
-              </article>
-            </div>
-          </div>
-        </section>
-
-        <section
-          className={`${styles.container} ${styles.faq}`}
-          id="cau-hoi"
-          aria-labelledby="faq-title"
-        >
+        <section className={styles.faq} id="cau-hoi" aria-labelledby="faq-title">
+          <h2 id="faq-title">Trước khi bắt đầu</h2>
           <div>
-            <p className={styles.eyebrow}>03 / Trước khi bắt đầu</p>
-            <h2 id="faq-title">
-              Một tháng để
-              <br />
-              <em>tự mình đánh giá.</em>
-            </h2>
-            <Link className={styles.textLink} href="/features">
-              Xem toàn bộ tính năng
-              <ArrowUpRight size={17} aria-hidden="true" />
-            </Link>
-          </div>
-
-          <div className={styles.questions}>
-            {questions.map(([question, answer]) => (
-              <details key={question} name="landing-faq">
-                <summary>
-                  {question}
-                  <Sparkles size={20} aria-hidden="true" />
-                </summary>
-                <p>{answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-
-        <section
-          className={`${styles.container} ${styles.invitation}`}
-          aria-labelledby="invitation-title"
-        >
-          <div>
-            <p className={styles.eyebrow}>Bắt đầu khi phòng khám còn đang vận hành</p>
-            <h2 id="invitation-title">
-              Dùng thử 30 ngày.
-              <br />
-              <em>Không cần thẻ.</em>
-            </h2>
-            <p>
-              Tạo workspace riêng và đi từ lịch hẹn đến hồ sơ, điều trị và thu
-              chi cùng đội ngũ của bạn.
-            </p>
-            <Link className={styles.primaryCta} href="/signup">
-              Tạo tài khoản dùng thử
-              <ArrowUpRight size={19} aria-hidden="true" />
-            </Link>
-            <p className={styles.invitationNote}>
-              Miễn phí 30 ngày kể từ lúc tạo tài khoản.
-            </p>
-          </div>
-
-          <div className={styles.continuity} aria-hidden="true">
-            <span className={styles.continuityRing} />
-            <span className={styles.continuityIcon}>
-              <img
-                src="/icons/codexmed-icon.svg"
-                width="66"
-                height="66"
-                alt=""
-              />
-            </span>
-            <span className={styles.orbitTop}>
-              <CalendarDays size={24} />
-            </span>
-            <span className={styles.orbitRight}>
-              <HeartPulse size={24} />
-            </span>
-            <span className={styles.orbitBottom}>
-              <ReceiptText size={24} />
-            </span>
-            <span className={styles.orbitLeft}>
-              <ShieldCheck size={24} />
-            </span>
+            {questions.map(([question, answer]) => <details key={question} name="landing-faq"><summary>{question}</summary><p>{answer}</p></details>)}
+            <p className={styles.actions}><Link className={styles.primary} href="/signup">Tạo tài khoản dùng thử</Link></p>
           </div>
         </section>
       </main>
 
-      <footer className={`${styles.container} ${styles.footer}`}>
-        <div>
-          <Link href="/" className={styles.brand}>
-            <img src="/icons/codexmed-icon.svg" width="32" height="32" alt="" />
-            <span>
-              codexdentist<span className={styles.brandDot}>.</span>
-            </span>
-          </Link>
-          <p>Nền tảng vận hành cho phòng khám nha khoa.</p>
-        </div>
-
+      <footer className={styles.footer}>
+        <Link href="/" className={styles.brand}><img src="/icons/codexmed-icon.svg" width="32" height="32" alt="" /><span>Codexdentist</span></Link>
         <nav aria-label="Liên kết cuối trang">
           <Link href="/features">Tính năng</Link>
           <Link href="/signup">Dùng thử 30 ngày</Link>
           <Link href="/login">Đăng nhập</Link>
         </nav>
-
-        <p className={styles.footerBottom}>
-          <span>Codexdentist</span>
-          <span>Thiết kế quanh hành trình chăm sóc.</span>
-        </p>
       </footer>
     </div>
   );

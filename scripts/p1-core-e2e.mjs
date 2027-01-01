@@ -76,6 +76,7 @@ try {
   const original = {appointmentId:suffix,expectedStartsAt:start,expectedEndsAt:end,date:day(3),startTime:"10:00",duration:30};
   await post(move,original,409);
   await page.goto(origin+"/schedule?date="+day(2));
+  await page.locator(`[data-person="${suffix}"]`).click();
   await page.getByRole("button",{name:/Dời lịch|Reschedule/}).first().click();
   const modal = ".appointment-reschedule-modal";
   await page.locator(modal+" input[name=date]").fill(day(3));

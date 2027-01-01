@@ -46,8 +46,8 @@ test('font families use checksum-pinned complete self-hosted Vietnamese faces', 
   const packageJson = JSON.parse(text('package.json'));
   assert.equal([...assets.matchAll(/sha256: "[0-9a-f]{64}"/g)].length, 5);
   assert.equal([...globals.matchAll(/@font-face/g)].length, 5);
-  assert.match(globals, /--font-body: "Be Vietnam Pro"/);
-  assert.match(globals, /--font-editorial: "Noto Serif"/);
+  assert.match(globals, /--font-body: "Manrope"/);
+  assert.doesNotMatch(globals, /--font-editorial/, "Hierarchy comes from place, size and weight, not from a second typeface");
   assert.match(packageJson.scripts['build:spa'], /npm run fonts:assets/);
   assert.match(text('src/styles/workspace.css'), /font-synthesis: none/);
 });

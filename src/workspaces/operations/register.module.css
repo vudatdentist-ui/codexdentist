@@ -1,0 +1,16 @@
+.page { color: var(--ink); }
+.header { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 4px 24px; margin: 0 0 16px; }
+.eyebrow { margin: 0; font-size: 14px; }
+.header h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lede { max-width: 680px; margin: 0; }
+.backLink { color: var(--ink); font-weight: 600; text-underline-offset: 4px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+.card, .empty { min-width: 0; padding: 18px 20px; border-radius: 16px; background: var(--surface-muted); overflow-wrap: anywhere; }
+.card h2, .empty h2 { margin: 6px 0 2px; font-size: 18px; font-weight: 800; letter-spacing: -.025em; line-height: 1.35; }
+.empty p { margin: 0; }
+.topline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; font-weight: 600; }
+.meta { margin: 0 0 12px; }
+.card dl { display: grid; margin: 0; }
+.card dl div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.card dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.instruments { line-height: 1.6; overflow-wrap: anywhere; }

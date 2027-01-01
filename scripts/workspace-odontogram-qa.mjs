@@ -22,7 +22,7 @@ try {
     password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!',
     evidencePath: `${output}/login-failure` });
   await page.goto(`${baseUrl}/patients`, { waitUntil: 'networkidle' });
-  await page.locator('.patient-layout .table-row').first().click();
+  await page.locator('.patient-layout .row-link').first().click();
   await page.waitForURL(url => Boolean(url.searchParams.get('patientId')));
   const patientId = new URL(page.url()).searchParams.get('patientId');
   await page.goto(`${baseUrl}/journey?patientId=${encodeURIComponent(patientId)}#chart-odontogram`, { waitUntil: 'networkidle' });

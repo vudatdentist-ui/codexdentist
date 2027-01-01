@@ -1,78 +1,97 @@
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-400.ttf") format("truetype");
+  font-family: "Manrope";
+  src: url("/fonts/manrope-400.ttf") format("truetype");
   font-style: normal;
   font-weight: 400;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-500.ttf") format("truetype");
+  font-family: "Manrope";
+  src: url("/fonts/manrope-500.ttf") format("truetype");
   font-style: normal;
   font-weight: 500;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-600.ttf") format("truetype");
+  font-family: "Manrope";
+  src: url("/fonts/manrope-600.ttf") format("truetype");
   font-style: normal;
   font-weight: 600;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Be Vietnam Pro";
-  src: url("/fonts/be-vietnam-pro-700.ttf") format("truetype");
+  font-family: "Manrope";
+  src: url("/fonts/manrope-700.ttf") format("truetype");
   font-style: normal;
   font-weight: 700;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Noto Serif";
-  src: url("/fonts/noto-serif-400.ttf") format("truetype");
+  font-family: "Manrope";
+  src: url("/fonts/manrope-800.ttf") format("truetype");
   font-style: normal;
-  font-weight: 400;
+  font-weight: 800;
   font-display: swap;
 }
 
+
 :root {
-  --font-body: "Be Vietnam Pro";
-  --font-editorial: "Noto Serif";
-  --bg: #f3f6f8;
-  --brand-canvas: #fafaf4;
-  --brand-canvas-strong: #f2f5ed;
-  --brand-line: #d9e6df;
+  /* One typeface for everything; rank is made with size and weight. */
+  --font-body: "Manrope";
+  /* A white page for the work, a tinted side for where to go and whom it is about. Nothing has a frame: what can be
+     pressed or filled in is a soft patch, and what is chosen sits on one. */
+  --page: #ffffff;
+  --side: #eff3f1;
+  --side-deep: #e3e9e6;
+  --fill: #f0f4f2;
+  --fill-strong: #e4eae7;
+  --gum: #f2cbc2;
+  --gum-deep: #dfa399;
+  --mouth: #eef2f0;
+  --on-mouth: #1c1f1e;
+  --bg: var(--page);
+  --brand-canvas: #ffffff;
+  --brand-canvas-strong: #eff3f1;
+  --brand-line: #e9edeb;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --surface-muted: #f7fafb;
-  --surface-tint: #eef7f6;
-  --soft: #f6f8fa;
-  --line: #dbe4e8;
-  --line-strong: #c5d2d8;
-  --ink: #16232b;
-  --muted: #60717b;
-  --subtle: #87939b;
-  --teal: #08766f;
-  --teal-strong: #075f5a;
-  --teal-soft: #dff5f1;
-  --blue: #2563eb;
-  --blue-soft: #e6efff;
-  --green: #138a48;
-  --green-soft: #e1f7ea;
-  --amber: #c76a08;
-  --amber-soft: #fff1d6;
-  --rose: #d51f4c;
-  --rose-soft: #ffe8ed;
-  --violet: #6852d9;
-  --violet-soft: #eeebff;
-  --radius: 8px;
-  --radius-sm: 6px;
-  --shadow: 0 10px 26px rgba(20, 35, 45, 0.06);
-  --shadow-raised: 0 18px 45px rgba(20, 35, 45, 0.12);
-  --focus-ring: 0 0 0 3px rgba(8, 118, 111, 0.18);
+  --surface-muted: #f6f8f7;
+  --surface-tint: #eff3f1;
+  --soft: #eff3f1;
+  --line: #e9edeb;
+  --line-strong: #cdd5d1;
+  --ink: #1c1f1e;
+  --ink-soft: #3a403e;
+  --on-ink: #e6ecea;
+  --muted: #5f6865;
+  --subtle: #5f6865;
+  --teal: #0e6e62;
+  --teal-strong: #0a564c;
+  --teal-soft: #dff0ec;
+  /* Blue is done, red needs somebody, yellow is under way. Solid red is kept for the one thing to do next. */
+  --blue: #1b5f9e;
+  --blue-soft: #e4f0fb;
+  --green: #17734f;
+  --green-soft: #e0f5ec;
+  --amber: #825100;
+  --amber-soft: #fff3d6;
+  --rose: #c0361f;
+  --rose-soft: #fbe7e2;
+  --violet: #563aa3;
+  --violet-soft: #f0ebfd;
+  --mark-done: #22a67c;
+  --mark-waits: #eda218;
+  --rail-ground: var(--side-deep);
+  --rail-ink: #515c58;
+  --radius: 10px;
+  --radius-sm: 10px;
+  --shadow: none;
+  --shadow-raised: none;
+  --focus-ring: 0 0 0 2px #1b5f9e;
 }
 
 * {
@@ -102,13 +121,12 @@ textarea {
 
 input[type="file"]::file-selector-button {
   border: 1px solid var(--line);
-  border-radius: 7px;
   background: var(--surface-muted);
   color: var(--ink);
   cursor: pointer;
   font: inherit;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   margin-right: 10px;
   min-height: 30px;
   padding: 0 10px;
@@ -120,9 +138,9 @@ button {
 
 .demo-workspace-banner {
   align-items: center;
-  background: #fff4e8;
-  border-bottom: 1px solid #edc89c;
-  color: #633713;
+  background: var(--amber-soft);
+  border-bottom: 1px solid var(--amber);
+  color: var(--amber);
   display: flex;
   gap: 16px;
   justify-content: space-between;
@@ -141,20 +159,20 @@ button {
 
 .demo-workspace-banner span,
 .demo-workspace-banner a {
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .demo-workspace-banner a {
-  color: #8b3f20;
+  color: var(--amber);
   text-decoration: none;
 }
 
 .trial-workspace-banner {
   align-items: center;
-  background: #edf5e8;
-  border-bottom: 1px solid #c6d8bd;
-  color: #294d39;
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--line);
+  color: var(--green);
   display: flex;
   gap: 16px;
   justify-content: space-between;
@@ -171,8 +189,8 @@ button {
 }
 
 .trial-workspace-banner span {
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 @media (max-width: 620px) {
@@ -193,8 +211,8 @@ button {
 }
 
 .sidebar {
-  background: #102027;
-  color: #e8f4f3;
+  background: var(--ink);
+  color: var(--surface-muted);
   padding: 20px 16px;
   display: flex;
   flex-direction: column;
@@ -216,10 +234,9 @@ button {
 .brand-mark {
   width: 42px;
   height: 42px;
-  border-radius: 8px;
   display: grid;
   place-items: center;
-  background: #e9f7f4;
+  background: var(--surface-muted);
   color: var(--teal);
   overflow: hidden;
   flex: 0 0 auto;
@@ -229,7 +246,6 @@ button {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: inherit;
   object-fit: contain;
 }
 
@@ -243,7 +259,7 @@ button {
 }
 
 .brand span {
-  color: #9db2b7;
+  color: var(--blue);
   font-size: 13px;
 }
 
@@ -262,16 +278,13 @@ button {
 .eyebrow {
   margin: 0 0 4px;
   color: var(--muted);
-  font-size: 12px;
-  text-transform: uppercase;
-  font-weight: 800;
-  letter-spacing: 0;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 h1,
 h2 {
   margin: 0;
-  letter-spacing: 0;
 }
 
 h1 {
@@ -310,7 +323,6 @@ h2 {
   gap: 8px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   padding: 0 10px;
 }
 
@@ -342,8 +354,8 @@ h2 {
 
 .topbar-chain-field span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -354,19 +366,17 @@ h2 {
 .module-ai-note {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.45;
 }
 
 .pwa-install-banner {
   align-items: center;
-  background: #102027;
+  background: var(--ink);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
   bottom: max(14px, env(safe-area-inset-bottom));
-  box-shadow: var(--shadow);
-  color: #ffffff;
+  color: #fff;
   display: grid;
   gap: 10px;
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -386,20 +396,19 @@ h2 {
 }
 
 .pwa-install-banner span {
-  color: #bdd0d5;
-  font-size: 12px;
+  color: var(--blue-soft);
+  font-size: 13px;
   line-height: 1.35;
 }
 
 .pwa-install-banner button {
   align-items: center;
-  background: #ecfdf5;
+  background: var(--surface-muted);
   border: 0;
-  border-radius: 8px;
   color: var(--teal);
   display: inline-flex;
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 600;
   gap: 6px;
   min-height: 36px;
   padding: 0 10px;
@@ -407,7 +416,7 @@ h2 {
 
 .pwa-install-banner .pwa-install-close {
   background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  color: #fff;
   min-width: 36px;
   padding: 0;
   justify-content: center;
@@ -433,8 +442,6 @@ h2 {
 .patient-search-results {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
-  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.14);
   left: 0;
   max-height: 320px;
   overflow-y: auto;
@@ -448,7 +455,6 @@ h2 {
 .patient-search-option {
   background: transparent;
   border: 0;
-  border-radius: 6px;
   color: var(--ink);
   cursor: pointer;
   display: grid;
@@ -467,7 +473,7 @@ h2 {
 .patient-search-option span,
 .patient-search-empty {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .patient-search-empty {
@@ -490,7 +496,6 @@ h2 {
 .journey-patient-menu {
   background: var(--surface);
   border-left: 1px solid var(--line);
-  box-shadow: -18px 0 44px rgba(15, 23, 42, 0.16);
   display: grid;
   gap: 14px;
   grid-template-rows: auto auto auto minmax(0, 1fr);
@@ -518,9 +523,8 @@ h2 {
 .journey-patient-menu-header span,
 .journey-patient-current span {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 900;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .journey-patient-menu-header h3 {
@@ -539,9 +543,8 @@ h2 {
 }
 
 .journey-patient-current {
-  background: color-mix(in srgb, var(--soft) 68%, #ffffff);
+  background: color-mix(in srgb, var(--soft) 68%, var(--surface));
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 7px;
   padding: 12px;
@@ -557,7 +560,7 @@ h2 {
 
 .journey-patient-current small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .journey-patient-current div {
@@ -594,9 +597,8 @@ h2 {
 }
 
 .journey-patient-menu-card {
-  background: #ffffff;
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   cursor: pointer;
   display: grid;
@@ -614,7 +616,6 @@ h2 {
 .journey-patient-menu-card:focus-visible,
 .journey-patient-menu-card.active {
   border-color: color-mix(in srgb, var(--teal) 38%, var(--line));
-  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.1);
   outline: 0;
 }
 
@@ -626,7 +627,7 @@ h2 {
 .journey-patient-menu-card span,
 .journey-patient-menu-card small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -635,10 +636,9 @@ h2 {
 
 .journey-patient-menu-empty {
   border: 1px dashed var(--line);
-  border-radius: 8px;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
   padding: 14px;
   text-align: center;
 }
@@ -648,7 +648,6 @@ h2 {
   height: 40px;
   border: 1px solid var(--line);
   background: var(--surface);
-  border-radius: 8px;
   display: grid;
   place-items: center;
   color: var(--ink);
@@ -656,20 +655,20 @@ h2 {
 
 .notification-badge {
   align-items: center;
-  background: #dc2626;
+  background: var(--rose);
   border: 2px solid var(--bg);
-  border-radius: 999px;
-  color: #ffffff;
+  color: #fff;
   display: inline-flex;
-  font-size: 10px;
-  font-weight: 900;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
   height: 19px;
   justify-content: center;
   min-width: 19px;
-  padding: 0 5px;
+  padding: 0 4px;
   position: absolute;
-  right: -7px;
-  top: -7px;
+  right: 1px;
+  top: 1px;
 }
 
 .notification-list-toolbar,
@@ -680,34 +679,33 @@ h2 {
 }
 
 .notification-tabs {
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  display: grid;
-  gap: 4px;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  padding: 4px;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .notification-tabs button {
   background: transparent;
   border: 0;
-  border-radius: 6px;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
-  min-height: 32px;
-  padding: 0 6px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 0 14px;
 }
 
 .notification-tabs button.active {
-  background: var(--ink);
-  color: #ffffff;
+  background: var(--side);
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .notification-list-toolbar {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   justify-content: space-between;
 }
 
@@ -715,7 +713,7 @@ h2 {
   background: transparent;
   border: 0;
   color: var(--teal);
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .notification-list {
@@ -730,7 +728,6 @@ h2 {
   background: var(--bg);
   border: 1px solid var(--line);
   border-left: 4px solid var(--teal);
-  border-radius: 8px;
   gap: 10px;
   justify-content: space-between;
   padding: 10px;

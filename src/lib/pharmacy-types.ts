@@ -1,5 +1,6 @@
 export type PharmacyPatientOption = {
   id: string;
+  patientCode: string | null;
   name: string;
   phone: string | null;
   clinicId: string;

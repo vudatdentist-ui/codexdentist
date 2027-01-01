@@ -1,24 +1,32 @@
 /* Staff, stock, services, reports and settings. Loaded after the legacy sheets. */
-.app-shell .metric-grid { display: flex; flex-wrap: wrap; }
-.app-shell .metric-grid > * { flex: 1 1 130px; }
+/* Counts that only orient read as one line; the report's figures are its content and keep their columns. */
+.app-shell .metric-grid { display: flex; flex-wrap: wrap; gap: 4px 28px; }
+.app-shell .metric-grid:not(.reports-summary-grid) > * { display: flex; flex: none; flex-direction: row-reverse; align-items: baseline; justify-content: flex-end; gap: 7px; }
+.app-shell .metric-grid:not(.reports-summary-grid) strong { font-size: 15px; }
+.app-shell .metric-grid:not(.reports-summary-grid) span { font-size: 14px; }
+.app-shell .metric-grid:not(.reports-summary-grid) span::first-letter { text-transform: lowercase; }
+.app-shell .reports-summary-grid { gap: 14px 40px; }
+.app-shell .reports-summary-grid > * { flex: 1 1 130px; }
 .app-shell .metric-grid strong { white-space: nowrap; }
 .app-shell .panel:has(> .data-table) { display: grid; gap: 14px; align-content: start; }
 
 /* Staff month: counts that need reading stay; zeros and repeated words go. */
-.app-shell .staff-day-picker .staff-day-picker-button { min-height: 74px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; box-shadow: none; align-content: start; }
-.app-shell .staff-day-picker .staff-day-picker-button:hover { border-color: var(--teal); }
-.app-shell .staff-day-picker .rdp-selected .staff-day-picker-button { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
-.app-shell .staff-day-picker .rdp-outside .staff-day-picker-button { background: transparent; opacity: 0.55; }
-.app-shell .staff-day-picker-date { width: auto; height: auto; background: none; color: var(--ink); font-size: 13px; font-weight: 600; }
-.app-shell .staff-month-start-badge { background: none; color: var(--muted); font-size: 11px; font-weight: 500; }
+.app-shell .staff-day-picker .staff-day-picker-button { min-height: 74px; padding: 9px 11px; background: var(--surface-muted); border: 0; border-radius: 12px; align-content: start; justify-items: start; }
+.app-shell .staff-day-picker .staff-day-picker-button:hover { background: var(--fill-strong); }
+.app-shell .staff-day-picker .rdp-selected .staff-day-picker-button { background: var(--teal-soft); box-shadow: none; }
+.app-shell .staff-day-picker :is(.rdp-button_previous, .rdp-button_next) { border: 0; border-radius: var(--radius-sm); background: var(--fill); }
+.app-shell .staff-day-picker .rdp-caption_label { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+.app-shell .staff-day-picker .rdp-outside .staff-day-picker-button { background: transparent; opacity: .6; }
+.app-shell .staff-day-picker-date { width: auto; height: auto; background: none; color: var(--ink); font-size: 14px; font-weight: 700; }
+.app-shell .staff-month-start-badge { background: none; color: var(--muted); font-size: 13px; font-weight: 500; }
 .app-shell .staff-day-picker-stats { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; }
-.app-shell .staff-day-picker-stats > span, .staff-calendar-legend > span::before { min-width: 22px; padding: 1px 6px; border: 0; border-radius: 4px; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; }
-.app-shell .staff-day-picker-stats .work, .staff-calendar-legend .work::before { background: var(--surface-tint); color: var(--teal-strong); }
-.app-shell .staff-day-picker-stats .leave, .staff-calendar-legend .leave::before { background: #fdeccf; color: #85450b; }
-.app-shell .staff-day-picker-stats .pending, .staff-calendar-legend .pending::before { background: #e6e4f7; color: #443a92; }
+.app-shell .staff-day-picker-stats > span, .staff-calendar-legend > span::before { min-width: 22px; padding: 1px 7px; border: 0; border-radius: 7px; font-size: 13px; font-weight: 600; line-height: 18px; text-align: center; }
+.app-shell .staff-day-picker-stats .work, .staff-calendar-legend .work::before { background: var(--teal-soft); color: var(--teal-strong); }
+.app-shell .staff-day-picker-stats .leave, .staff-calendar-legend .leave::before { background: var(--amber-soft); color: var(--amber); }
+.app-shell .staff-day-picker-stats .pending, .staff-calendar-legend .pending::before { background: var(--violet-soft); color: var(--violet); }
 .staff-calendar-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .staff-calendar-legend > span { display: inline-flex; align-items: center; gap: 7px; }
-.staff-calendar-legend > span::before { content: ""; width: 14px; min-width: 14px; height: 14px; padding: 0; }
+.staff-calendar-legend > span::before { content: ""; width: 14px; min-width: 14px; height: 14px; padding: 0; border-radius: 4px; }
 
 .inventory-attention ul { display: grid; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .inventory-attention li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -26,11 +34,11 @@
 .inventory-attention li span { color: var(--muted); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 760px) {
-  .app-shell .metric-grid > * { flex: 1 1 calc(50% - 14px); }
+  .app-shell .reports-summary-grid > * { flex: 1 1 calc(50% - 14px); }
   .app-shell .staff-day-picker .staff-day-picker-button { min-height: 58px; padding: 5px 3px; justify-items: center; }
   .app-shell .staff-month-start-badge { display: none; }
   .app-shell .staff-day-picker-stats { justify-content: center; gap: 2px; }
-  .app-shell .staff-day-picker-stats > span { min-width: 0; padding: 0 4px; font-size: 11px; line-height: 16px; }
+  .app-shell .staff-day-picker-stats > span { min-width: 0; padding: 0 4px; font-size: 13px; line-height: 16px; }
   .app-shell .settings-chair-row { grid-template-columns: minmax(0, 1fr); }
   .app-shell .settings-chair-row > * { min-width: 0; width: 100%; }
   .app-shell .settings-permission-card { grid-template-columns: minmax(0, 1fr); }
@@ -42,3 +50,33 @@
 
 .settings-access-config-form .settings-other-clinics { align-items: center; display: flex; flex-direction: row; gap: 8px; }
 .settings-access-config-form .settings-other-clinics input { flex: none; min-height: 0; width: auto; }
+
+/* Who is here today: names in columns, a dot for the state. */
+.app-shell .staff-today-list > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 32px; }
+.app-shell .staff-today-pill { gap: 9px; margin: 0; padding: 7px 0; background: none; font-size: 14px; font-weight: 600; }
+.app-shell .staff-today-pill > span:first-child { margin-top: 6px; border-radius: 50%; }
+.app-shell .staff-today-pill small { margin: 0; font-weight: 400; }
+.app-shell .staff-today-list > strong { margin: 0 0 4px; font-size: 14px; }
+.app-shell .staff-today-list > div > small { align-self: center; color: var(--muted); font-size: 14px; }
+
+/* Older controls follow the same rule: what can be pressed is a patch, what is said about a thing is a small patch of its colour. */
+.app-shell :is(.consent-actions, .comment-form, .service-action-row, .settings-chair-form, .settings-chair-row, .settings-clinic-form, .settings-clinic-actions, .workspace-actions .invoice-actions) button:not([class]),
+.app-shell :is(.panel-action-link, .inventory-edit-button, .pharmacy-card-edit, .icon-button.small, .arch-target) { border: 0; border-radius: var(--radius-sm); background: var(--fill); color: var(--ink); font-weight: 700; }
+.app-shell :is(.consent-actions, .comment-form, .service-action-row, .settings-chair-form, .settings-chair-row, .settings-clinic-form, .settings-clinic-actions, .workspace-actions .invoice-actions) button:not([class]):hover,
+.app-shell :is(.panel-action-link, .inventory-edit-button, .pharmacy-card-edit, .icon-button.small, .arch-target):hover { background: var(--fill-strong); }
+.app-shell .icon-button.small.danger-icon { background: var(--rose-soft); color: var(--rose); }
+.app-shell .schedule-alert { border: 0; border-radius: 12px; }
+.app-shell .compliance-list label { border: 0; border-radius: 12px; background: var(--surface-muted); }
+.app-shell .settings-audit-list span { border: 0; border-radius: 12px; }
+.app-shell .comment-row { border-radius: 14px; }
+.app-shell .mobile-actions button { border-radius: 12px; }
+.app-shell .flag-list span { border-radius: 8px; }
+.app-shell .billing-service-state { padding: 2px 9px; border-radius: 8px; }
+.app-shell .chart-event-marker { border-radius: 50%; }
+.app-shell .workspace-actions .invoice-actions button { min-height: 42px; padding-inline: 16px; border-radius: 12px; font-size: 14px; }
+.app-shell .arch-target.active.active { background: var(--teal); color: #fff; }
+.app-shell .billing-service-filters button span { min-width: 0; padding: 0; background: none; color: inherit; }
+.app-shell :is(.report-aging-row, .report-service-row, .report-trend-row) > div { overflow: hidden; border-radius: 99px; }
+.app-shell :is(.report-aging-row, .report-trend-row) i { border-radius: 99px; }
+.pwa-install-banner { border: 0; border-radius: 16px; }
+.pwa-install-banner button { border-radius: 10px; }

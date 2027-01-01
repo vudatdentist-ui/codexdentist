@@ -1,4 +1,4 @@
-import { ArrowRight, Building2, CalendarDays, CheckCircle2, ShieldCheck, UsersRound } from "lucide-react";
+import { CheckCircle2, ShieldCheck, UsersRound } from "lucide-react";
 import Link from "@/shared/navigation/Link";
 import { useSearchParams } from "@/shared/navigation/router";
 import { completeWorkItemAction, createWorkItemAction, retryFailedNotificationAction } from "@/spa/actions/dashboard";
@@ -7,8 +7,11 @@ import { NotificationComposer } from "@/components/WorkspaceNotifications";
 import { Button, EmptyState, PanelHeader, StatusPill, WorkspaceNotice } from "@/shared/ui";
 import { formatVnd, type Appointment, type Clinic } from "@/lib/data";
 import type { DashboardWorkspace } from "@/lib/dashboard-types";
+import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
+import { ScheduleBoard } from "@/modules/schedule/ScheduleBoard";
 import { summarizeClinicDay } from "@/workspaces/clinic-day";
+import { taskTitle } from "@/workspaces/task-text";
 
 const statusNames: Record<string, [string, string]> = {
   REQUESTED: ["Chờ xác nhận", "Requested"], CONFIRMED: ["Đã xác nhận", "Confirmed"], ARRIVED: ["Đã đến", "Arrived"],
@@ -29,9 +32,10 @@ const notices: Record<string, [string, string]> = {
   "notification-retried": ["Đã gửi lại thông báo.", "Notification retried."],
 };
 
-export function Dashboard({ collection, dashboardWorkspace, production, todayVisits, utilization, visibleClinics, visibleAppointments, taskInboxWorkspace }: {
+export function Dashboard({ collection, dashboardWorkspace, permittedViews, production, scheduleWorkspace, todayVisits, utilization, visibleClinics, visibleAppointments, taskInboxWorkspace }: {
   collection: number; dashboardWorkspace?: DashboardWorkspace | null; production: number; todayVisits: number;
   utilization: number; visibleClinics: Clinic[]; visibleAppointments: Appointment[]; taskInboxWorkspace?: TaskInboxWorkspace | null;
+  permittedViews: ReadonlySet<string>; scheduleWorkspace?: ScheduleWorkspace | null;
 }) {
   const { language } = useAppLanguage();
   const vi = language === "vi";
@@ -50,40 +54,22 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
     clinicName: visibleClinics.find(clinic => clinic.id === item.clinicId)?.name ?? "",
   }));
   const items = taskInboxWorkspace?.items ?? [];
-  const updated = dashboardWorkspace?.generatedAt ?? taskInboxWorkspace?.generatedAt;
-  return <section className="view-stack narrative-day">
-    <WorkspaceNotice message={dashboardWorkspace?.message} notice={notice} />
-    <div className="day-opening"><div className="day-context">{updated && <small>{text("Cập nhật", "Updated")}: {updated}</small>}</div>
-      <Link className="primary-button" href="/schedule"><CalendarDays size={17} aria-hidden="true" />{text("Mở lịch hẹn", "Open appointments")}<ArrowRight size={16} aria-hidden="true" /></Link>
-    </div>
-    <dl className="day-pulse" aria-label={text("Tình hình lịch hẹn", "Appointment overview")}>
-      <div><dt>{text("Lịch hẹn hôm nay", "Appointments today")}</dt><dd data-day-total>{total}</dd></div>
-      <div><dt>{text("Đang trên ghế", "In chair")}</dt><dd>{hasSummary ? day.inChair : "—"}</dd></div>
-      <div><dt>{text("Lượt hẹn hoàn tất", "Completed visits")}</dt><dd>{hasSummary ? day.completed : "—"}</dd></div>
-    </dl>
-    <div className="day-work-grid">
-      <section className="panel day-appointments" aria-labelledby="day-appointments-title">
-        <div className="day-section-heading"><div><h2 id="day-appointments-title">{text("Lịch hẹn hôm nay", "Today's appointments")}</h2></div><Link className="workspace-text-link" href="/schedule">{text("Xem lịch", "View schedule")}<ArrowRight size={16} aria-hidden="true" /></Link></div>
-        <ol className="day-appointment-list">{appointments.map(item => <li key={item.id}><time>{item.time}</time><div className="day-appointment-person"><strong>{item.patientName}</strong><span>{item.procedure}</span><small>{item.providerName} · {item.clinicName}</small></div><StatusPill status={item.status} label={status(item.status)} /></li>)}</ol>
-        {!appointments.length && <EmptyState label={total > 0 ? text("Mở lịch để xem các lượt hẹn của phòng khám này.", "Open the schedule to see this clinic's appointments.") : text("Chưa có lịch hẹn hôm nay.", "No appointments today.")} />}
-        {total > appointments.length && <p className="day-preview-note">{text(`Hiển thị ${appointments.length} / ${total} lượt hẹn. Mở lịch để xem đầy đủ.`, `Showing ${appointments.length} of ${total} visits. Open the schedule for the full list.`)}</p>}
-      </section>
-      <section className="panel day-tasks" aria-labelledby="day-tasks-title">
-        <div className="day-section-heading"><div><h2 id="day-tasks-title">{text("Công việc · Tất cả phòng khám bạn được truy cập", "Tasks across all accessible clinics")}</h2></div></div>
-        {taskInboxWorkspace?.message && <div className="schedule-alert">{taskInboxWorkspace.message}</div>}
-        <div className="day-task-list">{items.slice(0, 12).map(item => <article className="day-task" key={item.id}>
-          <strong>{item.title}</strong><p>{item.detail}</p><small>{[item.patientName, item.clinicName, item.assignedToName, item.dueAt].filter(Boolean).join(" · ")}</small>
-          <div className="day-task-actions"><StatusPill status={item.priority} label={status(item.priority)} />
-            {item.kind === "notification" && item.status === "FAILED" && item.sourceId ? <form action={retryFailedNotificationAction}><input name="notificationId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}>{text("Gửi lại", "Retry notification")}</Button></form>
-            : item.actionable && item.sourceId ? <form action={completeWorkItemAction}><input name="workItemId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}><CheckCircle2 size={15} aria-hidden="true" />{text("Hoàn tất", "Complete")}</Button></form>
-            : <Link className="workspace-text-link" href={item.href}>{text("Mở công việc", "Open task")}<ArrowRight size={15} aria-hidden="true" /></Link>}
-          </div>
-        </article>)}</div>
-        {!items.length && <EmptyState label={text("Chưa có công việc cần xử lý.", "No work to follow up right now.")} />}
-        {items.length > 12 && <p className="day-preview-note">{text(`Hiển thị 12 / ${items.length} mục. Mở Thông báo để xem tất cả.`, `Showing 12 of ${items.length} items. Open Notifications for the full list.`)}</p>}
-      </section>
-    </div>
-    {taskInboxWorkspace?.canMutate && <section className="panel day-handoff" aria-label={text("Giao việc cho đội ngũ", "Team handoff")}>
+  // Tasks, alerts and staff always cover every clinic the person may enter, whatever chain is chosen above.
+  const everywhere = (dashboardWorkspace?.clinicSummaries.length ?? 0) > 1 ? text(" ở mọi phòng khám", " across all clinics") : "";
+  const tasks = <section className="panel day-tasks" aria-labelledby="day-tasks-title">
+    <div className="day-section-heading"><h2 id="day-tasks-title">{text("Việc cần làm", "To do")}{everywhere}</h2></div>
+    {taskInboxWorkspace?.message && <div className="schedule-alert">{taskInboxWorkspace.message}</div>}
+    <div className="day-task-list">{items.slice(0, 12).map(item => <article className="day-task" key={item.id}>
+      <strong>{taskTitle(item.title, language)}</strong><p>{item.detail}</p><small>{[item.patientName, item.clinicName, item.assignedToName, item.dueAt].filter(Boolean).join(", ")}</small>
+      <div className="day-task-actions"><StatusPill status={item.priority} label={status(item.priority)} />
+        {item.kind === "notification" && item.status === "FAILED" && item.sourceId ? <form action={retryFailedNotificationAction}><input name="notificationId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}>{text("Gửi lại", "Retry notification")}</Button></form>
+        : item.actionable && item.sourceId ? <form action={completeWorkItemAction}><input name="workItemId" type="hidden" value={item.sourceId} /><Button compact type="submit" disabled={!taskInboxWorkspace?.canMutate}><CheckCircle2 size={15} aria-hidden="true" />{text("Hoàn tất", "Complete")}</Button></form>
+        : <Link className="workspace-text-link" href={item.href}>{text("Mở", "Open")}<span className="visually-hidden">: {taskTitle(item.title, language)}</span></Link>}
+      </div>
+    </article>)}</div>
+    {!items.length && <EmptyState label={text("Chưa có công việc cần xử lý.", "No work to follow up right now.")} />}
+    {items.length > 12 && <p className="day-preview-note">{text(`Hiển thị 12 / ${items.length} mục. Mở Thông báo để xem tất cả.`, `Showing 12 of ${items.length} items. Open Notifications for the full list.`)}</p>}
+    {taskInboxWorkspace?.canMutate && <div className="day-handoff">
       <details><summary>{text("Giao một công việc", "Assign a task")}</summary><form action={createWorkItemAction} className="staff-form compact task-inbox-form">
         <label>{text("Công việc", "Task")}<input name="title" required /></label>
         <label>{text("Bệnh nhân (không bắt buộc)", "Patient (optional)")}<select name="patientId"><option value="">{text("Chọn bệnh nhân", "Select patient")}</option>{taskInboxWorkspace.patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name} - {patient.phone}</option>)}</select></label>
@@ -93,21 +79,40 @@ export function Dashboard({ collection, dashboardWorkspace, production, todayVis
         <Button variant="primary" type="submit">{text("Giao công việc", "Assign task")}</Button>
       </form></details>
       <details><summary>{text("Gửi thông báo cho đội ngũ", "Send a team notification")}</summary><NotificationComposer currentPath="/dashboard" language={language} workspace={taskInboxWorkspace} /></details>
-    </section>}
-    <section className="day-practice-review" aria-labelledby="day-review-title">
-      <div className="day-section-heading"><div><h2 id="day-review-title">{text("Tình hình phòng khám", "The practice at a glance")}</h2></div><Link href="/reports" className="workspace-text-link">{text("Xem báo cáo", "View reports")}<ArrowRight size={16} aria-hidden="true" /></Link></div>
-      <dl className="day-financial-summary"><div><dt>{text("Đã thu hôm nay", "Collected today")}</dt><dd>{formatVnd(hasSummary ? day.collected : collection)}</dd></div><div><dt>{text("Doanh thu từ đầu tháng", "Production (month to date)")}</dt><dd>{formatVnd(production)}</dd></div><div><dt>{text("Hiệu suất ghế", "Chair utilization")}</dt><dd>{utilization}%</dd></div></dl>
-      <details className="panel day-review-details"><summary><Building2 size={18} aria-hidden="true" />{text("Chi tiết từng phòng khám", "Clinic-by-clinic detail")}</summary><div className="day-clinic-list">{clinics.map(clinic => <article key={clinic.clinicId}><div><strong>{clinic.name}</strong><small>{clinic.city} · {clinic.chairs} {text("ghế", "chairs")}</small></div><dl><div><dt>{text("Lịch hẹn", "Visits")}</dt><dd>{clinic.todayAppointments}</dd></div><div><dt>{text("Đang trên ghế", "In chair")}</dt><dd>{clinic.inChair}</dd></div><div><dt>{text("Đã thu", "Collected")}</dt><dd>{formatVnd(clinic.collectedToday)}</dd></div></dl></article>)}</div></details>
-      <div className="day-review-grid">
-        <section className="panel"><PanelHeader icon={ShieldCheck} title={text("Lưu ý · Tất cả phòng khám bạn được truy cập", "Alerts across all accessible clinics")} />
-          <div className="day-risk-list">{(dashboardWorkspace?.risks ?? []).map(risk => <Link key={risk.label} href={risk.href}><div><strong>{risk.label}</strong><small>{risk.detail}</small></div><span>{risk.value}</span><ArrowRight size={16} aria-hidden="true" /></Link>)}</div>
-          {!dashboardWorkspace?.risks.length && <EmptyState label={text("Chưa có thông tin cần lưu ý.", "No attention items available.")} />}
-        </section>
-        <section className="panel"><PanelHeader icon={UsersRound} action={text("Đang xử lý / tổng", "Active / total")} title={text("Lịch hẹn đội ngũ · Tất cả phòng khám bạn được truy cập", "Staff appointments across all accessible clinics")} />
-          <div className="dashboard-provider-list">{(dashboardWorkspace?.providerLoads ?? []).map(provider => <div className="dashboard-provider-row" key={provider.providerId}><div><strong>{provider.name}</strong><span>{status(provider.role)}</span></div><span>{provider.activeCount} / {provider.appointmentCount}</span></div>)}</div>
-          {!dashboardWorkspace?.providerLoads.length && <EmptyState label={text("Chưa có lịch hẹn của đội ngũ hôm nay.", "No team appointments today.")} />}
-        </section>
-      </div>
+    </div>}
+  </section>;
+  const figures = <section className="panel day-practice-review" aria-labelledby="day-review-title">
+    <div className="day-section-heading"><h2 id="day-review-title">{text("Số liệu hôm nay", "Today in figures")}</h2><Link href="/reports" className="workspace-text-link">{text("Xem báo cáo", "View reports")}</Link></div>
+    <dl className="day-pulse" aria-label={text("Tình hình lịch hẹn", "Appointment overview")}>
+      <div><dt>{text("Lịch hẹn hôm nay", "Appointments today")}</dt><dd data-day-total>{total}</dd></div>
+      <div><dt>{text("Đang trên ghế", "In chair")}</dt><dd>{hasSummary ? day.inChair : "—"}</dd></div>
+      <div><dt>{text("Đã xong", "Completed")}</dt><dd>{hasSummary ? day.completed : "—"}</dd></div>
+    </dl>
+    <dl className="day-financial-summary"><div><dt>{text("Đã thu hôm nay", "Collected today")}</dt><dd>{formatVnd(hasSummary ? day.collected : collection)}</dd></div><div><dt>{text("Doanh thu từ đầu tháng", "Production (month to date)")}</dt><dd>{formatVnd(production)}</dd></div><div><dt>{text("Hiệu suất ghế", "Chair utilization")}</dt><dd>{utilization}%</dd></div></dl>
+    {clinics.length > 0 && <details className="day-review-details"><summary>{text("Từng phòng khám", "Each clinic")}</summary><div className="day-clinic-list">{clinics.map(clinic => <article key={clinic.clinicId}><div><strong>{clinic.name}</strong><small>{clinic.city}, {clinic.chairs} {text("ghế", "chairs")}</small></div><dl><div><dt>{text("Lịch hẹn", "Visits")}</dt><dd>{clinic.todayAppointments}</dd></div><div><dt>{text("Đang trên ghế", "In chair")}</dt><dd>{clinic.inChair}</dd></div><div><dt>{text("Đã thu", "Collected")}</dt><dd>{formatVnd(clinic.collectedToday)}</dd></div></dl></article>)}</div></details>}
+    <div className="day-review-lists">
+      <section><PanelHeader icon={ShieldCheck} title={`${text("Lưu ý", "Alerts")}${everywhere}`} />
+        <div className="day-risk-list">{(dashboardWorkspace?.risks ?? []).map(risk => <Link key={risk.label} href={risk.href}><div><strong>{risk.label}</strong><small>{risk.detail}</small></div><span>{risk.value}</span></Link>)}</div>
+        {!dashboardWorkspace?.risks.length && <EmptyState label={text("Chưa có thông tin cần lưu ý.", "No attention items available.")} />}
+      </section>
+      <section><PanelHeader icon={UsersRound} action={text("Đang xử lý / tổng", "Active / total")} title={`${text("Lịch hẹn của đội ngũ", "Staff appointments")}${everywhere}`} />
+        <div className="dashboard-provider-list">{(dashboardWorkspace?.providerLoads ?? []).map(provider => <div className="dashboard-provider-row" key={provider.providerId}><div><strong>{provider.name}</strong><span>{status(provider.role)}</span></div><span>{provider.activeCount} / {provider.appointmentCount}</span></div>)}</div>
+        {!dashboardWorkspace?.providerLoads.length && <EmptyState label={text("Chưa có lịch hẹn của đội ngũ hôm nay.", "No team appointments today.")} />}
+      </section>
+    </div>
+  </section>;
+  // Whoever runs the schedule works on the board of the day; what else the day asks for stands beside it.
+  if (scheduleWorkspace) return <ScheduleBoard message={dashboardWorkspace?.message} notice={notice} permittedViews={permittedViews} scheduleWorkspace={scheduleWorkspace} visibleAppointments={visibleAppointments} visibleClinics={visibleClinics} tabs={[
+      { id: "tasks", label: text("Việc", "Tasks"), count: items.length, content: tasks },
+      { id: "figures", label: text("Số liệu", "Figures"), content: figures },
+    ]} />;
+  return <section className="view-stack narrative-day">
+    <WorkspaceNotice message={dashboardWorkspace?.message} notice={notice} />
+    <section className="panel day-appointments" aria-label={text("Lịch hẹn hôm nay", "Today's appointments")}>
+      <ol className="day-appointment-list">{appointments.map(item => <li key={item.id}><time>{item.time}</time><div className="day-appointment-person"><strong>{item.patientName}</strong><span>{item.procedure}</span><small>{item.providerName}, {item.clinicName}</small></div><StatusPill status={item.status} label={status(item.status)} /></li>)}</ol>
+      {!appointments.length && <EmptyState label={total > 0 ? text("Mở lịch để xem các lượt hẹn của phòng khám này.", "Open the schedule to see this clinic's appointments.") : text("Chưa có lịch hẹn hôm nay.", "No appointments today.")} />}
+      {total > appointments.length && <p className="day-preview-note">{text(`Hiển thị ${appointments.length} / ${total} lượt hẹn. Mở lịch để xem đầy đủ.`, `Showing ${appointments.length} of ${total} visits. Open the schedule for the full list.`)}</p>}
     </section>
+    <div className="day-work-grid">{tasks}{figures}</div>
   </section>;
 }

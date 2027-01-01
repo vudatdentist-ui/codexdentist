@@ -1,7 +1,6 @@
 .staff-workflow-details {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   margin-top: 10px;
   padding: 0;
 }
@@ -10,7 +9,7 @@
   color: var(--ink);
   cursor: pointer;
   font-size: 13px;
-  font-weight: 950;
+  font-weight: 600;
   list-style: none;
   padding: 12px 14px;
 }
@@ -23,7 +22,7 @@
   color: var(--muted);
   content: "+";
   float: right;
-  font-weight: 950;
+  font-weight: 600;
 }
 
 .staff-workflow-details[open] summary {
@@ -51,7 +50,7 @@
 .staff-calendar-hint {
   color: var(--muted);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   margin: -4px 0 12px;
 }
 
@@ -61,9 +60,8 @@
   --rdp-day-height: auto;
   --rdp-nav_button-width: 34px;
   --rdp-nav_button-height: 34px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fbfb 100%);
+  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   margin: 0;
   padding: 12px;
   width: 100%;
@@ -89,7 +87,7 @@
 .staff-day-picker .rdp-caption_label {
   color: var(--ink);
   font-size: 18px;
-  font-weight: 900;
+  font-weight: 600;
 }
 
 .staff-day-picker .rdp-nav {
@@ -99,7 +97,6 @@
 .staff-day-picker .rdp-button_previous,
 .staff-day-picker .rdp-button_next {
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   transition:
     background 0.16s ease,
@@ -108,7 +105,7 @@
 
 .staff-day-picker .rdp-button_previous:hover,
 .staff-day-picker .rdp-button_next:hover {
-  background: #eefaf7;
+  background: var(--surface-muted);
   border-color: var(--teal);
 }
 
@@ -121,9 +118,8 @@
 
 .staff-day-picker .rdp-weekday {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 900;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .staff-day-picker .rdp-day {
@@ -132,9 +128,8 @@
 
 .staff-day-picker-button {
   align-content: start;
-  background: #eefaf7;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   cursor: pointer;
   display: grid;
@@ -152,23 +147,20 @@
 .staff-day-picker-button:hover,
 .rdp-selected .staff-day-picker-button {
   border-color: var(--teal);
-  box-shadow: 0 10px 22px rgba(15, 118, 110, 0.12);
 }
 
 .rdp-selected .staff-day-picker-button {
-  background: #dcf7ef;
+  background: var(--green-soft);
 }
 
 .staff-day-picker-button.month-start {
-  border-color: #8dd6c7;
-  box-shadow: inset 0 3px 0 #14b8a6;
+  border-color: var(--green);
 }
 
 .staff-day-picker-button:disabled {
-  background: #f3f6f7;
-  border-color: #e3e8eb;
-  box-shadow: none;
-  color: #9aa7ad;
+  background: var(--surface-muted);
+  border-color: var(--line);
+  color: var(--muted);
   cursor: default;
 }
 
@@ -182,11 +174,10 @@
 
 .staff-day-picker-date {
   align-items: center;
-  background: #d8f2ed;
-  border-radius: 999px;
+  background: var(--green-soft);
   display: inline-flex;
   font-size: 13px;
-  font-weight: 950;
+  font-weight: 600;
   height: 26px;
   justify-content: center;
   line-height: 1;
@@ -194,11 +185,10 @@
 }
 
 .staff-month-start-badge {
-  background: #0f766e;
-  border-radius: 999px;
-  color: #ffffff;
-  font-size: 10px;
-  font-weight: 950;
+  background: var(--green);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1;
   max-width: 86px;
   overflow: hidden;
@@ -214,11 +204,10 @@
 
 .staff-day-picker-stats span {
   align-items: center;
-  border-radius: 999px;
-  color: #31505a;
+  color: var(--blue);
   display: flex;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   gap: 6px;
   justify-content: space-between;
   line-height: 1;
@@ -229,9 +218,8 @@
 .staff-day-picker-stats span span {
   background: var(--surface);
   border: 1px solid currentColor;
-  border-radius: 999px;
   display: inline-flex;
-  font-size: 11px;
+  font-size: 13px;
   height: 18px;
   justify-content: center;
   min-width: 18px;
@@ -239,18 +227,18 @@
 }
 
 .staff-day-picker-stats .work {
-  background: #eaf8f0;
-  color: #166534;
+  background: var(--surface-muted);
+  color: var(--green);
 }
 
 .staff-day-picker-stats .leave {
-  background: #fff7e6;
-  color: #92400e;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 
 .staff-day-picker-stats .pending {
-  background: #eef2ff;
-  color: #3730a3;
+  background: var(--surface-muted);
+  color: var(--blue);
 }
 
 .staff-day-modal {
@@ -290,8 +278,7 @@
 
 .staff-today-list {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   padding: 10px;
 }
 
@@ -302,7 +289,7 @@
 
 .staff-today-list > small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .staff-today-pill {
@@ -313,13 +300,12 @@
   margin-top: 6px;
   color: var(--ink);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .staff-today-pill > span:first-child {
   width: 8px;
   height: 8px;
-  border-radius: 999px;
   margin-top: 5px;
   background: var(--blue);
 }
@@ -344,8 +330,8 @@
 .staff-today-pill small {
   display: block;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
   margin-top: 2px;
 }
 
@@ -374,13 +360,12 @@
 
 .mobile-card button {
   border: 1px solid var(--line);
-  border-radius: 8px;
   min-height: 34px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-permissions {
@@ -401,9 +386,8 @@
 
 .settings-permission-modules span {
   border: 1px solid var(--line);
-  border-radius: 999px;
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   padding: 4px 8px;
 }
 
@@ -462,8 +446,8 @@
 .settings-clinic-row span,
 .settings-audit-list span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-password-state {
@@ -481,7 +465,7 @@
   display: flex;
   flex-wrap: wrap;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
   gap: 8px 14px;
 }
 
@@ -498,21 +482,20 @@
 .settings-staff-config-form label {
   color: var(--muted);
   display: grid;
-  font-size: 12px;
-  font-weight: 850;
+  font-size: 13px;
+  font-weight: 600;
   gap: 5px;
 }
 
 .settings-staff-config-form input,
 .settings-staff-config-form select {
   border: 1px solid var(--line);
-  border-radius: 8px;
   min-height: 36px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .settings-access-config-form {
@@ -550,13 +533,12 @@
   color: var(--muted);
   display: grid;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-role-assignment-fieldset {
   border: 1px solid var(--line);
-  border-radius: 8px;
   margin: 0;
   padding: 10px;
 }
@@ -571,7 +553,6 @@
   align-items: center;
   background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--ink);
   display: grid;
   gap: 8px;
@@ -591,8 +572,8 @@
 
 .settings-role-checkbox-grid small {
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-staff-actions form:not(:first-child) {
@@ -604,13 +585,12 @@
 .settings-staff-modal input,
 .settings-staff-modal select {
   border: 1px solid var(--line);
-  border-radius: 8px;
   min-height: 36px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .settings-staff-actions select {
@@ -630,8 +610,7 @@
   display: grid;
   gap: 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   padding: 10px;
 }
 
@@ -651,18 +630,17 @@
 
 .settings-form-hint {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.35;
 }
 
 .settings-archive-note {
-  border: 1px solid #cfe7df;
-  border-radius: 8px;
-  background: #f1fbf7;
-  color: #0f5138;
-  font-size: 12px;
-  font-weight: 800;
+  border: 1px solid var(--line);
+  background: var(--surface-muted);
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1.45;
   margin-bottom: 10px;
   padding: 10px;
@@ -676,15 +654,14 @@
 .settings-archive-search {
   color: var(--muted);
   display: grid;
-  font-size: 12px;
-  font-weight: 850;
+  font-size: 13px;
+  font-weight: 600;
   gap: 6px;
   margin-bottom: 10px;
 }
 
 .settings-archive-search input {
   border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -694,8 +671,7 @@
 
 .settings-archive-row {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   display: grid;
   gap: 10px;
   padding: 10px;
@@ -718,8 +694,8 @@
 .settings-archive-row small,
 .settings-archive-counts span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 750;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-archive-counts {

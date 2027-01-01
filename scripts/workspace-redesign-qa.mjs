@@ -23,7 +23,7 @@ async function settled() {
 async function goto(route) {
   const response = await page.goto(`${base}/${route}`);
   assert.equal(response.status(), 200, route);
-  await page.locator('.story-topbar').waitFor({ state: 'visible' });
+  await page.locator('.workspace-account > summary').waitFor({ state: 'visible' });
   await settled();
 }
 async function shot(name, fullPage = true) {
@@ -56,19 +56,20 @@ try {
     password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!',
     evidencePath: `${output}/login-failure` });
   await goto('dashboard');
+  await page.locator('.workspace-account > summary').click();
   await page.locator('.language-switch').getByRole('button', { name: 'VI', exact: true }).click();
   await page.waitForFunction(() => document.documentElement.lang === 'vi');
 
-  await check('Vietnamese glyphs use the actual self-hosted body and editorial fonts, including decomposed accents', async () => {
-    for (const asset of ['be-vietnam-pro-400.ttf', 'be-vietnam-pro-500.ttf', 'be-vietnam-pro-600.ttf', 'be-vietnam-pro-700.ttf', 'noto-serif-400.ttf']) {
+  await check('Vietnamese glyphs use the actual self-hosted typeface in text and headings, including decomposed accents', async () => {
+    for (const [asset, complete] of [['manrope-400.ttf', 90_000], ['manrope-500.ttf', 90_000], ['manrope-600.ttf', 90_000], ['manrope-700.ttf', 90_000], ['manrope-800.ttf', 90_000]]) {
       const response = await page.request.get(`${base}/fonts/${asset}`);
       assert.equal(response.status(), 200, `${asset}: expected a self-hosted font response`);
-      assert.ok((await response.body()).length > 100_000, `${asset}: expected a complete font face`);
+      assert.ok((await response.body()).length > complete, `${asset}: expected a complete font face`);
     }
     const cdp = await context.newCDPSession(page);
     await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
     const sample = 'Ti\u1ebfp t\u1ee5c ch\u0103m s\u00f3c \u0111\u1ec3 ng\u01b0\u1eddi b\u1ec7nh y\u00ean t\u00e2m. \u0103 \u00e2 \u0111 \u00ea \u00f4 \u01a1 \u01b0 \u1eef \u1ed7 \u1ef5 \u1ea5 \u1eab \u1ed9 \u1ec7';
-    for (const [kind, weight] of [['body', 400], ['body', 700], ['editorial', 400]]) {
+    for (const [kind, weight] of [['body', 400], ['body', 700], ['heading', 800]]) {
       await page.evaluate(async ({ kind, weight, sample }) => {
         const probe = document.createElement('span'); probe.id = 'typography-probe';
         probe.textContent = `${sample} ${sample.toUpperCase()} ${sample.normalize('NFD')}`;
@@ -85,7 +86,7 @@ try {
       const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
       fontEvidence.push({ kind, weight, fonts });
       assert.ok(fonts.length > 0, 'Browser must report fonts that actually shaped glyphs');
-      assert.ok(fonts.every(font => font.isCustomFont && (kind === 'body' ? /Be.?Vietnam.?Pro/i : /Noto.?Serif/i).test(font.familyName)), JSON.stringify(fonts));
+      assert.ok(fonts.every(font => font.isCustomFont && /Manrope/i.test(font.familyName)), JSON.stringify(fonts));
       await page.locator('#typography-probe').evaluate(node => node.remove());
     }
     await cdp.detach();
@@ -124,7 +125,7 @@ try {
     await check(`Native ${route} dialog, keyboard and mobile form`, async () => {
       await page.setViewportSize({ width: 1440, height: 1000 });
       await goto(route);
-      const selector = '.workspace-actions button.primary-button[type=button]:visible:not(:disabled), .service-action-row button.primary-button[type=button]:visible:not(:disabled), .toolbar-actions button.primary-button[type=button]:visible:not(:disabled)';
+      const selector = '.workspace-actions button.primary-button[type=button]:visible:not(:disabled), .service-action-row button.primary-button[type=button]:visible:not(:disabled), .toolbar-actions button.primary-button[type=button]:visible:not(:disabled), .directory-head button.primary-button:visible:not(:disabled), .desk-tools button.primary-button:visible:not(:disabled)';
       if (route === 'accounting') await page.locator('.accounting-section-tabs button').last().click();
       const trigger = page.locator(route === 'accounting'
         ? '.accounting-budget-summary button:not(:disabled)'
@@ -146,7 +147,7 @@ try {
   await check('Create and reopen a Vietnamese patient record; preserve patient identity through the care journey', async () => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await goto('patients');
-    await page.locator('.service-action-row button.primary-button').first().click();
+    await page.locator('.directory-head button.primary-button').click();
     const dialog = page.locator('dialog.operational-dialog[open]');
     const name = `Ki\u1ec3m th\u1eed giao di\u1ec7n Vi\u1ec7t ${Date.now()}`;
     await dialog.locator('input[name=fullName]').fill(name);
@@ -154,7 +155,7 @@ try {
     await dialog.locator('input[name=email]').fill(`ui-${Date.now()}@example.invalid`);
     await dialog.locator('button[type=submit]').click();
     await dialog.waitFor({ state: 'hidden' });
-    const row = page.locator('.patient-layout .table-row').filter({ hasText: name });
+    const row = page.locator('.patient-layout .row-link').filter({ hasText: name });
     await row.waitFor({ state: 'visible' }); await row.click();
     await page.waitForURL(url => Boolean(url.searchParams.get('patientId')));
     const id = new URL(page.url()).searchParams.get('patientId');
@@ -190,7 +191,7 @@ try {
   await check('320px text and narrow-form layout', async () => {
     await page.setViewportSize({ width: 320, height: 740 });
     await goto('patients'); await shot('vi-patients-320');
-    await page.locator('.service-action-row button.primary-button').first().click();
+    await page.locator('.directory-head button.primary-button').click();
     await shot('vi-create-patient-320', false);
     await page.keyboard.press('Escape');
   });

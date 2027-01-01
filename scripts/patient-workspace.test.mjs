@@ -14,7 +14,7 @@ const c = { id: 'c', patientCode: 'PT003', name: 'An Nguy\u1ec5n', phone: '09030
 test('patient lookup preserves codes, accent-insensitive matching, stable order and source records', () => {
   const patients = [a, b, c];
   assert.equal(patientCodeFor(a), 'PT001');
-  assert.equal(patientCodeFor({ id: 'patient-42' }), 'PT000042');
+  assert.equal(patientCodeFor({ id: 'patient-42' }), '', 'A code comes from the clinic, never from the record id');
   assert.equal(normalizeSearchText('\u0110AU R\u0102NG'), 'dau rang');
   assert.deepEqual(patientSearchMatches(patients, 'nguyen'), [a, c]);
   assert.deepEqual(patientSearchMatches(patients, '0902'), [b]);
@@ -24,6 +24,19 @@ test('patient lookup preserves codes, accent-insensitive matching, stable order 
   assert.equal(patientSearchMatches(patients, ''), patients);
   assert.deepEqual(patients, [a, b, c]);
   assert.equal(matchesChartSearch('binh', [undefined, null, b.name]), true);
+});
+
+test('a chart read back from the record is the same chart; one more mark is not', async () => {
+  const { sameOdontogram } = await import('../src/lib/odontogram-compare.ts');
+  const caries = { id: 'surface:36:O', conceptId: 'caries', target: { scope: 'surface', teeth: ['36'], surface: 'O' }, note: undefined };
+  const crown = { id: 'marker:11:crown', conceptId: 'crown', target: { scope: 'tooth', teeth: ['11'] } };
+  const shown = { version: 2, entries: [caries, crown] };
+  const stored = { entries: [{ target: { teeth: ['11'], scope: 'tooth' }, id: 'marker:11:crown', conceptId: 'crown' },
+    { target: { surface: 'O', teeth: ['36'], scope: 'surface' }, id: 'surface:36:O', conceptId: 'caries' }], version: 2 };
+  assert.equal(sameOdontogram(stored, shown), true);
+  assert.equal(sameOdontogram(stored, { ...shown, entries: [caries] }), false);
+  assert.equal(sameOdontogram(stored, { ...shown, entries: [{ ...caries, conceptId: 'restoration' }, crown] }), false);
+  assert.equal(sameOdontogram(stored, { ...shown, generalAssessment: { gingivitis: 'localized' } }), false);
 });
 
 test('optional browser storage supports normal access and isolates local/session stores', () => {
@@ -205,17 +218,4 @@ test('record tabs list only permitted sections and keep the original chart ancho
   assert.equal(chartTabFromHash('#chart-services'), 'treatment');
   assert.equal(chartTabFromHash('#constructor'), null);
   assert.equal(chartTabFromHash('#unknown'), null);
-});
-
-test('a chart read back from the record is the same chart; one more mark is not', async () => {
-  const { sameOdontogram } = await import('../src/lib/odontogram-compare.ts');
-  const caries = { id: 'surface:36:O', conceptId: 'caries', target: { scope: 'surface', teeth: ['36'], surface: 'O' }, note: undefined };
-  const crown = { id: 'marker:11:crown', conceptId: 'crown', target: { scope: 'tooth', teeth: ['11'] } };
-  const shown = { version: 2, entries: [caries, crown] };
-  const stored = { entries: [{ target: { teeth: ['11'], scope: 'tooth' }, id: 'marker:11:crown', conceptId: 'crown' },
-    { target: { surface: 'O', teeth: ['36'], scope: 'surface' }, id: 'surface:36:O', conceptId: 'caries' }], version: 2 };
-  assert.equal(sameOdontogram(stored, shown), true);
-  assert.equal(sameOdontogram(stored, { ...shown, entries: [caries] }), false);
-  assert.equal(sameOdontogram(stored, { ...shown, entries: [{ ...caries, conceptId: 'restoration' }, crown] }), false);
-  assert.equal(sameOdontogram(stored, { ...shown, generalAssessment: { gingivitis: 'localized' } }), false);
 });

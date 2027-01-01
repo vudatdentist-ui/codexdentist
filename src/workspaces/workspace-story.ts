@@ -49,6 +49,8 @@ export const workspaceNavigation: ReadonlyArray<{ chapter: WorkspaceChapter; vie
 export const patientRecordViews: readonly ViewKey[] = ["journey", "clinical", "treatment", "billing"];
 /** The menu entry a screen belongs to. */
 export function menuViewFor(view: ViewKey, permitted: ReadonlySet<ViewKey>): ViewKey {
+  // The home screen is the schedule of the day itself, so whoever has both finds them in one place.
+  if (view === "schedule" && permitted.has("dashboard")) return "dashboard";
   if (!patientRecordViews.includes(view)) return view;
   if (permitted.has("patients")) return "patients";
   return view === "billing" ? view : "journey";
@@ -58,7 +60,7 @@ const searchWords: Partial<Record<ViewKey, Copy>> = { patients: c("Hồ sơ", "R
 // Everyday destinations per kind of work, in the order they are used. They decide what
 // the menu shows first and never grant access: every list is intersected with permissions.
 const everydayViews = {
-  manager: ["dashboard", "schedule", "patients", "reports", "settings", "staff"],
+  manager: ["dashboard", "patients", "accounting", "reports", "staff", "settings"],
   clinical: ["schedule", "patients", "lab", "pharmacy", "forms", "employee-app"],
   frontDesk: ["schedule", "patients", "crm", "forms", "employee-app"],
   billing: ["patients", "services", "employee-app"],
@@ -73,15 +75,19 @@ export function everydayWorkspaceViews(permitted: ReadonlySet<ViewKey>): ViewKey
   return everydayViews[work].filter(view => permitted.has(view));
 }
 
+/** One or two words under an icon, for the rail and for the phone's bottom bar. */
 const shortcutLabels: Partial<Record<ViewKey, Copy>> = {
   crm: c("Sau hẹn", "Follow-up"), forms: c("Biểu mẫu", "Forms"), services: c("Dịch vụ", "Services"),
   "employee-app": c("Ca làm", "Shift"), "patient-app": c("Của tôi", "My care"),
-  schedule: c("Lịch hẹn", "Schedule"),
+  schedule: c("Lịch hẹn", "Schedule"), staff: c("Nhân sự", "People"), accounting: c("Thu chi", "Accounts"),
+  inventory: c("Vật tư", "Supplies"), sterilization: c("Vô trùng", "Sterile"), lab: c("Labo", "Lab"),
+  community: c("Trao đổi", "Team"),
 };
+export const shortViewLabel = (view: ViewKey, language: StoryLanguage) => (shortcutLabels[view] ?? workspaceStories[view].label)[language];
 /** Up to four phone shortcuts; the fifth slot always opens the complete menu. */
 export function workspaceShortcuts(permitted: ReadonlySet<ViewKey>, language: StoryLanguage) {
   return everydayWorkspaceViews(permitted).slice(0, 4)
-    .map(view => ({ view, label: (shortcutLabels[view] ?? workspaceStories[view].label)[language] }));
+    .map(view => ({ view, label: shortViewLabel(view, language) }));
 }
 export function viewFromPath(path: string): ViewKey | undefined {
   const segment = path.split(/[?#]/, 1)[0].split("/").filter(Boolean)[0];

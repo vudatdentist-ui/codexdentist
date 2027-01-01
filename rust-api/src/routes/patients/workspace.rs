@@ -3,9 +3,8 @@ use crate::dates::{VIETNAM, age_in_years, english_month, iso_utc, vietnam_date_k
 use crate::db::to_utc_primitive;
 use crate::demo_clinics::demo_clinic_defaults;
 use crate::error::{ApiError, ApiResult};
-use crate::money::cents_to_f64;
 use crate::permissions::{APPOINTMENT_ACCESS_ROLES, AppRole, ViewKey, has_any_role};
-use crate::routes::billing::due::load_standalone_invoice_due;
+use crate::routes::billing::due::load_amounts_due;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -142,14 +141,6 @@ struct RawConsentRow {
     created_at: OffsetDateTime,
 }
 
-struct ServiceBillingRow {
-    final_price: f64,
-    status: String,
-    current_progress_percent: f64,
-    collected_amount: f64,
-    credit_allocated_amount: f64,
-}
-
 pub async fn patients_workspace(
     State(state): State<AppState>,
     auth: AuthContext,
@@ -188,7 +179,11 @@ pub async fn patients_workspace(
     let visits_by_patient = load_visits(&scope, &patient_ids).await?;
     let balance_by_patient = load_balances(&scope, &patient_ids).await?;
     let plans_by_patient = load_plan_statuses(&scope, &patient_ids).await?;
-    let amount_due_by_patient = load_amounts_due(&scope, &patient_ids, include_amount_due).await?;
+    let amount_due_by_patient = if include_amount_due {
+        Some(load_amounts_due(&db, org_id, clinic_ids, &patient_ids).await?)
+    } else {
+        None
+    };
 
     let patients: Vec<PatientSummary> = raw_patients
         .into_iter()
@@ -681,101 +676,6 @@ async fn load_plan_statuses(
     Ok(plans_by_patient)
 }
 
-async fn load_amounts_due(
-    scope: &Scope<'_>,
-    patient_ids: &[String],
-    include_amount_due: bool,
-) -> ApiResult<Option<HashMap<String, f64>>> {
-    let Scope {
-        db,
-        org_id,
-        clinic_ids,
-        ..
-    } = *scope;
-    let mut amount_due_by_patient: Option<HashMap<String, f64>> = if include_amount_due {
-        Some(HashMap::new())
-    } else {
-        None
-    };
-    if patient_ids.is_empty() {
-        return Ok(amount_due_by_patient);
-    }
-
-    if include_amount_due {
-        let service_rows = db
-            .query(
-                r#"SELECT
-                    ts."patientId",
-                    ts."finalPrice"::double precision,
-                    ts."status"::text,
-                    ts."currentProgressPercent"::double precision,
-                    GREATEST(
-                        COALESCE(SUM(CASE WHEN r."method" <> 'credit_balance' THEN ra."amount" ELSE 0 END), 0)
-                        - COALESCE((
-                            SELECT SUM((-p."amount") * ii."amount" / NULLIF(i."amount", 0))
-                            FROM "InvoiceItem" ii
-                            JOIN "Invoice" i ON i."id" = ii."invoiceId"
-                            JOIN "Payment" p ON p."invoiceId" = i."id" AND p."amount" < 0
-                             AND p."method" <> 'void_reversal'
-                            WHERE ii."treatmentServiceId" = ts."id"
-                        ), 0),
-                        0
-                    )::double precision,
-                    COALESCE(
-                        SUM(
-                            CASE
-                                WHEN r."method" = 'credit_balance' THEN ra."amount"
-                                ELSE 0
-                            END
-                        ),
-                        0
-                    )::double precision
-                   FROM "TreatmentService" ts
-                   LEFT JOIN "ReceiptAllocation" ra
-                     ON ra."treatmentServiceId" = ts."id"
-                    AND ra."organizationId" = $1
-                    AND ra."clinicId" = ANY($2)
-                   LEFT JOIN "Receipt" r ON r."id" = ra."receiptId"
-                   WHERE ts."organizationId" = $1
-                     AND ts."clinicId" = ANY($2)
-                     AND ts."patientId" = ANY($3)
-                   GROUP BY
-                     ts."id",
-                     ts."patientId",
-                     ts."finalPrice",
-                     ts."status",
-                     ts."currentProgressPercent""#,
-                &[org_id, clinic_ids, &patient_ids],
-            )
-            .await?;
-
-        let mut services_by_patient: HashMap<String, Vec<ServiceBillingRow>> = HashMap::new();
-        for row in service_rows {
-            let pid: String = row.get(0);
-            let item = ServiceBillingRow {
-                final_price: row.get(1),
-                status: row.get(2),
-                current_progress_percent: row.get(3),
-                collected_amount: row.get(4),
-                credit_allocated_amount: row.get(5),
-            };
-            services_by_patient.entry(pid).or_default().push(item);
-        }
-
-        let mut computed = HashMap::with_capacity(services_by_patient.len());
-        for (pid, rows) in services_by_patient {
-            computed.insert(pid, compute_patient_due_amount(&rows));
-        }
-        let standalone = load_standalone_invoice_due(db, org_id, clinic_ids, patient_ids).await?;
-        for (pid, due_cents) in standalone {
-            *computed.entry(pid).or_insert(0.0) += cents_to_f64(due_cents);
-        }
-        amount_due_by_patient = Some(computed);
-    }
-
-    Ok(amount_due_by_patient)
-}
-
 fn consent_label(consent: Option<&RawConsentRow>, now: OffsetDateTime) -> &'static str {
     let Some(item) = consent else {
         return "Needs renewal";
@@ -807,23 +707,6 @@ fn treatment_progress_score(statuses: &[String]) -> u32 {
         .sum();
 
     (total as f64 / statuses.len() as f64).round() as u32
-}
-
-fn compute_patient_due_amount(services: &[ServiceBillingRow]) -> f64 {
-    let mut minimum_due_amount = 0.0;
-    let mut paid_amount = 0.0;
-
-    for service in services {
-        if service.status != "CANCELLED" && service.current_progress_percent > 0.0 {
-            minimum_due_amount += service.final_price;
-        }
-        let collected = service.collected_amount.max(0.0);
-        let credit = service.credit_allocated_amount.max(0.0);
-        let applied = collected + credit;
-        paid_amount += applied.min(service.final_price);
-    }
-
-    (minimum_due_amount - paid_amount).max(0.0)
 }
 
 fn format_en_gb_vietnam_appointment(dt: OffsetDateTime) -> String {
@@ -892,34 +775,6 @@ mod tests {
             ]),
             60
         );
-    }
-
-    #[test]
-    fn compute_patient_due_amount_matches_billing_calculations() {
-        let rows = vec![
-            ServiceBillingRow {
-                final_price: 1_000_000.0,
-                status: "IN_PROGRESS".to_owned(),
-                current_progress_percent: 50.0,
-                collected_amount: 300_000.0,
-                credit_allocated_amount: 100_000.0,
-            },
-            ServiceBillingRow {
-                final_price: 500_000.0,
-                status: "PLANNED".to_owned(),
-                current_progress_percent: 0.0,
-                collected_amount: 200_000.0,
-                credit_allocated_amount: 0.0,
-            },
-            ServiceBillingRow {
-                final_price: 800_000.0,
-                status: "CANCELLED".to_owned(),
-                current_progress_percent: 50.0,
-                collected_amount: 0.0,
-                credit_allocated_amount: 0.0,
-            },
-        ];
-        assert!((compute_patient_due_amount(&rows) - 400_000.0).abs() < 0.001);
     }
 
     #[test]

@@ -1,18 +1,16 @@
 .settings-archive-row button {
   border: 1px solid var(--line);
-  border-radius: 8px;
   min-height: 34px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
   font-size: 13px;
-  font-weight: 850;
+  font-weight: 600;
   width: 100%;
 }
 
 .settings-provider-readiness {
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   gap: 10px;
   margin: 12px 0;
@@ -26,7 +24,7 @@
 
 .settings-provider-readiness-head span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .settings-provider-readiness-grid {
@@ -36,9 +34,8 @@
 
 .settings-provider-tile {
   align-items: center;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: flex;
   gap: 10px;
   justify-content: space-between;
@@ -53,14 +50,14 @@
 .settings-provider-tile span,
 .settings-provider-tile small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .settings-clinic-row label {
   color: var(--muted);
   display: grid;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
   gap: 4px;
 }
 
@@ -84,13 +81,12 @@
 .settings-clinic-row select,
 .settings-clinic-row button {
   border: 1px solid var(--line);
-  border-radius: 8px;
   min-height: 34px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 9px;
-  font-size: 12px;
-  font-weight: 850;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-chair-manager {
@@ -104,8 +100,8 @@
   display: flex;
   justify-content: space-between;
   list-style: none;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-chair-manager summary::-webkit-details-marker {
@@ -114,7 +110,7 @@
 
 .settings-chair-manager summary b {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .settings-chair-form,
@@ -138,7 +134,6 @@
   align-items: center;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
   grid-template-columns: minmax(120px, 1.1fr) minmax(110px, 1fr) minmax(98px, 0.85fr) auto auto;
   padding: 8px;
 }
@@ -162,8 +157,8 @@
 .settings-clinic-advanced summary {
   cursor: pointer;
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-clinic-advanced > div {
@@ -173,9 +168,8 @@
 }
 
 .settings-audit-list span {
-  border-left: 3px solid #8cc8b5;
-  border-radius: 7px;
-  background: #f7fbfa;
+  border-left: 3px solid var(--green);
+  background: var(--surface-muted);
   padding: 9px 10px;
 }
 
@@ -209,19 +203,17 @@
   margin: 14px 0;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f9fbfb;
+  background: var(--surface-muted);
 }
 
 .consent-actions button {
   border: 1px solid var(--line);
-  border-radius: 7px;
   min-height: 32px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .consent-actions button:disabled {
@@ -231,12 +223,12 @@
 
 .consent-actions span {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .appointment-requested {
-  border-left-color: #64748b;
+  border-left-color: var(--blue);
 }
 
 .appointment-confirmed {
@@ -244,11 +236,11 @@
 }
 
 .appointment-arrived {
-  border-left-color: #d97706;
+  border-left-color: var(--amber);
 }
 
 .appointment-in-chair {
-  border-left-color: #7c3aed;
+  border-left-color: var(--violet);
 }
 
 .appointment-completed {
@@ -257,52 +249,27 @@
 
 .appointment-no-show,
 .appointment-cancelled {
-  border-left-color: #be123c;
+  border-left-color: var(--rose);
   opacity: 0.86;
 }
 
 .appointment-warning {
   justify-self: start;
-  border-radius: 999px;
   background: var(--amber-soft);
-  color: #92400e;
+  color: var(--amber);
   padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .appointment-locked,
 .appointment-action-note {
   justify-self: start;
-  border-radius: 999px;
-  background: #f1f5f9;
-  color: #475569;
+  background: var(--surface-muted);
+  color: var(--blue);
   padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.appointment-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.appointment-actions button {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  min-height: 28px;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0 8px;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.appointment-actions .danger-link {
-  color: #be123c;
-  background: var(--rose-soft);
-  border-color: #fecdd3;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .table-row {
@@ -312,7 +279,6 @@
   width: 100%;
   min-height: 64px;
   border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--surface);
   padding: 10px;
   text-align: left;
@@ -333,7 +299,7 @@
 .table-row small,
 .table-row > span:not(:first-child) {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .patient-card {
@@ -352,14 +318,13 @@
   margin: 12px 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 8px;
   background: var(--line);
 }
 
 .patient-profile-strip > div,
 .patient-operation-strip > span {
   min-width: 0;
-  background: #fbfcfd;
+  background: var(--surface-muted);
   padding: 10px 12px;
 }
 
@@ -367,8 +332,8 @@
 .patient-operation-strip span span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
   margin-bottom: 3px;
 }
 
@@ -397,15 +362,14 @@
 
 .record-tile {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f9fbfb;
+  background: var(--surface-muted);
   padding: 12px;
 }
 
 .record-tile span {
   display: block;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   margin-bottom: 4px;
 }
 
@@ -422,7 +386,6 @@
 
 .patient-operation-strip {
   border: 1px solid var(--line);
-  border-radius: 8px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
@@ -459,17 +422,16 @@
   display: inline-flex;
   align-items: center;
   min-height: 28px;
-  border-radius: 999px;
-  background: #edf2f7;
-  color: #334155;
+  background: var(--surface-muted);
+  color: var(--blue);
   padding: 0 10px;
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .flag-list.clinical span:first-child {
   background: var(--rose-soft);
-  color: #be123c;
+  color: var(--rose);
 }
 
 .journey-odontogram-panel,
@@ -490,20 +452,19 @@
 .journey-detail-list div,
 .journey-timeline article:not(.chart-timeline-event) {
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f9fbfb;
+  background: var(--surface-muted);
   padding: 12px;
 }
 
 .journey-detail-list dt {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .journey-detail-list dd {
   margin: 4px 0 0;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .journey-timeline {
@@ -514,7 +475,7 @@
 .journey-timeline span,
 .journey-timeline small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .journey-timeline strong {
@@ -534,8 +495,8 @@
 
 .journey-timeline time {
   color: var(--muted);
-  font-size: 12px;
-  font-weight: 800;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .patient-chart-flow,

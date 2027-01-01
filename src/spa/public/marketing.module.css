@@ -1,20 +1,20 @@
 .publicShell {
-  --public-bg: #f5f7f2;
-  --public-ink: #15272a;
-  --public-muted: #526568;
-  --public-line: #cbd8d2;
-  --public-teal: #08766f;
-  --public-teal-dark: #075b57;
-  --public-coral: #d65c43;
+  --public-bg: var(--surface);
+  --public-ink: var(--ink);
+  --public-muted: var(--muted);
+  --public-line: var(--line);
+  --public-teal: var(--teal);
+  --public-teal-dark: var(--teal-strong);
+  --public-coral: var(--line-strong);
   background: var(--public-bg);
   color: var(--public-ink);
   min-height: 100vh;
 }
+.publicShell :is(h1, h2, h3) { font-weight: 800; line-height: 1.12; letter-spacing: -.045em; }
 
 .publicHeader {
   align-items: center;
-  background: rgba(245, 247, 242, 0.96);
-  border-bottom: 1px solid var(--public-line);
+  background: var(--surface);
   display: grid;
   grid-template-columns: auto 1fr auto;
   min-height: 68px;
@@ -26,15 +26,17 @@
 
 .wordmark {
   align-items: center;
-  color: var(--public-ink);
+  color: inherit;
   display: inline-flex;
-  font-size: 17px;
-  font-weight: 900;
+  font-size: 18px;
+  font-weight: 800;
   gap: 10px;
+  letter-spacing: -.03em;
   text-decoration: none;
 }
 
 .wordmark img {
+  border-radius: 10px;
   height: 34px;
   width: 34px;
 }
@@ -48,31 +50,32 @@
 .publicHeader nav a,
 .textLink {
   align-items: center;
-  color: var(--public-muted);
+  color: inherit;
   display: inline-flex;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 600;
   gap: 6px;
   text-decoration: none;
 }
 
 .publicHeader nav a:hover,
 .textLink:hover {
-  color: var(--public-teal);
+  text-decoration: underline;
+  text-underline-offset: 5px;
 }
 
 .headerCta,
 .primaryCta,
 .secondaryCta {
   align-items: center;
-  border-radius: 7px;
   display: inline-flex;
-  font-size: 14px;
-  font-weight: 900;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
   gap: 9px;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 16px;
+  min-height: 46px;
+  padding: 0 18px;
   text-decoration: none;
 }
 
@@ -98,22 +101,17 @@ button.primaryCta {
 }
 
 .secondaryCta {
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid var(--public-line);
+  background: var(--fill);
+  border: 0;
   color: var(--public-ink);
 }
 
 .secondaryCta:hover {
-  border-color: var(--public-teal);
-  color: var(--public-teal);
+  background: var(--fill-strong);
 }
 
 .hero {
-  background-color: #dce7e3;
-  background-image: url("/marketing/dashboard-hero.png?v=20260723");
-  background-position: center top;
-  background-repeat: no-repeat;
-  background-size: cover;
+  background-color: var(--surface-muted);
   display: flex;
   min-height: min(780px, calc(100vh - 68px));
   overflow: hidden;
@@ -121,7 +119,7 @@ button.primaryCta {
 }
 
 .hero::before {
-  background: rgba(245, 247, 242, 0.96);
+  background: var(--surface);
   content: "";
   inset: 0 48% 0 0;
   position: absolute;
@@ -138,11 +136,9 @@ button.primaryCta {
 
 .kicker {
   color: var(--public-teal);
-  font-size: 12px;
-  font-weight: 900;
-  letter-spacing: 0;
+  font-size: 14px;
+  font-weight: 600;
   margin: 0 0 14px;
-  text-transform: uppercase;
 }
 
 .hero h1 {
@@ -181,8 +177,8 @@ button.primaryCta {
   align-items: center;
   color: var(--public-muted);
   display: inline-flex;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 600;
   gap: 7px;
 }
 
@@ -199,9 +195,8 @@ button.primaryCta {
 }
 
 .heroCaption span {
-  font-size: 11px;
-  font-weight: 800;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .heroCaption strong {
@@ -210,8 +205,8 @@ button.primaryCta {
 
 .contextStrip {
   align-items: center;
-  background: #142a2d;
-  color: #dce9e5;
+  background: var(--ink);
+  color: var(--surface-muted);
   display: flex;
   flex-wrap: wrap;
   gap: 18px 36px;
@@ -225,7 +220,7 @@ button.primaryCta {
 }
 
 .contextStrip span {
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .workflowBand,
@@ -290,8 +285,8 @@ button.primaryCta {
   color: var(--public-coral);
   display: block;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 600;
   margin-bottom: 42px;
 }
 
@@ -327,15 +322,15 @@ button.primaryCta {
 }
 
 .terminalPreview {
-  background: #12262a;
-  border: 1px solid #2d4548;
-  color: #d9ebe7;
+  background: var(--ink);
+  border: 1px solid var(--line-strong);
+  color: var(--on-ink);
   min-width: 0;
 }
 
 .terminalPreview > div {
   align-items: center;
-  border-bottom: 1px solid #2d4548;
+  border-bottom: 1px solid var(--line-strong);
   display: flex;
   gap: 7px;
   min-height: 42px;
@@ -343,8 +338,7 @@ button.primaryCta {
 }
 
 .terminalPreview > div span {
-  background: #6d8587;
-  border-radius: 50%;
+  background: var(--muted);
   height: 8px;
   width: 8px;
 }
@@ -354,7 +348,7 @@ button.primaryCta {
 }
 
 .terminalPreview > div strong {
-  font-size: 11px;
+  font-size: 14px;
   margin-left: auto;
 }
 
@@ -368,13 +362,13 @@ button.primaryCta {
 .terminalPreview code,
 .docsArticle pre code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.8;
 }
 
 .opensourceBand {
   align-items: center;
-  background: #e7ece3;
+  background: var(--surface-muted);
   display: grid;
   gap: 42px;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 0.65fr);
@@ -393,8 +387,8 @@ button.primaryCta {
 
 .publicFooter {
   align-items: center;
-  background: #142a2d;
-  color: #c8d8d4;
+  background: var(--ink);
+  color: var(--surface-muted);
   display: grid;
   gap: 24px;
   grid-template-columns: auto 1fr auto;
@@ -407,7 +401,7 @@ button.primaryCta {
 }
 
 .publicFooter p {
-  font-size: 13px;
+  font-size: 15px;
   margin: 0;
   text-align: center;
 }
@@ -418,9 +412,9 @@ button.primaryCta {
 }
 
 .publicFooter a {
-  color: #c8d8d4;
-  font-size: 13px;
-  font-weight: 800;
+  color: var(--surface-muted);
+  font-size: 15px;
+  font-weight: 600;
   text-decoration: none;
 }
 
@@ -465,14 +459,14 @@ button.primaryCta {
   border-top: 1px solid var(--public-line);
   color: var(--public-muted);
   display: flex;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 600;
   gap: 9px;
   padding: 14px 0;
 }
 
 .setupForm {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--public-line);
   display: grid;
   gap: 18px;
@@ -487,15 +481,14 @@ button.primaryCta {
 .setupForm label {
   color: var(--public-muted);
   display: grid;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 600;
   gap: 7px;
 }
 
 .setupForm input {
-  background: #fff;
+  background: var(--surface);
   border: 1px solid var(--public-line);
-  border-radius: 6px;
   color: var(--public-ink);
   min-height: 44px;
   padding: 0 12px;
@@ -503,7 +496,7 @@ button.primaryCta {
 
 .setupForm input:focus {
   border-color: var(--public-teal);
-  outline: 3px solid rgba(8, 118, 111, 0.14);
+  outline: 2px solid var(--blue);
 }
 
 .setupFormRow {
@@ -532,7 +525,7 @@ button.primaryCta {
 }
 
 .demoSafety {
-  font-size: 12px !important;
+  font-size: 14px !important;
   max-width: 560px;
 }
 
@@ -549,21 +542,20 @@ button.primaryCta {
 
 .demoChecklist {
   align-self: center;
-  background: #142a2d;
+  background: var(--ink);
   color: #fff;
   padding: 32px;
 }
 
 .demoChecklist > strong {
   display: block;
-  font-size: 13px;
+  font-size: 15px;
   margin-bottom: 28px;
-  text-transform: uppercase;
 }
 
 .demoChecklist > div {
   align-items: center;
-  border-top: 1px solid #365054;
+  border-top: 1px solid var(--line-strong);
   display: grid;
   gap: 14px;
   grid-template-columns: 34px 1fr;
@@ -571,22 +563,22 @@ button.primaryCta {
 }
 
 .demoChecklist span {
-  color: #7fd0c6;
+  color: var(--on-ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .demoChecklist p {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 600;
   margin: 0;
 }
 
 .publicError {
-  background: #fff1ed;
+  background: var(--rose-soft);
   border-left: 4px solid var(--public-coral);
-  color: #8e301f !important;
-  font-weight: 800;
+  color: var(--rose) !important;
+  font-weight: 600;
   padding: 12px 14px !important;
 }
 
@@ -614,16 +606,15 @@ button.primaryCta {
 }
 
 .docsNav strong {
-  font-size: 12px;
+  font-size: 14px;
   margin-bottom: 8px;
-  text-transform: uppercase;
 }
 
 .docsNav a {
   border-left: 2px solid var(--public-line);
   color: var(--public-muted);
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 600;
   padding: 8px 12px;
   text-decoration: none;
 }
@@ -655,8 +646,8 @@ button.primaryCta {
   align-items: center;
   color: var(--public-ink);
   display: flex;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 600;
   gap: 9px;
   min-height: 72px;
   padding: 14px 18px;
@@ -687,11 +678,9 @@ button.primaryCta {
 
 .docsSectionLabel {
   color: var(--public-coral) !important;
-  font-size: 12px !important;
-  font-weight: 900;
-  letter-spacing: 0;
+  font-size: 14px !important;
+  font-weight: 600;
   margin: 0 0 7px;
-  text-transform: uppercase;
 }
 
 .docsArticle section h2 {
@@ -707,8 +696,8 @@ button.primaryCta {
 }
 
 .docsArticle pre {
-  background: #142a2d;
-  color: #d9ebe7;
+  background: var(--ink);
+  color: var(--on-ink);
   margin: 22px 0;
   max-width: 100%;
   overflow-x: auto;
@@ -770,7 +759,7 @@ button.primaryCta {
 
 .docsCallout {
   align-items: flex-start;
-  background: #edf8f5;
+  background: var(--surface-muted);
   border-left: 4px solid var(--public-teal);
   display: flex;
   gap: 13px;
@@ -779,7 +768,7 @@ button.primaryCta {
 }
 
 .docsCalloutWarning {
-  background: #fff5ed;
+  background: var(--amber-soft);
   border-color: var(--public-coral);
 }
 
@@ -827,8 +816,8 @@ button.primaryCta {
   background: var(--public-ink);
   color: #fff;
   display: inline-flex;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 600;
   height: 32px;
   justify-content: center;
   width: 32px;
@@ -842,9 +831,9 @@ button.primaryCta {
 }
 
 .downloadBody > span {
-  color: #637779;
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .downloadActions {
@@ -858,8 +847,8 @@ button.primaryCta {
   align-items: center;
   color: var(--public-teal);
   display: flex;
-  font-size: 13px;
-  font-weight: 900;
+  font-size: 15px;
+  font-weight: 600;
   gap: 7px;
   justify-content: space-between;
   text-decoration: none;
@@ -882,8 +871,8 @@ button.primaryCta {
   align-items: center;
   color: var(--public-teal);
   display: inline-flex;
-  font-size: 13px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 600;
   gap: 6px;
   justify-content: flex-start;
   text-decoration: none;
@@ -925,26 +914,24 @@ button.primaryCta {
 }
 
 .commandBlock {
-  border: 1px solid #274247;
+  border: 1px solid var(--line-strong);
   margin: 16px 0;
 }
 
 .commandBlock > div {
   align-items: center;
-  background: #0f2326;
-  border-bottom: 1px solid #274247;
-  color: #afc9c4;
+  background: var(--ink);
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--on-ink);
   display: flex;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 600;
   justify-content: space-between;
   min-height: 40px;
   padding: 5px 7px 5px 14px;
-  text-transform: uppercase;
 }
 
 .commandBlock pre {
-  border-radius: 0;
   margin: 0;
   padding: 20px;
 }
@@ -952,24 +939,23 @@ button.primaryCta {
 .publicShell :global(.docs-copy-command) {
   align-items: center;
   background: transparent;
-  border: 1px solid #3c595d;
-  color: #d9ebe7;
+  border: 1px solid var(--line-strong);
+  color: var(--on-ink);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
   gap: 6px;
   min-height: 30px;
   padding: 5px 8px;
-  text-transform: none;
 }
 
 .publicShell :global(.docs-copy-command:hover) {
-  background: #203b3f;
+  background: var(--ink-soft);
 }
 
 .expectedResult {
   align-items: flex-start;
-  background: #f3f8f6;
+  background: var(--surface-muted);
   display: flex;
   gap: 11px;
   margin: 14px 0;
@@ -984,7 +970,7 @@ button.primaryCta {
 
 .docsFinePrint {
   border-left: 2px solid var(--public-line);
-  font-size: 13px !important;
+  font-size: 15px !important;
   padding-left: 13px;
 }
 
@@ -1077,34 +1063,22 @@ button.primaryCta {
 }
 
 .commandTable strong {
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .commandTable code {
   color: var(--public-teal);
-  font-size: 13px;
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 
 .guideHero {
   align-items: flex-end;
-  background-image: url("/marketing/dashboard-hero.png?v=20260723");
-  background-position: center top;
-  background-repeat: no-repeat;
-  background-size: cover;
-  color: #fff;
+  background: var(--page);
+  color: var(--ink);
   display: flex;
-  min-height: 610px;
-  overflow: hidden;
-  padding: 80px max(24px, calc((100vw - 1240px) / 2));
+  padding: 72px max(24px, calc((100vw - 1240px) / 2)) 56px;
   position: relative;
-}
-
-.guideHero::before {
-  background: rgba(14, 33, 36, 0.76);
-  content: "";
-  inset: 0;
-  position: absolute;
 }
 
 .guideHero > div {
@@ -1114,19 +1088,19 @@ button.primaryCta {
 }
 
 .guideHero .kicker {
-  color: #7fd0c6;
+  color: var(--ink);
 }
 
 .guideHero h1 {
-  color: #fff;
-  font-size: 68px;
+  color: var(--ink);
+  font-size: clamp(42px, 6vw, 84px);
   line-height: 1;
   margin: 0;
   max-width: 720px;
 }
 
 .guideHero > div > p:not(.kicker) {
-  color: #d7e5e2;
+  color: var(--ink);
   font-size: 18px;
   line-height: 1.65;
   margin: 24px 0 30px;
@@ -1166,7 +1140,7 @@ button.primaryCta {
 
 .featureHeading > span {
   align-items: center;
-  background: #dcece8;
+  background: var(--surface-muted);
   color: var(--public-teal);
   display: inline-flex;
   height: 44px;
@@ -1176,10 +1150,9 @@ button.primaryCta {
 
 .featureHeading p {
   color: var(--public-coral);
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 600;
   margin: 0 0 8px;
-  text-transform: uppercase;
 }
 
 .featureHeading h2 {
@@ -1245,7 +1218,7 @@ button.primaryCta {
 
 .featureScreenshot figcaption {
   color: var(--public-muted);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.5;
   padding-top: 12px;
 }
@@ -1286,7 +1259,7 @@ button.primaryCta {
 
 .guideCallout {
   align-items: flex-start;
-  background: #e7ece3;
+  background: var(--surface-muted);
   display: flex;
   gap: 12px;
   margin-top: 24px;
@@ -1323,8 +1296,8 @@ button.primaryCta {
 .startSteps li > span {
   color: var(--public-coral);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .startSteps strong {

@@ -72,7 +72,8 @@ try {
         layoutFindings.push(...await inspectLayout(page));
         if (["mobile", "desktop"].includes(name)) {
           const preview = page.getByRole("tablist").locator("..");
-          await preview.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          // The floor plan can be taller than the screen, so its top is what has to clear the header.
+          await preview.evaluate(el => el.scrollIntoView({ block: "start", behavior: "instant" }));
           const top = await preview.evaluate(el => el.getBoundingClientRect().top);
           assert.ok(top >= await page.locator("header").evaluate(el => el.getBoundingClientRect().bottom), "Preview evidence must not be obscured by the sticky header");
           await preview.screenshot({ path: path.join(output, `${name}-chapter-${index + 1}.png`) });
@@ -184,6 +185,8 @@ async function inspectLayout(page) {
   const findings = await page.evaluate(() => {
     const root = document.querySelector("[data-landing-page]");
     const faults = [];
+    // What lies in a frame that scrolls sideways can be scrolled to; the frame itself has to fit.
+    const scrolls = el => { for (let outer = el.parentElement; outer && outer !== root; outer = outer.parentElement) if (/auto|scroll/.test(getComputedStyle(outer).overflowX)) return true; return false; };
     if (document.documentElement.scrollWidth > innerWidth + 1) faults.push("Document overflows horizontally");
     for (const img of root.querySelectorAll("img")) {
       if (!img.complete || !img.naturalWidth) faults.push(`Broken image: ${img.getAttribute("src")}`);
@@ -195,7 +198,7 @@ async function inspectLayout(page) {
     for (const el of root.querySelectorAll("*")) {
       if (!el.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) continue;
       const bounds = el.getBoundingClientRect();
-      if (bounds.width && (bounds.right > innerWidth + 1 || bounds.left < -1) && !el.matches('a[href="#noi-dung"]')) faults.push(`Out of bounds: ${el.tagName} ${el.textContent.slice(0, 45)}`);
+      if (bounds.width && (bounds.right > innerWidth + 1 || bounds.left < -1) && !scrolls(el) && !el.matches('a[href="#noi-dung"]')) faults.push(`Out of bounds: ${el.tagName} ${el.textContent.slice(0, 45)}`);
       const text = [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent.trim()).join("");
       if (!text) continue;
       const style = getComputedStyle(el);

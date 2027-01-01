@@ -1,10 +1,11 @@
 use crate::AppState;
-use crate::dates::{VIETNAM, iso_utc, vietnam_time};
+use crate::dates::{VIETNAM, age_in_years, iso_utc, vietnam_date_key, vietnam_time};
 use crate::db::to_utc_primitive;
 use crate::demo_clinics::demo_clinic_defaults;
 use crate::error::{ApiError, ApiResult};
 use crate::labels::appointment_status_label;
 use crate::permissions::{AppRole, ViewKey, has_any_role};
+use crate::routes::billing::due::load_amounts_due;
 use crate::session::AuthContext;
 use axum::Json;
 use axum::extract::{Query, State};
@@ -103,6 +104,8 @@ pub struct ScheduleAppointment {
     pub duration: u64,
     pub starts_at: String,
     pub ends_at: String,
+    #[serde(skip)]
+    vietnam_day: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -116,6 +119,19 @@ pub struct ScheduleWorkspace {
     pub providers: Vec<ScheduleProviderOption>,
     pub chairs: Vec<ScheduleChairOption>,
     pub appointments: Vec<ScheduleAppointment>,
+    /// What today's patients still owe, for people who may see money: the front desk collects it on the way out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub amount_due_by_patient: Option<HashMap<String, f64>>,
+    /// What to know before today's patients sit down, for people who may open their records.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cautions_by_patient: Option<HashMap<String, PatientCaution>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PatientCaution {
+    pub age: Option<u32>,
+    pub alerts: Vec<String>,
 }
 
 pub async fn schedule_workspace(
@@ -156,6 +172,21 @@ pub async fn schedule_workspace(
     let patients = load_patients(&scope).await?;
     let providers = load_providers(&scope).await?;
     let appointments = load_appointments(&scope).await?;
+    let here_today = if patient_id.is_none() {
+        patients_of_today(&appointments, now)
+    } else {
+        Vec::new()
+    };
+    let amount_due_by_patient = if patient_id.is_none() && auth.can_access_view(ViewKey::Billing) {
+        Some(load_amounts_due(&db, org_id, clinic_ids, &here_today).await?)
+    } else {
+        None
+    };
+    let cautions_by_patient = if patient_id.is_none() && auth.can_access_view(ViewKey::Patients) {
+        Some(load_cautions(&scope, &here_today, now).await?)
+    } else {
+        None
+    };
 
     let can_mutate =
         has_any_role(auth.session.role_context(), MUTABLE_SCHEDULE_ROLES) && !clinics.is_empty();
@@ -174,7 +205,22 @@ pub async fn schedule_workspace(
         providers,
         chairs,
         appointments,
+        amount_due_by_patient,
+        cautions_by_patient,
     }))
+}
+
+/// The people who come to the clinic today, once each.
+fn patients_of_today(appointments: &[ScheduleAppointment], now: OffsetDateTime) -> Vec<String> {
+    let today = vietnam_date_key(now);
+    let mut ids: Vec<String> = appointments
+        .iter()
+        .filter(|item| item.vietnam_day == today)
+        .map(|item| item.patient_id.clone())
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
 }
 
 /// Which records the screen shows.
@@ -313,6 +359,38 @@ async fn load_patients(scope: &Scope<'_>) -> ApiResult<Vec<SchedulePatientOption
             name: row.get(1),
             clinic_id: row.get(2),
             phone: row.get(3),
+        })
+        .collect())
+}
+
+/// Age and medical alerts of the given patients, within the clinics this person may enter.
+async fn load_cautions(
+    scope: &Scope<'_>,
+    patient_ids: &[String],
+    now: OffsetDateTime,
+) -> ApiResult<HashMap<String, PatientCaution>> {
+    let rows = scope
+        .db
+        .query(
+            r#"SELECT "id", "dateOfBirth", COALESCE("medicalAlerts", ARRAY[]::text[])
+               FROM "Patient"
+               WHERE "organizationId" = $1
+                 AND "clinicId" = ANY($2)
+                 AND "id" = ANY($3)"#,
+            &[scope.org_id, scope.clinic_ids, &patient_ids],
+        )
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let born: Option<PrimitiveDateTime> = row.get(1);
+            (
+                row.get(0),
+                PatientCaution {
+                    age: born.map(|date| age_in_years(date.assume_utc(), now)),
+                    alerts: row.get(2),
+                },
+            )
         })
         .collect())
 }
@@ -560,6 +638,7 @@ async fn load_appointments(scope: &Scope<'_>) -> ApiResult<Vec<ScheduleAppointme
                 duration: compute_duration_minutes(starts_at, ends_at),
                 starts_at: iso_utc(starts_at),
                 ends_at: iso_utc(ends_at),
+                vietnam_day: vietnam_date_key(starts_at),
             }
         })
         .collect())
@@ -665,6 +744,8 @@ mod tests {
             providers: Vec::new(),
             chairs: Vec::new(),
             appointments: Vec::new(),
+            amount_due_by_patient: None,
+            cautions_by_patient: None,
         };
         let value = serde_json::to_value(&ws).unwrap();
         assert_eq!(value["source"], "database");
@@ -675,5 +756,7 @@ mod tests {
         assert!(value["providers"].is_array());
         assert!(value["chairs"].is_array());
         assert!(value["appointments"].is_array());
+        assert!(value.get("amountDueByPatient").is_none());
+        assert!(value.get("cautionsByPatient").is_none());
     }
 }

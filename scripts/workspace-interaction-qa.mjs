@@ -42,7 +42,7 @@ async function visit(route, width = 1440) {
   await page.setViewportSize({ width, height: width < 600 ? 844 : 1000 });
   await page.goto('about:blank'); // A changed fragment alone would not reload the page.
   assert.equal((await page.goto(`${base}/${route}`)).status(), 200);
-  await page.locator('.story-topbar').waitFor();
+  await page.locator('.workspace-account > summary').waitFor();
   await settle();
 }
 const openChartTab = anchor => page.locator(`.record-section-nav a[href="#${anchor}"]`).click();
@@ -58,6 +58,7 @@ try {
     baseUrl: base, email: process.env.BROWSER_QA_EMAIL ?? 'owner@nhavista.vn',
     password: process.env.BROWSER_QA_PASSWORD ?? 'CodexSmoke2026!', evidencePath: `${output}/login`,
   });
+  await page.locator('.workspace-account > summary').click();
   await page.locator('.language-switch').getByRole('button', { name: 'VI', exact: true }).click();
 
   await check('Patient search supports ArrowDown, Enter, Escape and an associated listbox', async () => {
@@ -148,9 +149,10 @@ try {
     for (const width of [320, 390, 820]) {
       await visit('patients', width);
       const empty = page.locator('.patient-layout .patient-card');
-      const list = page.locator('.patient-layout .table-list');
+      const list = page.locator('.patient-layout .data-table').locator('..');
       await page.screenshot({ path: `${output}/patients-empty-${width}.png`, fullPage: true });
-      assert.ok((await empty.boundingBox()).height < 180, 'Unselected dossier should be an instruction, not a 520px empty panel');
+      assert.equal(await empty.isVisible(), false, 'With nobody chosen the list has the whole page');
+      assert.ok(await page.locator('.patient-layout .row-link').count() > 0);
       assert.ok(await list.evaluate(node => node.scrollHeight <= node.clientHeight + 2), 'Unselected mobile list must use document scrolling');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));
     }
@@ -169,6 +171,7 @@ try {
       await settle(restrictedPage);
       await restrictedPage.screenshot({ path: `${output}/storage-blocked.png` });
       assert.deepEqual(faults, [], 'Preferences are optional, not a requirement for patient work');
+      await restrictedPage.locator('.workspace-account > summary').click();
       await restrictedPage.locator('.language-switch').getByRole('button', { name: 'EN', exact: true }).click({ timeout: 12000 });
       assert.equal(await restrictedPage.locator('html').getAttribute('lang'), 'en');
       assert.deepEqual(faults, []);
@@ -187,7 +190,7 @@ try {
       await restrictedPage.goto(`${base}/patients`);
       await settle(restrictedPage);
       await restrictedPage.screenshot({ path: `${output}/session-storage-blocked.png` });
-      await restrictedPage.locator('.service-action-row button.primary-button').click({ timeout: 12000 });
+      await restrictedPage.locator('.directory-head button.primary-button').click({ timeout: 12000 });
       const form = restrictedPage.locator('dialog[open]');
       await form.locator('input[name=fullName]').click();
       await form.locator('input[name=fullName]').fill('UI storage audit - not submitted');

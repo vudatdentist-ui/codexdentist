@@ -58,8 +58,7 @@ export default function FeaturesPage() {
 
       <section className={styles.guideHero}>
         <div>
-          <p className={styles.kicker}>Product guide</p>
-          <h1>Tính năng và hướng dẫn sử dụng</h1>
+                    <h1>Tính năng và hướng dẫn sử dụng</h1>
           <p>
             Đi từ lịch hẹn đến điều trị, thanh toán và chăm sóc sau khám trong một
             luồng dữ liệu thống nhất.
@@ -88,7 +87,6 @@ export default function FeaturesPage() {
           <section id="tong-quan" className={styles.featureSection}>
             <FeatureHeading
               icon={BarChart3}
-              eyebrow="Điều hành"
               title="Dashboard và báo cáo"
               copy="Một màn hình theo dõi lịch hẹn, hiệu suất ghế, dòng tiền, công việc và các tín hiệu cần xử lý."
             />
@@ -115,7 +113,6 @@ export default function FeaturesPage() {
           <section id="lich-hen" className={styles.featureSection}>
             <FeatureHeading
               icon={CalendarDays}
-              eyebrow="Tiếp đón"
               title="Lịch hẹn và vận hành ghế"
               copy="Sắp lịch theo bác sĩ, phòng khám và ghế điều trị; theo dõi bệnh nhân từ xác nhận đến hoàn tất."
             />
@@ -142,7 +139,6 @@ export default function FeaturesPage() {
           <section id="benh-nhan" className={styles.featureSection}>
             <FeatureHeading
               icon={HeartPulse}
-              eyebrow="Bệnh án"
               title="Hồ sơ bệnh nhân và hành trình điều trị"
               copy="Thông tin hành chính, lịch sử khám, odontogram, kế hoạch, tiến độ, chứng từ và ghi chú nằm trong cùng hồ sơ."
             />
@@ -163,7 +159,6 @@ export default function FeaturesPage() {
           <section id="lam-sang" className={styles.featureSection}>
             <FeatureHeading
               icon={Stethoscope}
-              eyebrow="Lâm sàng"
               title="Dịch vụ, đơn thuốc và biểu mẫu"
               copy="Chuẩn hóa danh mục điều trị, toa thuốc và tài liệu chuyên môn để đội ngũ dùng cùng một quy trình."
             />
@@ -190,7 +185,6 @@ export default function FeaturesPage() {
           <section id="thanh-toan" className={styles.featureSection}>
             <FeatureHeading
               icon={CreditCard}
-              eyebrow="Tài chính"
               title="Thanh toán, hóa đơn và kế toán"
               copy="Theo dõi tiền phải thu, tiền đã nhận, phân bổ theo dịch vụ và chi phí vận hành theo từng chi nhánh."
             />
@@ -217,7 +211,6 @@ export default function FeaturesPage() {
           <section id="kho" className={styles.featureSection}>
             <FeatureHeading
               icon={Boxes}
-              eyebrow="Vật tư"
               title="Kho, thuốc và thiết bị"
               copy="Quản lý vật tư tiêu hao, dụng cụ, thiết bị, thuốc, lô hàng, hạn dùng và biến động tồn."
             />
@@ -238,7 +231,6 @@ export default function FeaturesPage() {
           <section id="nhan-su" className={styles.featureSection}>
             <FeatureHeading
               icon={UsersRound}
-              eyebrow="Tổ chức"
               title="Nhân sự và phân quyền nhiều vai trò"
               copy="Một nhân sự có thể vừa là bác sĩ, vừa quản lý phòng khám hoặc chủ hệ thống, với phạm vi quyền riêng cho từng chi nhánh."
             />
@@ -259,7 +251,6 @@ export default function FeaturesPage() {
           <section id="cskh" className={styles.featureSection}>
             <FeatureHeading
               icon={MessageSquareText}
-              eyebrow="Kết nối"
               title="CSKH, ứng dụng bệnh nhân và ứng dụng nhân viên"
               copy="Theo dõi recall, công việc nội bộ và cung cấp màn hình chuyên biệt cho bệnh nhân hoặc nhân viên."
             />
@@ -279,7 +270,6 @@ export default function FeaturesPage() {
           <section id="bat-dau" className={styles.featureSection}>
             <FeatureHeading
               icon={Settings2}
-              eyebrow="Quick start"
               title="Bắt đầu vận hành phòng khám"
               copy="Thiết lập theo thứ tự dưới đây để các module dùng chung đúng dữ liệu ngay từ đầu."
             />
@@ -308,17 +298,15 @@ export default function FeaturesPage() {
 
 type FeatureHeadingProps = {
   icon: typeof CalendarDays;
-  eyebrow: string;
   title: string;
   copy: string;
 };
 
-function FeatureHeading({ icon: Icon, eyebrow, title, copy }: FeatureHeadingProps) {
+function FeatureHeading({ icon: Icon, title, copy }: FeatureHeadingProps) {
   return (
     <header className={styles.featureHeading}>
       <span><Icon size={22} /></span>
       <div>
-        <p>{eyebrow}</p>
         <h2>{title}</h2>
         <div>{copy}</div>
       </div>

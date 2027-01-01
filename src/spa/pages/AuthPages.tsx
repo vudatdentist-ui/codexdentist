@@ -247,7 +247,7 @@ export function SpaSignupPage() {
         <Link className={signupStyles.brand} href="/" aria-label="Codexdentist - Trang chủ">
           <img src="/icons/codexmed-icon.svg" width="34" height="34" alt="" />
           <span>
-            codexdentist<span>.</span>
+            Codexdentist
           </span>
         </Link>
         <Link className={signupStyles.loginLink} href="/login">

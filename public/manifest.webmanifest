@@ -5,8 +5,8 @@
   "start_url": "/employee-app",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f4ee",
-  "theme_color": "#234936",
+  "background_color": "#dce6de",
+  "theme_color": "#24423b",
   "orientation": "portrait",
   "categories": ["health", "medical", "productivity"],
   "icons": [

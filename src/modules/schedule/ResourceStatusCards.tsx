@@ -25,25 +25,17 @@ export function ChairStatusCard({
         <span>{isBusy ? labels.busy : labels.ready}</span>
       </div>
       {appointment ? (
-        <small>{appointment.patient} · {appointment.provider}</small>
+        <small>{appointment.patient}, {appointment.provider}</small>
       ) : null}
       {canMutate ? (
         <div className="status-toggle-actions">
           <ChairOperationalStatusForm
             appointment={appointment}
             chair={chair}
-            label={labels.busyAction}
+            label={!isBusy ? labels.setBusy : labels.setReady}
             patientId={appointment?.patientId}
             scheduleContext={scheduleContext}
-            status="BUSY"
-          />
-          <ChairOperationalStatusForm
-            appointment={appointment}
-            chair={chair}
-            label={appointment ? labels.chairReady : labels.readyAction}
-            patientId={appointment?.patientId}
-            scheduleContext={scheduleContext}
-            status="READY"
+            status={isBusy ? "READY" : "BUSY"}
           />
         </div>
       ) : null}
@@ -99,22 +91,15 @@ export function ProviderStatusCard({
         <strong>{provider.name}</strong>
         <span>{busy ? labels.busy : labels.ready}</span>
       </div>
-      <small>{appointment ? appointment.patient : provider.role}</small>
+      {appointment ? <small>{appointment.patient}</small> : null}
       {canMutate ? (
         <div className="status-toggle-actions">
           <ProviderOperationalStatusForm
-            label={labels.busyAction}
+            label={busy ? labels.setReady : labels.setBusy}
             patientId={appointment?.patientId}
             provider={provider}
             scheduleContext={scheduleContext}
-            status="BUSY"
-          />
-          <ProviderOperationalStatusForm
-            label={labels.readyAction}
-            patientId={appointment?.patientId}
-            provider={provider}
-            scheduleContext={scheduleContext}
-            status="READY"
+            status={busy ? "READY" : "BUSY"}
           />
         </div>
       ) : null}

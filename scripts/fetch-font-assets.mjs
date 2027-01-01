@@ -4,29 +4,29 @@ import { fileURLToPath } from "node:url";
 
 const assets = [
   {
-    file: "be-vietnam-pro-400.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVPSTAyLFyeg_IDWvOJmVES_Eww.ttf",
-    sha256: "4ad53eac036092be79a34b5fa0aa32d0ebb3c7e5df4bc058764f5614fbf148a0",
+    file: "manrope-400.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk79FO_F.ttf",
+    sha256: "ed335894f8d954263675f7e457bf657374d8b7be629be4dc43aef97c309ad3ae",
   },
   {
-    file: "be-vietnam-pro-500.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HTEJl8y.ttf",
-    sha256: "557a1c42a7f8eb83f84255d475017b1235c1101b899367f974a1cbfa19cd7c3d",
+    file: "manrope-500.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk7PFO_F.ttf",
+    sha256: "437dc9f921739a6893128fa4dfc299424951148475815a9a213a46457878c42b",
   },
   {
-    file: "be-vietnam-pro-600.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HToIV8y.ttf",
-    sha256: "cbf437bf71c8536a7aaed632dce2583ea5ec97c07efffc625c31991d1027ba3b",
+    file: "manrope-600.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk4jE-_F.ttf",
+    sha256: "68ed4be49ec7d32f07b42f9232dc01ca1df7a77be1d9b0731aac74db58235f34",
   },
   {
-    file: "be-vietnam-pro-700.ttf",
-    url: "https://fonts.gstatic.com/s/bevietnampro/v12/QdVMSTAyLFyeg_IDWvOJmVES_HSMIF8y.ttf",
-    sha256: "aef76cd15b8c9faa1ff21951bb71963a774aa381526c557e5a52f38d430c4650",
+    file: "manrope-700.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk4aE-_F.ttf",
+    sha256: "ea1f264039fed13fd36e6d6f49fcae4fe7007def02cf2972b5c7f6d6f1349d06",
   },
   {
-    file: "noto-serif-400.ttf",
-    url: "https://fonts.gstatic.com/s/notoserif/v33/ga6iaw1J5X9T9RW6j9bNVls-hfgvz8JcMofYTa32J4wsL2JAlAhZqFCjwA.ttf",
-    sha256: "5473d2e43bdd018ee124a4addba8091fd0a29894b121cbb741023af6549662b6",
+    file: "manrope-800.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk59E-_F.ttf",
+    sha256: "a8291b05b2732801abdbbb6d06866c57431c3b990638462423e692151b5e0895",
   },
 ];
 

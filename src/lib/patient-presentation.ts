@@ -14,21 +14,9 @@ export function stableNumberFromText(value: string, max: number) {
   return hash + 1;
 }
 
+/** The code the clinic gave this patient. It is never worked out from the record's id: a made-up code belongs to nobody. */
 export function patientCodeFor(patient: Pick<Patient, "id" | "patientCode"> | null | undefined) {
-  if (!patient) {
-    return "PT000000";
-  }
-
-  if (patient.patientCode) {
-    return patient.patientCode;
-  }
-
-  const numericId = patient.id.match(/\d+/g)?.join("");
-  const sequence = numericId
-    ? Number(numericId.slice(-6))
-    : stableNumberFromText(patient.id, 999999);
-
-  return `PT${padCodeNumber(sequence || 0, 6)}`;
+  return patient?.patientCode ?? "";
 }
 
 export function patientClassCodeFor(patient: Pick<Patient, "age" | "flags">) {

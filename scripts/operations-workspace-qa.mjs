@@ -32,7 +32,7 @@ async function check(name, run) {
 }
 async function visit(route) {
   assert.equal((await page.goto(`${base}/${route}`, { waitUntil: "networkidle" })).status(), 200);
-  await page.locator(".story-topbar").waitFor();
+  await page.locator(".workspace-account > summary").waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
 async function choosePatient() {
