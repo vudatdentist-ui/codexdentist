@@ -932,54 +932,6 @@ a:focus-visible {
     margin-left: 0;
   }
 
-  .odontogram-stage-switcher {
-    align-items: stretch;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .odontogram-stage-step {
-    display: block;
-  }
-
-  .odontogram-stage-step > svg {
-    display: none;
-  }
-
-  .odontogram-stage-step button {
-    height: 100%;
-    line-height: 1.2;
-    padding: 7px 5px;
-  }
-
-  .odontogram-stage-context,
-  .odontogram-stage-actions,
-  .odontogram-stage-difference {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .odontogram-stage-actions,
-  .odontogram-stage-difference {
-    width: 100%;
-  }
-
-  .odontogram-stage-actions {
-    position: relative;
-  }
-
-  .odontogram-stage-reset-menu {
-    align-self: flex-end;
-    position: static;
-  }
-
-  .odontogram-stage-reset-popover {
-    top: 100%;
-  }
-
-  .odontogram-stage-difference > span {
-    text-align: left;
-  }
 
   .schedule-table {
     overflow-x: visible;

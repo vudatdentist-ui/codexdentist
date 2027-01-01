@@ -48,38 +48,37 @@
   .app-shell .billing-balance-form { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The pinned odontogram's 1040px split leaves too little room for 16 teeth
-   beside a 300px inspector. Size the integration by its actual host, not the
-   viewport. Prefix selectors deliberately exclude CSS-module build hashes. */
-.patient-odontogram-editor { container: patient-chart / inline-size; }
-.app-shell .patient-odontogram-editor > main {
-  --od-bg: var(--surface-muted);
-  --od-surface: var(--surface);
-  --od-ink: var(--ink);
-  --od-muted: var(--muted);
-  --od-line: var(--line);
-  --od-line-strong: var(--line-strong);
-  --od-accent: var(--teal);
-  font-family: var(--font-body), system-ui, sans-serif;
+/* The chart library draws the mouth, its symbols beside it; the page only names the colours and the type. Prefix
+   selectors deliberately exclude CSS-module build hashes. */
+.patient-odontogram-editor { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 16px; }
+.patient-odontogram-editor > * { grid-column: 1 / -1; min-width: 0; }
+.patient-odontogram-editor > .odontogram-stage-switcher { grid-column: 1; }
+.patient-odontogram-editor > .patient-odontogram-save-state { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+.patient-odontogram-editor > .odontogram-stage-context { grid-column: 3; grid-row: 1; }
+.patient-odontogram-editor, .public-odontogram {
+  --odontogram-ink: var(--ink); --odontogram-page: var(--surface); --odontogram-paper: var(--surface); --odontogram-tint: var(--surface-tint); --odontogram-fill: var(--soft); --odontogram-radius: 8px;
+  --odontogram-line: var(--line); --odontogram-rule: var(--line-strong); --odontogram-accent: var(--teal); --odontogram-focus: var(--blue);
+  --odontogram-mouth: #eef2f2; --odontogram-on-mouth: var(--ink); --odontogram-gum: #f2cbc2; --odontogram-gum-line: #dfa399; --odontogram-bad: #c0361f; --odontogram-plan-soft: var(--amber-soft);
+  /* The symbols stop below the record header, which stays in view. */
+  --odontogram-top: 120px;
 }
-.patient-odontogram-editor [class*="_chartPanel_"] { overflow-x: auto; }
-.patient-odontogram-editor [class*="_inspectorHeading_"] h2 { font-size: 22px; line-height: 1.5; }
-@container patient-chart (max-width: 1200px) {
-  .patient-odontogram-editor [class*="_workspace_"] { grid-template-columns: minmax(0, 1fr); }
-  .patient-odontogram-editor [class*="_inspector_"] {
-    display: grid; grid-template-columns: minmax(170px, .7fr) minmax(0, 1.3fr);
-    gap: 24px; align-items: start; border-left: 0; border-top: 1px solid var(--line);
-  }
-  .patient-odontogram-editor [class*="_inspectorHeading_"] { grid-column: 1; grid-row: 1; display: block; }
-  .patient-odontogram-editor :is([class*="_focusTooth_"], [class*="_multiSelectionSummary_"]) { grid-column: 1; grid-row: 2; min-width: 0; margin: 0; }
-  .patient-odontogram-editor [class*="_clinicalMarkers_"] { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0; border-top: 0; }
-  .patient-odontogram-editor [class*="_clinicalMarkerGrid_"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .patient-odontogram-editor [class*="_inspectorActions_"] { grid-column: 1 / -1; grid-row: 3; margin: 0; }
-}
-@container patient-chart (max-width: 700px) {
-  .patient-odontogram-editor [class*="_inspector_"] { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-  .patient-odontogram-editor [class*="_inspector_"] > div { grid-column: 1; grid-row: auto; }
-  .patient-odontogram-editor [class*="_clinicalMarkerGrid_"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The form below the mouth is as wide as the mouth, not as the page, so it wraps instead of running under the symbols. */
+.patient-odontogram-editor .odontogram-planner { display: flex; flex-wrap: wrap; }
+.patient-odontogram-editor .odontogram-planner label { flex: 1 1 180px; min-width: 0; }
+.patient-odontogram-editor .odontogram-planner label:has(select) { flex: 2 1 260px; }
+.app-shell .patient-odontogram-editor [data-odontogram] :is(button, select) { min-height: 38px; }
+.patient-odontogram-editor [class*="_toolbarStats_"] strong { font-weight: 700; }
+/* The five groups of symbols keep one line beside the mouth. */
+.patient-odontogram-editor [data-odontogram] [class*="_tabs_"] button { padding-inline: 5px; }
+.patient-odontogram-editor [class*="_assessmentNote_"] :is(span, small, textarea) { color: var(--ink); font-size: 14px; }
+/* The same mouth on its own public page. */
+.public-odontogram { display: block; --odontogram-top: 0px; min-height: 100dvh; overflow-x: clip; background: var(--surface); color: var(--ink); }
+.public-odontogram [class*="_standalone_"] { background: none; }
+@media (max-width: 760px) {
+  .patient-odontogram-editor { grid-template-columns: minmax(0, 1fr) auto; }
+  .patient-odontogram-editor > .odontogram-stage-switcher { grid-column: 1 / -1; }
+  .patient-odontogram-editor > .patient-odontogram-save-state { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+  .patient-odontogram-editor > .odontogram-stage-context { grid-column: 2; grid-row: auto; }
 }
 
 /* One record header across profile, chart and billing. */

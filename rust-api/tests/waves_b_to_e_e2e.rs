@@ -316,17 +316,6 @@ async fn all_waves_b_to_e_workspaces_rbac_and_security_boundaries() {
         );
     }
 
-    let bad_svg = send_req(
-        &app,
-        Method::GET,
-        "/api/v1/odontogram-assets/..%2F..%2Fetc%2Fpasswd",
-        None,
-        None,
-        None,
-    )
-    .await;
-    assert_eq!(bad_svg.status(), StatusCode::NOT_FOUND);
-
     // 9. Wave E: Forgot-password never enumerates accounts.
     let forgot_resp = send_req(
         &app,

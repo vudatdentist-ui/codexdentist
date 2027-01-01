@@ -4489,29 +4489,6 @@ paths:
           $ref: "#/components/responses/ErrorResponse"
         "403":
           $ref: "#/components/responses/ErrorResponse"
-  /api/v1/odontogram-assets/{fileName}:
-    get:
-      operationId: get_odontogram_assets_fileName
-      tags: [routes]
-      summary: "GET /api/odontogram-assets/{fileName}"
-      parameters:
-        - name: fileName
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        "200":
-          description: "Binary or file export response"
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "401":
-          $ref: "#/components/responses/ErrorResponse"
-        "403":
-          $ref: "#/components/responses/ErrorResponse"
   /api/v1/patient-files/{fileId}:
     get:
       operationId: get_patient_files_fileId

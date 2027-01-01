@@ -7,6 +7,8 @@ import type {
 } from "codexdentist-odontogram";
 
 const MAX_SNAPSHOT_BYTES = 64 * 1024;
+// Six sites around a tooth, five readings at each, and what is said of the tooth as a whole.
+const MAX_ENTRY_ATTRIBUTES = 36;
 
 const adultUpperTeeth = [
   "18", "17", "16", "15", "14", "13", "12", "11",
@@ -329,7 +331,7 @@ function normalizeEntryAttributes(
   if (value === undefined) {
     return undefined;
   }
-  if (!isRecord(value) || Object.keys(value).length > 12) {
+  if (!isRecord(value) || Object.keys(value).length > MAX_ENTRY_ATTRIBUTES) {
     throw new OdontogramValidationError("Invalid odontogram attributes.");
   }
 

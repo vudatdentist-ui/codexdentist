@@ -56,7 +56,6 @@
     "prisma:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:seed:schedule": "node scripts/seed-schedule-demo.mjs",
-    "odontogram:assets": "codexdentist-odontogram-assets public/odontogram-assets",
     "browser:landing": "node scripts/landing-page-qa.mjs",
     "test:workspace": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --experimental-loader ./scripts/ts-alias-loader.mjs --test scripts/workspace-story.test.mjs scripts/workspace-controls.test.mjs scripts/schedule-grid.test.mjs scripts/patient-workspace.test.mjs scripts/patient-keyboard.test.mjs scripts/action-notices.test.mjs",
     "test:p1-core": "node scripts/p1-core-e2e.mjs",
@@ -69,13 +68,13 @@
     "contracts:verify": "node scripts/verify-contracts.mjs",
     "test:disposable-restore": "node scripts/disposable-postgres-restore-smoke.mjs",
     "dev:spa": "vite",
-    "build:spa": "npm run fonts:assets && codexdentist-odontogram-assets public/odontogram-assets && vite build && node scripts/prerender-pages.mjs",
+    "build:spa": "npm run fonts:assets && vite build && node scripts/prerender-pages.mjs",
     "test:ai-native": "node --test scripts/ai-native.test.cjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
-    "codexdentist-odontogram": "https://github.com/vudatdentist-ui/Odontogram/releases/download/v0.8.3/codexdentist-odontogram-0.8.3.tgz",
+    "codexdentist-odontogram": "file:vendor/codexdentist-odontogram-1.0.0.tgz",
     "lucide-react": "1.85.0",
     "nodemailer": "10.6.2",
     "pg": "8.23.1",
@@ -103,8 +102,8 @@
   },
   "overrides": {
     "effect": "3.22.1",
-    "glob": "14.0.7",
-    "minimatch": "11.0.10",
+    "glob": "15.0.21",
+    "minimatch": "11.0.33",
     "fast-uri": "4.2.3",
     "postcss": "8.5.28",
     "valibot": "1.4.2",
@@ -117,7 +116,7 @@
       "uuid": "11.1.1"
     },
     "@capacitor/cli": {
-      "tar": "8.0.2"
+      "tar": "8.2.4"
     }
   }
 }

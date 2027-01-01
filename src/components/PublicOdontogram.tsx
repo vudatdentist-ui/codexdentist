@@ -33,11 +33,12 @@ export function PublicOdontogram() {
   }
 
   return (
-    <StagedOdontogram
-      assetBaseUrl="/api/odontogram-assets"
-      defaultStages={initialStages}
-      onStagesChange={persistStageChange}
-    />
+    <div className="patient-odontogram-editor public-odontogram">
+      <StagedOdontogram
+        defaultStages={initialStages}
+        onStagesChange={persistStageChange}
+      />
+    </div>
   );
 }
 

@@ -2,7 +2,7 @@ import {
   Odontogram,
   type OdontogramData,
 } from "codexdentist-odontogram";
-import { ChevronRight, Copy, Ellipsis, Trash2 } from "lucide-react";
+import { Copy, Ellipsis, Trash2 } from "lucide-react";
 import {
   type ReactNode,
   useCallback,
@@ -16,6 +16,7 @@ import {
   savePatientOdontogramAction,
 } from "@/spa/actions/journey-odontogram";
 import type { Language } from "@/components/AppLanguage";
+import { sameOdontogram, sameOdontogramPart } from "@/lib/odontogram-compare";
 import {
   odontogramStages,
   type PatientOdontogramStage,
@@ -95,6 +96,7 @@ const copyLabels: Record<
 
 export function PatientOdontogramEditor({
   canEdit,
+  initialDentition,
   chartFooter,
   initialOdontogram,
   language,
@@ -103,6 +105,8 @@ export function PatientOdontogramEditor({
   selectedTeeth,
 }: {
   canEdit: boolean;
+  /** Which teeth to open with; left out, the chart decides from what is recorded. */
+  initialDentition?: "primary" | "mixed" | undefined;
   chartFooter?: ReactNode;
   initialOdontogram: PatientOdontogramSummary | null;
   language: Language;
@@ -116,6 +120,8 @@ export function PatientOdontogramEditor({
   const [stageRecords, setStageRecords] = useState<StageRecords>(() =>
     recordsFromSummary(initialOdontogram),
   );
+  const stageRecordsRef = useRef(stageRecords);
+  stageRecordsRef.current = stageRecords;
   const [saveStates, setSaveStates] = useState<StageSaveStates>(() =>
     saveStatesFromSummary(initialOdontogram),
   );
@@ -199,7 +205,7 @@ export function PatientOdontogramEditor({
 
           if (!result.ok) {
             setStageSaveState(setSaveStates, stage, "error");
-            setStageMessage(setSaveMessages, stage, result.message);
+            setStageMessage(setSaveMessages, stage, refusalText(result, languageRef.current));
             return;
           }
 
@@ -282,6 +288,10 @@ export function PatientOdontogramEditor({
       }
 
       const stage = activeStageRef.current;
+      // The chart also reports what it was just given to show. Looking at a record is not an edit:
+      // saving it would add a version nobody made and turn away the next person who has it open.
+      const recorded = stageRecordsRef.current[stage];
+      if (!latestEdits.current[stage] && recorded && sameOdontogram(recorded.snapshot, data)) return;
       latestEdits.current[stage] = data;
       setStageSaveState(setSaveStates, stage, "pending");
       setStageMessage(setSaveMessages, stage, "");
@@ -487,11 +497,8 @@ export function PatientOdontogramEditor({
             CURRENT: "error",
             EXPECTED: "error",
           });
-          setSaveMessages({
-            INITIAL: result.message,
-            CURRENT: result.message,
-            EXPECTED: result.message,
-          });
+          const message = refusalText(result, languageRef.current);
+          setSaveMessages({ INITIAL: message, CURRENT: message, EXPECTED: message });
           return;
         }
 
@@ -548,9 +555,8 @@ export function PatientOdontogramEditor({
             : "Treatment odontogram stages"
         }
       >
-        {odontogramStages.map((stage, index) => (
+        {odontogramStages.map((stage) => (
           <div className="odontogram-stage-step" key={stage}>
-            {index > 0 ? <ChevronRight aria-hidden="true" size={16} /> : null}
             <button
               aria-selected={activeStage === stage}
               className={activeStage === stage ? "active" : undefined}
@@ -558,9 +564,9 @@ export function PatientOdontogramEditor({
               disabled={stage !== "INITIAL" && !hasInitialStage}
               onClick={() => switchStage(stage)}
               role="tab"
+              title={stageDescriptions[language][stage]}
               type="button"
             >
-              <span>{index + 1}</span>
               {stageLabels[language][stage]}
             </button>
           </div>
@@ -568,10 +574,6 @@ export function PatientOdontogramEditor({
       </div>
 
       <div className="odontogram-stage-context" data-stage={activeStage.toLowerCase()}>
-        <div>
-          <strong>{stageLabels[language][activeStage]}</strong>
-          <span>{stageDescriptions[language][activeStage]}</span>
-        </div>
         <div className="odontogram-stage-actions">
           {activeStage !== "INITIAL" && previousSnapshot ? (
             <div className="odontogram-stage-difference">
@@ -643,11 +645,12 @@ export function PatientOdontogramEditor({
       </div>
 
       <Odontogram
-        assetBaseUrl="/api/odontogram-assets"
         chartFooter={chartFooter}
         defaultValue={activeSnapshot}
         embedded
+        english={language === "en"}
         hideResetAction
+        initialDentition={initialDentition}
         key={`${patientId}:${activeStage}:${chartVersions[activeStage]}`}
         onChange={handleChange}
         onSelectionChange={onSelectionChange}
@@ -723,6 +726,12 @@ function setStageMessage(
   setter((current) => ({ ...current, [stage]: message }));
 }
 
+function refusalText(result: { code: string; message: string }, language: Language) {
+  return language === "vi" && result.code === "CONFLICT"
+    ? "Người khác vừa cập nhật sơ đồ răng này. Vui lòng tải lại hồ sơ."
+    : result.message;
+}
+
 function formatSavedAt(value: string, language: Language) {
   return new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", {
     dateStyle: "short",
@@ -753,7 +762,7 @@ function compareSnapshots(
     const previousEntry = previousEntries.get(entryId);
     const currentEntry = currentEntries.get(entryId);
     if (
-      JSON.stringify(previousEntry) !== JSON.stringify(currentEntry)
+      !sameOdontogramPart(previousEntry, currentEntry)
     ) {
       for (const tooth of [
         ...(previousEntry?.target.teeth ?? []),
@@ -766,8 +775,7 @@ function compareSnapshots(
 
   return {
     archChanged:
-      JSON.stringify(previous.generalAssessment) !==
-      JSON.stringify(current.generalAssessment),
+      !sameOdontogramPart(previous.generalAssessment, current.generalAssessment),
     teeth: [...changed].sort((left, right) =>
       left.localeCompare(right, "en", { numeric: true }),
     ),

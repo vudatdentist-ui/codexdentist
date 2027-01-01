@@ -90,10 +90,6 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/actions/app/logoutAction", post(routes::auth::logout))
         .route(
-            "/odontogram-assets/{fileName}",
-            get(routes::media::odontogram::odontogram_asset),
-        )
-        .route(
             "/workspaces/dashboard",
             get(routes::dashboard::workspace::dashboard),
         )
@@ -891,10 +887,6 @@ pub fn build_router(state: AppState) -> Router {
             "/sterilization/instruments",
             get(routes::sterilization::instruments::list_sterilization_instruments)
                 .post(routes::sterilization::instruments::create_sterilization_instrument),
-        )
-        .route(
-            "/odontogram-assets/{fileName}",
-            get(routes::media::odontogram::odontogram_asset),
         )
         .fallback(api_not_found)
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))

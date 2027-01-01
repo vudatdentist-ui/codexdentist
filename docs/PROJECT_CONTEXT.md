@@ -197,6 +197,12 @@ tables, empty states, tabs and dialogs from its entry point, and their look live
 `src/styles/components.css`; add a missing component there instead of styling a new one
 inside a screen.
 
+The tooth chart is our own library (`vudatdentist-ui/Odontogram`), packed in `vendor/`: it draws every tooth and symbol
+as SVG, so there are no pictures to serve, and takes its colours from `--odontogram-*` in `care-record.css`. Its
+catalogue of findings, their choices and what contradicts what live in the library; Rust checks shape and size, not
+vocabulary, so a new symbol needs no migration. Opening a chart must never save it. To change the chart, change the
+library, bump its version, replace the file in `vendor/` and run `npm install`.
+
 `src/workspaces/patients/PatientRecordHeader.tsx` is the one header for a patient's record on `/patients`, `/journey`,
 `/billing`, and on `/pharmacy` and `/forms` when opened with a `patientId`: name, medical alerts and amount due stay
 in view above the section tabs. The menu therefore has one patient entry (`menuViewFor` in `workspace-story.ts`);

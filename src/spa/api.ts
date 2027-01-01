@@ -429,7 +429,6 @@ const LEGACY_API_PREFIXES = [
   "/api/integrations/",
   "/api/lab/",
   "/api/sterilization/",
-  "/api/odontogram-assets/",
 ];
 
 let fetchShimInstalled = false;

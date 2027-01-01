@@ -24,7 +24,7 @@ try {
     for (const node of await surface.all()) {
       await node.scrollIntoViewIfNeeded();
       const empty = await node.getAttribute('fill');
-      assert.equal(empty, '#ffffff');
+      assert.equal(empty, 'transparent');
       await activate(node);
       assert.notEqual(await node.getAttribute('fill'), empty, 'First activation marks the face');
       await activate(node);
@@ -41,14 +41,14 @@ try {
     const label = (await surface.nth(1).getAttribute('aria-label')).split(',').slice(0, 2).join(',');
     const sameFace = page.locator(`aside path[role=button][aria-label^="${label}"]`);
     await activate(sameFace);
-    assert.equal(await surface.nth(1).getAttribute('fill'), '#ffffff');
+    assert.equal(await surface.nth(1).getAttribute('fill'), 'transparent');
     await surface.nth(0).focus();
     await surface.nth(0).press('Enter');
     await surface.nth(0).press('Enter');
-    assert.equal(await surface.nth(0).getAttribute('fill'), '#ffffff');
+    assert.equal(await surface.nth(0).getAttribute('fill'), 'transparent');
     await surface.nth(0).press('Space');
     await surface.nth(0).press('Space');
-    assert.equal(await surface.nth(0).getAttribute('fill'), '#ffffff');
+    assert.equal(await surface.nth(0).getAttribute('fill'), 'transparent');
     await surface.nth(0).press('Enter');
     await page.getByRole('button', { name: /^(Mối hàn|Hàn)$/ }).click();
     await surface.nth(0).press('Enter');
@@ -58,12 +58,12 @@ try {
     assert.equal(await surface.nth(0).getAttribute('fill'), replacement, 'The marking survives reload');
     await page.getByRole('button', { name: /^(Mối hàn|Hàn)$/ }).click();
     await activate(surface.nth(0));
-    assert.equal(await surface.nth(0).getAttribute('fill'), '#ffffff');
+    assert.equal(await surface.nth(0).getAttribute('fill'), 'transparent');
     await page.getByRole('button', { name: 'Hoàn tác', exact: true }).click();
     assert.equal(await surface.nth(0).getAttribute('fill'), replacement, 'Undo restores the cleared face');
     await activate(surface.nth(0));
     await page.reload({ waitUntil: 'networkidle' });
-    assert.equal(await surface.nth(0).getAttribute('fill'), '#ffffff', 'Clearing survives reload');
+    assert.equal(await surface.nth(0).getAttribute('fill'), 'transparent', 'Clearing survives reload');
     await page.evaluate(() => document.fonts.ready);
     await chart.screenshot({ path: `${output}/cleared-${width}.png` });
     results.push({ width, passed: true, mouseOrTouch: true, keyboard: true, persistence: true, undo: true });
