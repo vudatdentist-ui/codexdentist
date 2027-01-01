@@ -1,9 +1,9 @@
 .page {
-  --paper: var(--page);
-  --forest: var(--ink);
-  --leaf: var(--ink);
-  --quiet: var(--ink);
-  --rule: var(--line-strong);
+  --paper: #f7f6f0;
+  --forest: #193e35;
+  --leaf: #47705a;
+  --quiet: #5d6d64;
+  --rule: #d8ded3;
   background: var(--paper);
   color: var(--forest);
   min-height: 100vh;
@@ -16,37 +16,41 @@
 
 .header {
   align-items: center;
+  border-bottom: 1px solid var(--rule);
   display: flex;
   justify-content: space-between;
-  min-height: 68px;
+  min-height: 82px;
   padding: 0 max(24px, calc((100vw - 1280px) / 2));
 }
 
 .brand {
   align-items: center;
-  color: inherit;
+  color: var(--forest);
   display: inline-flex;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -.03em;
-  gap: 10px;
+  font-size: 22px;
+  font-weight: 750;
+  gap: 9px;
+  letter-spacing: -1px;
   text-decoration: none;
 }
 
 .brand img {
-  border-radius: 10px;
   display: block;
 }
 
+.brand span span {
+  color: var(--leaf);
+}
+
 .loginLink {
-  color: inherit;
-  font-size: 15px;
+  color: var(--quiet);
+  font-size: 13px;
   text-decoration: none;
 }
 
 .loginLink strong {
-  color: inherit;
-  font-weight: 600;
+  color: var(--forest);
+  font-weight: 700;
 }
 
 .layout {
@@ -54,14 +58,14 @@
   grid-template-columns: minmax(0, 1fr);
   margin: 0 auto;
   max-width: 600px;
-  padding: 20px 24px 64px;
+  padding: 48px 24px 64px;
 }
 
 .backLink {
   align-items: center;
   color: var(--quiet);
   display: inline-flex;
-  font-size: 14px;
+  font-size: 12px;
   gap: 8px;
   justify-self: start;
   margin-bottom: 16px;
@@ -76,25 +80,26 @@
 }
 
 .formCard {
-  background: var(--side);
-  border-radius: 24px;
-  padding: clamp(24px, 5vw, 40px);
+  background: #fff;
+  border: 1px solid #e0e5dd;
+  border-radius: 14px;
+  box-shadow: 0 24px 70px rgba(25, 62, 53, 0.08);
+  padding: 36px;
 }
 
 .formHeading h1 {
   color: var(--forest);
-  font-size: 34px;
-  font-weight: 800;
-  letter-spacing: -.05em;
-  line-height: 1.15;
+  font-size: 28px;
+  letter-spacing: -0.8px;
+  line-height: 1.25;
   margin: 0;
 }
 
 .error {
-  background: var(--rose-soft);
-  border-radius: 12px;
-  color: var(--rose);
-  font-size: 15px;
+  background: #fff2ed;
+  border-left: 3px solid #b94c2e;
+  color: #7a2d1d;
+  font-size: 13px;
   line-height: 1.55;
   margin: 22px 0 0;
   padding: 12px 14px;
@@ -109,31 +114,32 @@
 .form label {
   color: var(--forest);
   display: grid;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   gap: 7px;
 }
 
 .form input {
   appearance: none;
-  background: #fff;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  color: var(--ink);
+  background: #fbfcf9;
+  border: 1px solid #cfd8ce;
+  border-radius: 7px;
+  color: #18352e;
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
   min-height: 48px;
-  outline-offset: 2px;
+  outline: none;
   padding: 0 13px;
   width: 100%;
 }
 
 .form input::placeholder {
-  color: var(--muted);
+  color: #98a49e;
 }
 
 .form input:focus {
   border-color: var(--leaf);
+  box-shadow: 0 0 0 3px rgba(71, 112, 90, 0.13);
 }
 
 .passwordGrid {
@@ -146,43 +152,47 @@
   align-items: center;
   color: var(--quiet);
   display: flex;
-  font-size: 14px;
+  font-size: 11px;
   gap: 6px;
   margin: -3px 0 2px;
 }
 
 .submit {
   align-items: center;
-  background: var(--teal);
+  background: var(--forest);
   border: 0;
-  border-radius: 12px;
+  border-radius: 7px;
   color: #fff;
   cursor: pointer;
   display: flex;
   font: inherit;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   gap: 18px;
   justify-content: center;
   min-height: 54px;
   padding: 13px 18px;
+  transition: background 160ms ease, transform 160ms ease;
 }
 
 .submit:hover {
-  background: var(--teal-strong);
+  background: #2d5949;
+  transform: translateY(-1px);
 }
 
 .submit:focus-visible,
 .page a:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 3px solid #a45839;
   outline-offset: 4px;
 }
 
 .finePrint {
+  border-top: 1px solid var(--rule);
   color: var(--quiet);
-  font-size: 14px;
+  font-size: 11px;
   line-height: 1.7;
-  margin: 22px 0 0;
+  margin: 24px 0 0;
+  padding-top: 18px;
 }
 
 @media (max-width: 600px) {
@@ -201,7 +211,7 @@
   }
 
   .loginLink {
-    font-size: 14px;
+    font-size: 11px;
   }
 
   .loginLink > strong {
@@ -213,12 +223,13 @@
   }
 
   .formCard {
+    border-radius: 11px;
     margin-inline: -4px;
     padding: 26px 20px;
   }
 
   .formHeading h1 {
-    font-size: 28px;
+    font-size: 24px;
   }
 
   .passwordGrid {

@@ -40,13 +40,9 @@ function html(model, language) {
     '@/shared/navigation/router': { useSearchParams: () => new URLSearchParams() },
     '@/spa/actions/dashboard': {}, '@/components/AppLanguage': { useAppLanguage: () => ({ language }) },
     '@/components/WorkspaceNotifications': { NotificationComposer: () => null },
-    // The home screen hands its own parts to the schedule as tabs; all of them count here.
-    '@/modules/schedule/ScheduleBoard': { ScheduleBoard: ({ tabs }) => tabs.map(tab => React.createElement('div', { key: tab.id }, tab.content)) },
     '@/shared/ui': { EmptyState: () => null, PanelHeader: () => null, StatusPill: () => null, WorkspaceNotice: () => null },
   });
-  // With the schedule and without it, for roles that may not see it, the figures are the same.
-  const pages = [null, { appointments: [] }].map(scheduleWorkspace => renderToStaticMarkup(React.createElement(Dashboard, { ...model, scheduleWorkspace })));
-  return { includes: text => pages.every(page => page.includes(text)) };
+  return renderToStaticMarkup(React.createElement(Dashboard, model));
 }
 
 test('the dashboard shows the totals of the selected chain in both languages', () => {

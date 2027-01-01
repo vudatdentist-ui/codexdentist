@@ -1,6 +1,9 @@
 /* CodexMed OS UI refresh: compact clinical operations system. */
 
 .app-shell {
+  background:
+    linear-gradient(90deg, rgba(8, 118, 111, 0.035), transparent 34%),
+    var(--bg);
   grid-template-columns: 252px minmax(0, 1fr);
 }
 
@@ -16,12 +19,14 @@
 .brand {
   background: var(--brand-canvas-strong);
   border: 1px solid var(--brand-line);
+  border-radius: var(--radius);
   padding: 10px;
 }
 
 .brand-mark {
   background: var(--brand-canvas);
   border: 1px solid var(--brand-line);
+  box-shadow: 0 5px 14px rgba(8, 117, 134, 0.08);
   height: 38px;
   width: 38px;
 }
@@ -33,12 +38,13 @@
 }
 
 .brand span {
-  background: var(--surface-tint);
-  border: 1px solid var(--line);
+  background: rgba(8, 117, 134, 0.08);
+  border: 1px solid rgba(8, 117, 134, 0.14);
+  border-radius: 999px;
   color: var(--teal-strong);
   display: inline-block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 850;
   line-height: 1.35;
   margin-top: 5px;
   padding: 2px 7px;
@@ -49,8 +55,8 @@
 }
 
 .topbar {
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
+  background: rgba(243, 246, 248, 0.9);
+  border-bottom: 1px solid rgba(219, 228, 232, 0.72);
   margin: -18px -20px 18px;
   padding: 16px 20px 14px;
   position: sticky;
@@ -60,17 +66,17 @@
 
 .eyebrow {
   color: var(--subtle);
-  font-size: 13px;
+  font-size: 11px;
 }
 
 h1 {
-  color: var(--ink);
+  color: #101b22;
   font-size: clamp(23px, 2vw, 30px);
   line-height: 1.12;
 }
 
 h2 {
-  color: var(--ink);
+  color: #15222a;
   font-size: 18px;
 }
 
@@ -83,9 +89,19 @@ h2 {
 .select-field,
 .segmented,
 .icon-button,
+.secondary-button,
+.primary-button {
+  border-radius: var(--radius);
+}
+
+.search-field,
+.select-field,
+.segmented,
+.icon-button,
 .secondary-button {
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.92);
   border-color: var(--line);
+  box-shadow: 0 1px 0 rgba(20, 35, 45, 0.03);
 }
 
 .search-field:focus-within,
@@ -96,11 +112,13 @@ select:focus-visible,
 textarea:focus-visible,
 button:focus-visible,
 a:focus-visible {
+  box-shadow: var(--focus-ring);
   outline: 0;
 }
 
 .primary-button {
   background: var(--teal);
+  box-shadow: 0 8px 16px rgba(8, 118, 111, 0.18);
 }
 
 .primary-button:hover {
@@ -116,22 +134,23 @@ a:focus-visible {
 
 .primary-button.danger {
   background: var(--rose);
-  color: #fff;
+  color: #ffffff;
 }
 
 .segmented {
-  background: var(--surface-muted);
+  background: #edf3f4;
   padding: 3px;
 }
 
 .segmented button {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 850;
   min-height: 30px;
 }
 
 .segmented button.active {
   background: var(--surface);
+  box-shadow: 0 1px 3px rgba(20, 35, 45, 0.08);
   color: var(--ink);
 }
 
@@ -164,6 +183,8 @@ a:focus-visible {
 .portal-row {
   background: var(--surface-raised);
   border-color: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .metric-card {
@@ -175,7 +196,7 @@ a:focus-visible {
 
 .metric-card span {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -243,16 +264,17 @@ a:focus-visible {
 .permission-row:hover,
 .journey-timeline .chart-timeline-event:hover {
   border-color: var(--line-strong);
+  box-shadow: 0 12px 28px rgba(20, 35, 45, 0.08);
 }
 
 .table-row.active {
   background: var(--surface-tint);
-  border-color: var(--green);
+  border-color: #79cfc6;
 }
 
 .status {
   border: 1px solid currentColor;
-  font-size: 13px;
+  font-size: 11px;
   min-height: 24px;
   padding: 2px 8px;
 }
@@ -288,8 +310,9 @@ a:focus-visible {
 .notification-compose-form input,
 .notification-compose-form select,
 .notification-compose-form textarea {
-  background: var(--surface);
+  background: #fff;
   border-color: var(--line);
+  border-radius: var(--radius-sm);
 }
 
 .booking-form label,
@@ -301,8 +324,8 @@ a:focus-visible {
 .notification-compose-form label,
 .notification-compose-grid label {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 850;
 }
 
 .service-section-tabs,
@@ -315,8 +338,9 @@ a:focus-visible {
 .pharmacy-section-tabs,
 .staff-section-tabs,
 .settings-section-tabs {
-  background: var(--surface-muted);
+  background: #edf3f4;
   border: 1px solid var(--line);
+  border-radius: var(--radius);
   gap: 3px;
   padding: 3px;
 }
@@ -332,6 +356,7 @@ a:focus-visible {
 .staff-section-tabs button,
 .settings-section-tabs button {
   border: 0;
+  border-radius: var(--radius-sm);
   min-height: 34px;
 }
 
@@ -346,6 +371,7 @@ a:focus-visible {
 .staff-section-tabs button.active,
 .settings-section-tabs button.active {
   background: var(--surface);
+  box-shadow: 0 1px 3px rgba(20, 35, 45, 0.08);
   color: var(--ink);
 }
 
@@ -356,6 +382,8 @@ a:focus-visible {
 .patient-create-modal,
 .pharmacy-modal {
   border-color: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-raised);
 }
 
 .patient-profile-strip,
@@ -388,17 +416,18 @@ a:focus-visible {
 .pharmacy-template-item,
 .staff-today-pill,
 .inventory-alert-row {
-  background: var(--surface-muted);
+  background: #fbfdfd;
 }
 
 .empty-state {
   background: var(--surface-muted);
   border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
 }
 
 @media print {
   body {
-    background: var(--surface);
+    background: #ffffff;
   }
 
   .print-actions {
@@ -408,12 +437,14 @@ a:focus-visible {
   .print-shell {
     min-height: auto;
     padding: 0;
-    background: var(--surface);
+    background: #ffffff;
   }
 
   .invoice-template {
     max-width: none;
     border: 0;
+    border-radius: 0;
+    box-shadow: none;
     padding: 0;
   }
 }
@@ -430,8 +461,13 @@ a:focus-visible {
   .content-grid.two,
   .patient-layout,
   .patient-chart-paired-blocks,
-  .portal-layout {
+  .portal-layout,
+  .schedule-ops-layout {
     grid-template-columns: 1fr;
+  }
+
+  .schedule-side-stack {
+    position: static;
   }
 
   .patient-chart-paired-blocks > .panel {
@@ -449,6 +485,15 @@ a:focus-visible {
     grid-template-columns: repeat(2, minmax(180px, 1fr));
   }
 
+  .billing-patient-card {
+    grid-template-columns: minmax(220px, 1fr) repeat(3, minmax(96px, 0.55fr));
+  }
+
+  .billing-patient-card > div:nth-of-type(2),
+  .billing-patient-card > div:nth-of-type(6) {
+    display: none;
+  }
+
   .billing-balance-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -461,7 +506,7 @@ a:focus-visible {
 @media (max-width: 760px) {
   html:has(.mobile-app-view),
   body:has(.mobile-app-view) {
-    background: var(--surface-muted);
+    background: #f8fbfb;
   }
 
   .app-shell {
@@ -527,6 +572,16 @@ a:focus-visible {
     padding: 12px;
   }
 
+  .billing-patient-card {
+    align-items: stretch;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .billing-patient-card > div:first-child,
+  .billing-patient-card > span:last-child {
+    grid-column: 1 / -1;
+  }
+
   .billing-patient-balance-panel > .record-grid {
     grid-template-columns: 1fr;
   }
@@ -556,11 +611,14 @@ a:focus-visible {
   }
 
   .mobile-app-view .panel {
+    border-radius: 10px;
     padding: 14px;
   }
 
   .mobile-app-view .phone-frame {
     border: 0;
+    border-radius: 0;
+    box-shadow: none;
     margin: 0;
     min-height: auto;
     padding: 0;
@@ -569,6 +627,7 @@ a:focus-visible {
 
   .mobile-app-view .phone-top {
     background: var(--teal-soft);
+    border-radius: 8px;
     padding: 10px 12px;
   }
 
@@ -577,7 +636,7 @@ a:focus-visible {
   }
 
   .mobile-app-view .mobile-card {
-    border: 1px solid var(--line);
+    border: 1px solid #b7e4dc;
   }
 
   .mobile-app-view .portal-data-list {
@@ -590,6 +649,7 @@ a:focus-visible {
   }
 
   .pwa-install-banner {
+    border-radius: 10px 10px 0 0;
     bottom: 0;
     grid-template-columns: minmax(0, 1fr) auto auto;
     max-width: none;
@@ -624,6 +684,10 @@ a:focus-visible {
     flex: 0 0 38px;
     height: 38px;
     width: 38px;
+  }
+
+  .notification-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .notification-compose-grid,
@@ -700,6 +764,7 @@ a:focus-visible {
 
   .journey-patient-menu {
     border-left: 0;
+    border-radius: 12px 12px 0 0;
     bottom: 0;
     height: min(82vh, 720px);
     max-width: none;
@@ -743,13 +808,13 @@ a:focus-visible {
   }
 
   .staff-day-picker-date {
-    font-size: 13px;
+    font-size: 12px;
     height: 24px;
     width: 24px;
   }
 
   .staff-month-start-badge {
-    font-size: 13px;
+    font-size: 9px;
     max-width: 34px;
     padding: 5px 6px;
   }
@@ -767,7 +832,7 @@ a:focus-visible {
   }
 
   .staff-day-picker-stats span span {
-    font-size: 13px;
+    font-size: 10px;
     height: 16px;
     min-width: 16px;
     padding: 0 3px;
@@ -867,6 +932,7 @@ a:focus-visible {
     margin-left: 0;
   }
 
+
   .schedule-table {
     overflow-x: visible;
   }
@@ -883,6 +949,25 @@ a:focus-visible {
 
   .schedule-row > div:nth-child(n + 3) {
     grid-column: 1 / -1;
+  }
+
+  .schedule-row-actions {
+    align-items: stretch;
+    display: flex;
+    gap: 8px;
+  }
+
+  .schedule-row-actions form {
+    flex-wrap: wrap;
+  }
+
+  .schedule-row-actions button,
+  .schedule-row-actions select {
+    min-height: 34px;
+  }
+
+  .schedule-row-actions select {
+    max-width: none;
   }
 
   .progress-modal-actions {

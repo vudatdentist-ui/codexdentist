@@ -1,35 +1,48 @@
 .arch-target {
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 14px;
-  font-weight: 500;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 900;
 }
 
-.arch-target.active { border-color: var(--teal); background: var(--teal-soft); font-weight: 600; }
+.arch-target.active {
+  background: var(--amber-soft);
+  border-color: #f59e0b;
+  color: #92400e;
+}
 
 /* The three states of the mouth in the order they happen, with what can be done to the open one at the end of the line. */
 .odontogram-stage-switcher { display: flex; overflow-x: auto; scrollbar-width: none; }
 .odontogram-stage-step { display: flex; flex: none; }
 .odontogram-stage-step button { min-height: 40px; margin-right: 2px; padding: 0 14px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.odontogram-stage-step button.active { background: var(--side); color: var(--ink); font-weight: 700; }
+.odontogram-stage-step button.active { background: var(--teal-soft); color: var(--teal-strong); font-weight: 700; }
 .odontogram-stage-step button:not(.active):not(:disabled):hover { color: var(--ink); }
 .odontogram-stage-step button:disabled { opacity: .55; }
 .odontogram-stage-context { display: flex; align-items: center; justify-content: flex-end; }
 .odontogram-stage-actions, .odontogram-stage-difference { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.odontogram-stage-difference button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: var(--fill); color: var(--ink); font-size: 14px; font-weight: 600; }
+.odontogram-stage-difference button { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
 .odontogram-stage-reset-menu { position: relative; }
 .odontogram-stage-menu-trigger { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); }
 .odontogram-stage-menu-trigger:hover { background: var(--surface-muted); }
-.odontogram-stage-reset-popover { position: absolute; right: 0; top: 100%; z-index: 30; display: grid; width: max-content; padding: 6px; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); }
+.odontogram-stage-reset-popover { position: absolute; right: 0; top: 100%; z-index: 30; display: grid; width: max-content; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-raised); }
 .odontogram-stage-reset-popover button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--rose); font-size: 14px; font-weight: 500; text-align: left; }
 .odontogram-stage-reset-popover button:hover:not(:disabled) { background: var(--rose-soft); }
 .odontogram-stage-reset-popover button:disabled { opacity: .5; }
 .patient-odontogram-save-state { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted); font-size: 13px; }
 .patient-odontogram-save-state strong[data-state="error"] { padding: 0 8px; background: var(--rose); color: var(--surface); }
+
+.public-odontogram-loading {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #f4f7f8;
+  color: #637177;
+  font-weight: 700;
+}
 
 .selected-teeth-row {
   display: flex;
@@ -39,10 +52,11 @@
 }
 
 .selected-teeth-row span {
+  border-radius: 999px;
   background: var(--amber-soft);
-  color: var(--amber);
-  font-size: 13px;
-  font-weight: 600;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 800;
   padding: 6px 10px;
 }
 
@@ -54,20 +68,22 @@
 }
 
 .journey-service-progress-track {
-  background: var(--surface-muted);
+  background: #e2e8f0;
+  border-radius: 999px;
   display: block;
   height: 8px;
   overflow: hidden;
 }
 
 .journey-service-progress-fill {
-  background: var(--blue);
+  background: linear-gradient(90deg, #0f766e, #22c55e);
+  border-radius: inherit;
   display: block;
   height: 100%;
 }
 
 .journey-service-progress.cancelled .journey-service-progress-fill {
-  background: var(--rose);
+  background: #fb7185;
 }
 
 .progress-modal {
@@ -77,7 +93,9 @@
   display: grid;
   gap: 16px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
+  box-shadow: 0 24px 70px rgba(15, 23, 42, 0.24);
   padding: 18px;
 }
 
@@ -157,8 +175,8 @@
 
 .progress-modal-header span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .progress-modal-header h3 {
@@ -175,8 +193,8 @@
 .progress-modal-grid label {
   color: var(--muted);
   display: grid;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
   gap: 6px;
 }
 
@@ -184,6 +202,7 @@
 .progress-modal-grid input,
 .progress-modal-grid textarea {
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -250,7 +269,8 @@
 
 .learning-course-card {
   border: 1px solid var(--line);
-  background: var(--surface-muted);
+  border-radius: 8px;
+  background: #f8fbfa;
   display: grid;
   gap: 12px;
   padding: 14px;
@@ -283,8 +303,8 @@
 .learning-course-meta,
 .learning-empty-inline {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .learning-course-head strong {
@@ -307,6 +327,7 @@
 .learning-resource-row {
   align-items: center;
   border: 1px solid var(--line);
+  border-radius: 8px;
   color: var(--ink);
   display: grid;
   gap: 8px;
@@ -317,10 +338,11 @@
 }
 
 .learning-resource-row span {
+  border-radius: 999px;
   background: var(--blue-soft);
   color: var(--blue);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 900;
   min-height: 24px;
   padding: 5px 8px;
   text-align: center;
@@ -338,9 +360,10 @@
 
 .learning-enrollment-strip span {
   border: 1px solid var(--line);
+  border-radius: 999px;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 900;
   min-height: 24px;
   padding: 5px 8px;
 }
@@ -352,6 +375,7 @@
 
 .learning-resource-form {
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 12px;
 }
 
@@ -369,14 +393,15 @@
 .learning-resource-input-row label {
   color: var(--muted);
   display: grid;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
   gap: 6px;
 }
 
 .learning-resource-input-row select,
 .learning-resource-input-row input {
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   min-height: 40px;
@@ -385,8 +410,8 @@
 
 .learning-file-upload small {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1.4;
 }
 
@@ -413,20 +438,21 @@
 
 .inventory-alert-row {
   border: 1px solid var(--line);
-  background: var(--surface-muted);
+  border-radius: 8px;
+  background: #f8fbfa;
   display: grid;
   gap: 3px;
   padding: 10px;
 }
 
 .inventory-alert-row.warning {
-  background: var(--amber-soft);
-  border-color: var(--amber);
+  background: #fff7ed;
+  border-color: #fed7aa;
 }
 
 .inventory-alert-row.maintenance {
-  background: var(--surface-muted);
-  border-color: var(--line);
+  background: #eef6ff;
+  border-color: #bfdbfe;
 }
 
 .inventory-alert-row strong,
@@ -439,12 +465,13 @@
 .inventory-alert-row span,
 .inventory-alert-row small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .inventory-settings-card {
   border: 1px solid var(--line);
-  background: var(--surface-muted);
+  border-radius: 8px;
+  background: #f8fbfa;
   display: grid;
   gap: 10px;
   padding: 12px;
@@ -476,11 +503,12 @@
 
 .inventory-settings-card small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
 .inventory-tag-dot {
+  border-radius: 999px;
   display: inline-block;
   flex: 0 0 auto;
   height: 10px;
@@ -489,6 +517,7 @@
 
 .inventory-tag-picker {
   border: 1px solid var(--line);
+  border-radius: 8px;
   display: grid;
   gap: 8px;
   padding: 10px;
@@ -496,8 +525,8 @@
 
 .inventory-tag-picker > span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 900;
 }
 
 .inventory-tag-picker > div {
@@ -508,12 +537,13 @@
 
 .inventory-tag-picker label {
   align-items: center;
-  background: var(--surface);
+  background: #fff;
   border: 1px solid var(--line);
+  border-radius: 999px;
   color: var(--ink);
   display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 850;
   gap: 6px;
   min-height: 30px;
   padding: 4px 9px;
@@ -522,11 +552,12 @@
 .inventory-edit-button {
   align-items: center;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
   gap: 6px;
   justify-content: center;
   min-height: 34px;

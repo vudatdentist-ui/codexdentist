@@ -98,14 +98,12 @@ try {
   assert.equal(await code.count(), 0);
 
   await page.goto(`${baseUrl}/billing?patientId=${patient.id}`, { waitUntil: "networkidle" });
-  await page.locator(".workspace-account > summary").click();
   await page.getByRole("button", { name: "EN", exact: true }).click();
   await page.getByRole("tab", { name: /^Invoices/ }).click();
   await page.getByRole("button", { name: "Bank transfer QR", exact: true }).first().click();
   await page.getByText("Account holder").waitFor();
   await capture("english");
   await page.keyboard.press("Escape");
-  if (!await page.locator(".language-switch").isVisible()) await page.locator(".workspace-account > summary").click();
   await page.getByRole("button", { name: "VI", exact: true }).click();
 
   // An answer that arrives after the person moved to another patient is not shown there.

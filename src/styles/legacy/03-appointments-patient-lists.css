@@ -1,3 +1,14 @@
+.schedule-ops-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 14px;
+  align-items: start;
+}
+
+.schedule-table-panel {
+  overflow: hidden;
+}
+
 .schedule-table {
   display: grid;
   gap: 8px;
@@ -18,6 +29,7 @@
   min-width: 760px;
   border: 1px solid var(--line);
   border-left: 4px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   padding: 10px;
 }
@@ -25,10 +37,10 @@
 .schedule-row-head {
   min-height: 40px;
   border-left-color: var(--line);
-  background: var(--surface-muted);
+  background: #f8fafc;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
 }
 
 .schedule-row strong,
@@ -40,18 +52,65 @@
 .schedule-row span,
 .schedule-row small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.schedule-row-actions {
+  align-items: center;
+  justify-content: flex-start;
+  position: relative;
+}
+
+.schedule-row-actions form {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.schedule-row-actions select {
+  min-height: 28px;
+  max-width: 120px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .appointment-status-control select {
   min-height: 34px;
   width: 100%;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 9px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.appointment-quick-links {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.appointment-quick-links a {
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  display: inline-flex;
+  min-height: 30px;
+  padding: 0 9px;
+  text-decoration: none;
+}
+
+.appointment-quick-links a:hover {
+  background: #f8fafc;
 }
 
 .appointment-chair-modal {
@@ -72,15 +131,91 @@
 
 .schedule-empty-row {
   border: 1px dashed var(--line);
+  border-radius: 8px;
   padding: 18px;
   color: var(--muted);
   text-align: center;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
+}
+
+.schedule-side-stack {
+  display: grid;
+  gap: 14px;
+  position: sticky;
+  top: 14px;
+}
+
+.schedule-availability-details {
+  padding: 0;
+}
+
+.schedule-availability-details summary {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  list-style: none;
+  min-height: 70px;
+  padding: 14px;
+}
+
+.schedule-availability-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.schedule-availability-details summary > span {
+  align-items: flex-start;
+  display: grid;
+  gap: 3px;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+}
+
+.schedule-availability-details summary svg {
+  color: var(--teal);
+  margin-top: 2px;
+}
+
+.schedule-availability-details summary strong,
+.schedule-availability-details summary small {
+  display: block;
+  min-width: 0;
+}
+
+.schedule-availability-details summary small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+  grid-column: 2;
+  line-height: 1.35;
+}
+
+.schedule-availability-details summary b {
+  background: var(--teal-soft);
+  border-radius: 999px;
+  color: var(--teal);
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 6px 9px;
+  text-align: right;
+}
+
+.schedule-availability-body {
+  border-top: 1px solid var(--line);
+  padding: 12px;
+}
+
+.schedule-resource-groups {
+  display: grid;
+  gap: 12px;
 }
 
 .schedule-resource-group {
   border: 1px solid var(--line);
+  border-radius: 8px;
   display: grid;
   gap: 8px;
   padding: 10px;
@@ -102,8 +237,14 @@
 
 .schedule-resource-group-header span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.chair-status-grid,
+.provider-status-list {
+  display: grid;
+  gap: 8px;
 }
 
 .chair-status-card,
@@ -112,21 +253,22 @@
   gap: 8px;
   border: 1px solid var(--line);
   border-left: 4px solid var(--teal);
+  border-radius: 8px;
   padding: 10px;
 }
 
 .chair-status-card.busy,
 .provider-status-card.busy {
-  border-color: var(--amber);
-  border-left-color: var(--amber);
-  background: var(--amber-soft);
+  border-color: #f1c27a;
+  border-left-color: #d97706;
+  background: #fff3d6;
 }
 
 .chair-status-card.ready,
 .provider-status-card.ready {
-  border-color: var(--green);
+  border-color: #a7e3c2;
   border-left-color: var(--green);
-  background: var(--surface-muted);
+  background: #eaf8f1;
 }
 
 .chair-status-card > div:not(.status-toggle-actions),
@@ -151,25 +293,26 @@
 .provider-status-card span,
 .provider-status-card small {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .chair-status-card > div:not(.status-toggle-actions) span,
 .provider-status-card > div:not(.status-toggle-actions) span {
+  border-radius: 999px;
   padding: 4px 8px;
 }
 
 .chair-status-card.busy > div:not(.status-toggle-actions) span,
 .provider-status-card.busy > div:not(.status-toggle-actions) span {
-  background: var(--amber-soft);
-  color: var(--amber);
+  background: #fed7aa;
+  color: #9a3412;
 }
 
 .chair-status-card.ready > div:not(.status-toggle-actions) span,
 .provider-status-card.ready > div:not(.status-toggle-actions) span {
-  background: var(--green-soft);
-  color: var(--green);
+  background: #dcfce7;
+  color: #166534;
 }
 
 .status-toggle-actions {
@@ -186,17 +329,19 @@
 .provider-status-card button {
   width: 100%;
   border: 1px solid var(--line);
+  border-radius: 7px;
   min-height: 30px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 9px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
 }
 
 .credential-box {
   border: 1px solid var(--line);
-  background: var(--surface-muted);
+  background: #f8fafc;
+  border-radius: 8px;
   padding: 12px;
   display: grid;
   gap: 8px;
@@ -211,13 +356,14 @@
 .credential-box span,
 .credential-box small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .credential-box input {
   width: 100%;
   min-height: 38px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   padding: 0 10px;
   color: var(--ink);
@@ -240,8 +386,8 @@
   display: grid;
   gap: 6px;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
 }
 
 .booking-form .booking-patient-search {
@@ -250,8 +396,8 @@
 
 .booking-form .booking-patient-search > span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
 }
 
 .booking-form .booking-patient-search .patient-search-combobox {
@@ -261,7 +407,8 @@
 
 .patient-secondary-details {
   border: 1px solid var(--line);
-  background: var(--surface-muted);
+  border-radius: 8px;
+  background: #fbfcfd;
   margin-top: 14px;
 }
 
@@ -287,8 +434,8 @@
 
 .patient-secondary-details summary span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
   text-align: right;
 }
 
@@ -306,6 +453,7 @@
 
 .patient-profile-modal .patient-source-form {
   border: 1px solid var(--line);
+  border-radius: 8px;
   margin-bottom: 12px;
   padding: 12px;
 }
@@ -314,32 +462,33 @@
 .booking-readiness {
   color: var(--muted);
   display: block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 850;
   line-height: 1.35;
 }
 
 .field-helper.warning,
 .booking-readiness {
-  color: var(--amber);
+  color: #92400e;
 }
 
 .field-label {
   color: var(--muted);
   display: block;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
   margin-bottom: 6px;
 }
 
 .primary-button.danger {
-  background: var(--rose);
-  border-color: var(--rose);
+  background: #b42318;
+  border-color: #b42318;
 }
 
 .form-template-preview {
-  background: var(--surface-muted);
+  background: #f9fbfb;
   border: 1px solid var(--line);
+  border-radius: 8px;
   display: grid;
   gap: 6px;
   padding: 10px;
@@ -348,7 +497,7 @@
 .form-template-preview small,
 .form-template-preview p {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.5;
   margin: 0;
 }
@@ -370,6 +519,7 @@
 .staff-form textarea {
   min-height: 40px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;

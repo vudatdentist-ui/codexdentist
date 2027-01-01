@@ -1,4 +1,4 @@
-const CACHE_VERSION = "codexdentist-pwa-v6";
+const CACHE_VERSION = "codexdentist-pwa-v4";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const STATIC_ASSETS = [
   "/offline.html",

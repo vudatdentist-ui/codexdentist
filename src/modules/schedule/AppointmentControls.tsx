@@ -1,4 +1,5 @@
 import { X } from "lucide-react";
+import Link from "@/shared/navigation/Link";
 import { useEffect, useRef, useState } from "react";
 import { cancelAppointmentAction, rescheduleAppointmentAction, updateAppointmentStatusAction } from "@/spa/actions/schedule";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
@@ -6,7 +7,7 @@ import type { Appointment } from "@/lib/data";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import { Button, IconButton, OperationalDialog, StatusPill as BaseStatusPill } from "@/shared/ui";
 import { currentVietnamDateInput, vietnamDateInputFromIso, vietnamTimeInputFromIso } from "./schedule-dates";
-import { displayStatus, statusClass } from "./schedule-text";
+import { displayStatus, statusClass, type scheduleText } from "./schedule-text";
 
 export type ScheduleFilterContext = {
   clinicId: string;
@@ -39,16 +40,16 @@ export function ScheduleAppointmentRow({
   canMutate,
   labels,
   language,
-  onOpen,
   scheduleContext,
+  text,
 }: {
   appointment: Appointment;
   chairs: ScheduleWorkspace["chairs"];
   canMutate: boolean;
   labels: Record<string, string>;
   language: Language;
-  onOpen: (appointmentId: string) => void;
   scheduleContext: ScheduleFilterContext;
+  text: (typeof scheduleText)[Language];
 }) {
   const isLate =
     appointment.startsAt &&
@@ -60,6 +61,7 @@ export function ScheduleAppointmentRow({
     ? vietnamDateInputFromIso(appointment.startsAt)
     : scheduleContext.date;
   const isPastAppointmentDay = appointmentDate < currentVietnamDateInput();
+  const assignedChair = chairs.find((chair) => chair.id === appointment.chairId);
   const canChangeAppointment = canMutate && !isPastAppointmentDay;
   const pastLockedLabel =
     language === "vi" ? "Đã qua ngày hẹn" : "Past appointment";
@@ -68,21 +70,23 @@ export function ScheduleAppointmentRow({
     <div className={`schedule-row ${statusClass(appointment.status)}`}>
       <div>
         <strong>{appointment.time}</strong>
-        <span>{appointment.duration} {language === "vi" ? "phút" : "min"}</span>
+        <span>{appointment.duration}m</span>
         {isLate ? <small className="appointment-warning">{labels.late}</small> : null}
         {isPastAppointmentDay ? (
           <small className="appointment-locked">{pastLockedLabel}</small>
         ) : null}
       </div>
       <div>
-        <button className="row-link" type="button" data-person={appointment.id} onClick={() => onOpen(appointment.id)}>{appointment.patient}</button>
+        <strong>{appointment.patient}</strong>
         <span>{appointment.procedure}</span>
       </div>
       <div>
-        <span>{appointment.provider}</span>
+        <strong>{appointment.provider}</strong>
+        <span>{text.provider}</span>
       </div>
       <div>
-        <span>{appointment.room || labels.noChair}</span>
+        <strong>{appointment.room}</strong>
+        <span>{assignedChair ? assignedChair.operationalStatus === "BUSY" ? labels.busy : labels.ready : labels.selectChair}</span>
       </div>
       <div>
         {canChangeAppointment ? (
@@ -97,11 +101,34 @@ export function ScheduleAppointmentRow({
           <StatusPill status={appointment.status} />
         )}
       </div>
+      <div className="appointment-actions schedule-row-actions">
+        <div className="appointment-quick-links">
+          <Link href={`/journey?patientId=${encodeURIComponent(appointment.patientId)}`}>
+            {labels.openChart}
+          </Link>
+          <Link href={`/billing?patientId=${encodeURIComponent(appointment.patientId)}`}>
+            {labels.openBilling}
+          </Link>
+        </div>
+        {!canChangeAppointment && canMutate ? (
+          <span className="appointment-action-note">{pastLockedLabel}</span>
+        ) : null}
+        {canChangeAppointment && appointment.startsAt && appointment.endsAt && ["Requested", "Confirmed"].includes(appointment.status) ? (
+          <RescheduleAppointmentButton
+            appointment={appointment}
+            label={text.reschedule}
+            title={text.rescheduleTitle}
+            saveLabel={text.save}
+            language={language}
+            scheduleContext={scheduleContext}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
 
-export function RescheduleAppointmentButton({
+function RescheduleAppointmentButton({
   appointment,
   label,
   title,
@@ -195,7 +222,7 @@ function appointmentStatusValue(status: Appointment["status"]) {
   return appointmentStatusOptions.find((option) => option.status === status)?.value ?? "CONFIRMED";
 }
 
-export function AppointmentStatusSelect({
+function AppointmentStatusSelect({
   appointment,
   chairs,
   labels,

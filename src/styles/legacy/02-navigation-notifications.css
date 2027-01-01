@@ -1,7 +1,7 @@
 .notification-row p {
   color: var(--muted);
   display: -webkit-box;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.35;
   margin: 4px 0 0;
   -webkit-box-orient: vertical;
@@ -31,8 +31,8 @@
 .notification-compose-grid label > span,
 .notification-targets summary {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
 }
 
 .notification-compose-form input,
@@ -40,6 +40,7 @@
 .notification-compose-form textarea {
   background: var(--bg);
   border: 1px solid var(--line);
+  border-radius: 8px;
   color: var(--ink);
   min-height: 38px;
   padding: 8px 10px;
@@ -65,6 +66,7 @@
 .notification-targets > .notification-check {
   background: var(--bg);
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 8px 10px;
 }
 
@@ -97,7 +99,7 @@
 
 .notification-check span {
   color: var(--ink) !important;
-  font-size: 13px !important;
+  font-size: 12px !important;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -113,12 +115,13 @@
   gap: 7px;
   min-height: 40px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   display: inline-flex;
   justify-content: center;
   padding: 0 12px;
-  font-weight: 600;
+  font-weight: 800;
   text-decoration: none;
 }
 
@@ -131,13 +134,14 @@
 .primary-button {
   min-height: 40px;
   border: 0;
+  border-radius: 8px;
   background: var(--teal);
-  color: #fff;
+  color: #ffffff;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 0 14px;
-  font-weight: 600;
+  font-weight: 800;
   text-decoration: none;
 }
 
@@ -154,6 +158,7 @@
 .segmented {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 4px;
   display: flex;
   gap: 4px;
@@ -163,13 +168,14 @@
   border: 0;
   background: transparent;
   min-height: 32px;
+  border-radius: 6px;
   padding: 0 14px;
   color: var(--muted);
 }
 
 .segmented button.active {
   background: var(--ink);
-  color: #fff;
+  color: #ffffff;
 }
 
 .pharmacy-section-tabs,
@@ -194,16 +200,64 @@
 
 .billing-workbench-tabs span {
   background: var(--surface-muted);
+  border-radius: 999px;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 900;
   min-width: 22px;
   padding: 2px 6px;
 }
 
 .billing-workbench-tabs button.active span {
   background: #ffffff24;
-  color: #fff;
+  color: #ffffff;
+}
+
+.billing-patient-list {
+  display: grid;
+  gap: 8px;
+}
+
+.billing-patient-card {
+  align-items: center;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  cursor: pointer;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(220px, 1.4fr) repeat(5, minmax(96px, 0.7fr)) auto;
+  min-height: 64px;
+  padding: 10px 12px;
+  text-align: left;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.billing-patient-card:hover,
+.billing-patient-card:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 10px 24px rgba(15, 118, 110, 0.12);
+  outline: 0;
+  transform: translateY(-1px);
+}
+
+.billing-patient-card strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.billing-patient-card span,
+.billing-patient-card small {
+  color: var(--muted);
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.billing-patient-card > span:last-child {
+  color: var(--accent-strong);
+  white-space: nowrap;
 }
 
 .billing-patient-balance-panel {
@@ -268,7 +322,7 @@
 }
 
 .billing-metric-grid .metric-card span {
-  font-size: 13px;
+  font-size: 11px;
   line-height: 1.25;
 }
 
@@ -281,6 +335,8 @@
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
 }
 
 .metric-card {
@@ -300,7 +356,7 @@
 .metric-card span {
   color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .metric-card strong {
@@ -387,12 +443,13 @@
   align-items: center;
   border: 1px solid var(--line);
   background: var(--surface-muted);
+  border-radius: 7px;
   display: inline-flex;
   justify-content: center;
   min-height: 32px;
   padding: 0 10px;
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .panel-action-link {
@@ -402,10 +459,11 @@
   gap: 6px;
   border: 1px solid var(--line);
   background: var(--surface-muted);
+  border-radius: 7px;
   padding: 0 10px;
   color: var(--ink);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
   text-decoration: none;
 }
 
@@ -425,6 +483,7 @@
   align-items: center;
   gap: 12px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 12px;
 }
 
@@ -445,7 +504,8 @@
 .bar-row div {
   width: 100%;
   height: 8px;
-  background: var(--surface-muted);
+  border-radius: 999px;
+  background: #e5ecee;
   overflow: hidden;
 }
 
@@ -453,6 +513,7 @@
 .bar-row i {
   display: block;
   height: 100%;
+  border-radius: inherit;
   background: var(--teal);
 }
 
@@ -461,27 +522,82 @@
   align-items: center;
   justify-content: center;
   min-height: 26px;
+  border-radius: 999px;
   padding: 0 10px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
   white-space: nowrap;
 }
 
-/* One reading everywhere: blue is done, yellow waits for somebody, solid is happening now, red went wrong. */
-.status:is(.completed, .paid, .accepted, .locked, .active, .presented, .signed, .dispensed, .closed) { background: var(--blue-soft); color: var(--blue); }
-.status:is(.arrived, .in-progress, .partial, .claim-pending, .pending) { background: var(--amber-soft); color: var(--ink); }
-.status.in-chair { background: var(--ink); color: var(--surface); }
-.status:is(.confirmed, .requested, .open, .inactive) { background: transparent; color: var(--ink); outline: 2px solid var(--ink); outline-offset: -2px; }
-.status:is(.requested, .inactive) { outline-style: dashed; }
-.status:is(.needs-follow-up, .overdue, .draft, .cancelled, .no-show, .void) { background: var(--rose-soft); color: var(--rose); }
+.status.confirmed,
+.status.claim-pending,
+.status.presented {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.status.requested {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.status.arrived,
+.status.in-progress,
+.status.partial {
+  background: var(--amber-soft);
+  color: #92400e;
+}
+
+.status.in-chair,
+.status.accepted,
+.status.paid {
+  background: var(--green-soft);
+  color: #166534;
+}
+
+.status.completed {
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.status.locked {
+  background: var(--green-soft);
+  color: #166534;
+}
+
+.status.needs-follow-up,
+.status.overdue,
+.status.draft,
+.status.cancelled,
+.status.no-show,
+.status.void {
+  background: var(--rose-soft);
+  color: #be123c;
+}
+
+.status.open {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.status.active {
+  background: var(--green-soft);
+  color: #166534;
+}
+
+.status.inactive {
+  background: #f1f5f9;
+  color: #475569;
+}
 
 .schedule-alert {
-  border: 1px solid var(--amber);
+  border: 1px solid #f3d38a;
   background: var(--amber-soft);
-  color: var(--amber);
+  color: #7c4a03;
+  border-radius: 8px;
   padding: 12px 14px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .schedule-alert.action {

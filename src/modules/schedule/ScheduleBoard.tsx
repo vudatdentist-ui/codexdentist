@@ -1,27 +1,22 @@
-import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Inbox, Search, Stethoscope, X } from "lucide-react";
 import { useSearchParams } from "@/shared/navigation/router";
 import { useEffect, useMemo, useState } from "react";
 import { createAppointmentAction } from "@/spa/actions/schedule";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
-import type { Appointment, Clinic } from "@/lib/data";
+import type { Appointment, Clinic, Patient } from "@/lib/data";
+import { patientCodeFor } from "@/lib/patient-presentation";
 import type { ScheduleWorkspace } from "@/lib/schedule-types";
 import { normalizeSearchText } from "@/shared/search";
-import { Button, FilterBar, IconButton, OperationalDialog, WorkspaceNotice } from "@/shared/ui";
+import { Button, EmptyState, FilterBar, IconButton, OperationalDialog, PanelHeader, WorkspaceNotice } from "@/shared/ui";
 import { ScheduleAppointmentRow } from "./AppointmentControls";
-import { DayBoard } from "./DayBoard";
-import { DayQueue } from "./DayQueue";
-import { Desk, type DeskTab } from "./Desk";
-import { PatientSearchCombobox, patientMatchesExactSelectorSearch } from "./PatientSearchCombobox";
-import { ResourceStatus } from "./ResourceStatus";
-import { VisitPanel } from "./VisitPanel";
-import { WeekGrid } from "./WeekGrid";
-import { minutesLate, placePeople } from "./day-board-model";
-import { dateInputRange, rangeAround, rangeKind, shiftRange, vietnamDateInputFromIso, vietnamTimeInputFromIso } from "./schedule-dates";
-import { gridResources, maxGridDays, resourceIdOf, type GridSlot, type ScheduleView } from "./schedule-grid-model";
+import { ChairStatusCard, ProviderStatusCard } from "./ResourceStatusCards";
+import { ScheduleGrid } from "./ScheduleGrid";
+import { dateInputRange, schedulePresetRange, shiftDateInput, vietnamDateInputFromIso } from "./schedule-dates";
+import { maxGridDays, type GridSlot, type ScheduleView } from "./schedule-grid-model";
 import { displayStatus, noticeText, scheduleLabels, scheduleText } from "./schedule-text";
 
 const scheduleViewKey = "codexdentist:schedule-view";
-const scheduleViews: ScheduleView[] = ["chair", "provider", "list"];
+const scheduleViews: ScheduleView[] = ["list", "chair", "provider"];
 
 function useNoticeText(notice: string | null) {
   const { language } = useAppLanguage();
@@ -36,25 +31,84 @@ function clinicIsActive(clinic: Pick<Clinic, "active">) {
   return clinic.active !== false;
 }
 
-/** The next quarter of an hour: the earliest time that can still be booked. */
-const nextQuarter = () => vietnamTimeInputFromIso(new Date(Math.ceil((Date.now() + 60_000) / 900_000) * 900_000).toISOString());
+type PatientSearchRecord = Pick<Patient, "id" | "name" | "phone"> & Partial<Pick<Patient, "address" | "age" | "city" | "consent" | "email" | "flags" | "gender" | "guardianName" | "leadSource" | "nationalId" | "patientCode" | "visitReason">>;
+
+function patientSearchDisplayLabel(patient: PatientSearchRecord) {
+  return `${patientCodeFor(patient)} - ${patient.name} - ${patient.phone}`;
+}
+
+function PatientSearchCombobox({
+  disabled = false,
+  hideIcon = false,
+  matches,
+  noResultsLabel,
+  onQueryChange,
+  onSelect,
+  placeholder,
+  query,
+  selectedPatient,
+  selectLabel,
+}: {
+  disabled?: boolean;
+  hideIcon?: boolean;
+  matches: PatientSearchRecord[];
+  noResultsLabel: string;
+  onQueryChange: (value: string) => void;
+  onSelect: (patient: PatientSearchRecord) => void;
+  placeholder: string;
+  query: string;
+  selectedPatient?: PatientSearchRecord | null;
+  selectLabel: string;
+}) {
+  const { language } = useAppLanguage();
+  const showDropdown = !disabled && query.trim().length > 0 && !selectedPatient;
+  return (
+    <div className="patient-search-combobox">
+      {!hideIcon ? <Search size={15} aria-hidden="true" /> : null}
+      <input
+        aria-label={selectLabel}
+        disabled={disabled}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder={placeholder}
+        type="search"
+        value={selectedPatient ? patientSearchDisplayLabel(selectedPatient) : query}
+      />
+      {selectedPatient && !disabled ? (
+        <button aria-label={language === "vi" ? "Xóa tìm kiếm bệnh nhân" : "Clear patient search"} type="button" onClick={() => onQueryChange("")}>
+          <X size={14} />
+        </button>
+      ) : null}
+      {showDropdown ? (
+        <div className="patient-search-dropdown" role="listbox">
+          {matches.length > 0 ? (
+            matches.slice(0, 8).map((patient) => (
+              <button key={patient.id} type="button" role="option" onMouseDown={(event) => event.preventDefault()} onClick={() => onSelect(patient)}>
+                <strong>{patientSearchDisplayLabel(patient)}</strong>
+                <span>{[patient.email, patient.address, patient.city].filter(Boolean).join(" \u00b7 ")}</span>
+              </button>
+            ))
+          ) : (
+            <div className="patient-search-empty">{noResultsLabel}</div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function patientMatchesExactSelectorSearch(patient: PatientSearchRecord, query: string) {
+  if (!query) return true;
+  return [patientCodeFor(patient), patient.name, patient.phone, patient.email, patient.nationalId, patient.address, patient.city]
+    .filter(Boolean)
+    .some((value) => normalizeSearchText(value).includes(query));
+}
 
 export function ScheduleBoard({
-  message,
-  notice: givenNotice,
-  permittedViews,
   scheduleWorkspace,
-  tabs = [],
   visibleAppointments,
   visibleClinics,
 }: {
-  /** What the screen around the schedule has to say, before what the schedule says itself. */
-  message?: string | null;
-  notice?: string | null;
-  permittedViews: ReadonlySet<string>;
   scheduleWorkspace?: ScheduleWorkspace | null;
-  /** What else the pane beside the board can show. */
-  tabs?: DeskTab[];
   visibleAppointments: Appointment[];
   visibleClinics: Clinic[];
 }) {
@@ -71,7 +125,7 @@ export function ScheduleBoard({
     [activeVisibleClinics],
   );
   const canMutate = scheduleWorkspace?.canMutate ?? false;
-  const ownNotice = useNoticeText(searchParams.get("notice")), notice = givenNotice ?? ownNotice;
+  const notice = useNoticeText(searchParams.get("notice"));
   const requestedPatientId = searchParams.get("patientId") ?? "";
   const formClinics = scheduleWorkspace?.clinics.filter(
     (clinic) => visibleClinicIds.has(clinic.id) && clinicIsActive(clinic),
@@ -86,6 +140,14 @@ export function ScheduleBoard({
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(new Date());
+  const scheduleRangePresets = [
+    { key: "today", label: labels.presetToday },
+    { key: "this-week", label: labels.presetThisWeek },
+    { key: "last-week", label: labels.presetLastWeek },
+    { key: "this-month", label: labels.presetThisMonth },
+    { key: "last-month", label: labels.presetLastMonth },
+    { key: "custom", label: labels.presetCustom },
+  ] as const;
   const requestedClinicParam = searchParams.get("clinicId") ?? "";
   const requestedClinicFilter =
     requestedClinicParam === "all"
@@ -104,13 +166,15 @@ export function ScheduleBoard({
       : formPatients.find((patient) => patient.id === requestedPatientId)?.clinicId ?? activeVisibleClinics[0]?.id ?? "";
   const [selectedStartDate, setSelectedStartDate] = useState(requestedStartDate);
   const [selectedEndDate, setSelectedEndDate] = useState(requestedEndDate);
+  const [scheduleRangePreset, setScheduleRangePreset] = useState<
+    (typeof scheduleRangePresets)[number]["key"]
+  >("today");
   const [createClinicId, setCreateClinicId] = useState(initialCreateClinicId);
   const [clinicFilter, setClinicFilter] = useState(requestedClinicFilter);
   const [providerFilter, setProviderFilter] = useState(requestedProviderFilter);
   const [statusFilter, setStatusFilter] = useState(requestedStatusFilter);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<ScheduleView>("chair");
-  const [dayClinicId, setDayClinicId] = useState("");
+  const [view, setView] = useState<ScheduleView>("list");
   const [openAppointmentId, setOpenAppointmentId] = useState<string | null>(null);
   const [createSlot, setCreateSlot] = useState<GridSlot | null>(null);
   const initialCreatePatient =
@@ -142,16 +206,25 @@ export function ScheduleBoard({
     selectedStartDate <= selectedEndDate ? selectedStartDate : selectedEndDate;
   const scheduleEndDate =
     selectedStartDate <= selectedEndDate ? selectedEndDate : selectedStartDate;
-  const oneDay = scheduleStartDate === scheduleEndDate, isToday = oneDay && scheduleStartDate === today;
-  const dayName = new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-GB", { weekday: "long", day: "numeric", month: "numeric", timeZone: "UTC" });
-  const shortDate = (value: string) => value.split("-").slice(1).reverse().join("/");
-  const scheduleRangeLabel = oneDay ? dayName.format(new Date(`${scheduleStartDate}T00:00:00Z`)) : `${shortDate(scheduleStartDate)} – ${shortDate(scheduleEndDate)}`;
-  const shownRange = rangeKind(scheduleStartDate, scheduleEndDate);
+  const displayDate = (value: string) => value.split("-").reverse().join("/");
+  const scheduleRangeLabel =
+    scheduleStartDate === scheduleEndDate
+      ? displayDate(scheduleStartDate)
+      : `${displayDate(scheduleStartDate)} - ${displayDate(scheduleEndDate)}`;
+  // A linked date can differ from the last clicked preset; never highlight a range that is not shown.
+  const presetRange = scheduleRangePreset === "custom" ? null : schedulePresetRange(scheduleRangePreset, today);
+  const activeRangePreset =
+    presetRange?.start === selectedStartDate && presetRange.end === selectedEndDate
+      ? scheduleRangePreset
+      : "custom";
   const activeFilterCount = [clinicFilter, providerFilter, statusFilter].filter(
     (value) => value !== "all",
   ).length;
   const rangeDays = dateInputRange(scheduleStartDate, scheduleEndDate).length;
-  const showRange = ({ start, end }: { start: string; end: string }) => { setSelectedStartDate(start); setSelectedEndDate(end); };
+  const shiftRange = (direction: 1 | -1) => {
+    setSelectedStartDate(shiftDateInput(scheduleStartDate, direction * rangeDays));
+    setSelectedEndDate(shiftDateInput(scheduleEndDate, direction * rangeDays));
+  };
   const chooseView = (next: ScheduleView) => {
     setView(next);
     try { window.localStorage.setItem(scheduleViewKey, next); } catch { /* Private browsing: the choice lasts for this visit. */ }
@@ -159,7 +232,19 @@ export function ScheduleBoard({
   const openCreateDialog = (slot?: GridSlot) => {
     const clinicId = slot?.clinicId ?? (clinicFilter !== "all" ? clinicFilter : createClinicId);
     setCreateClinicId(clinicId);
-    setCreateSlot(slot ?? { date: scheduleStartDate, time: scheduleStartDate === today ? nextQuarter() : "09:00" });
+    setCreateSlot(slot ?? { date: scheduleStartDate, time: "09:00" });
+  };
+  const applyScheduleRangePreset = (preset: (typeof scheduleRangePresets)[number]["key"]) => {
+    setScheduleRangePreset(preset);
+
+    if (preset === "custom") {
+      setFiltersOpen(true);
+      return;
+    }
+
+    const range = schedulePresetRange(preset, today);
+    setSelectedStartDate(range.start);
+    setSelectedEndDate(range.end);
   };
   const dayAppointments = visibleAppointments
     .filter((appointment) => {
@@ -185,10 +270,62 @@ export function ScheduleBoard({
   const activeDayAppointments = dayAppointments.filter(
     (appointment) => appointment.status !== "Cancelled" && appointment.status !== "No-show",
   );
+  const arrivedAppointments = activeDayAppointments.filter(
+    (appointment) => appointment.status === "Arrived",
+  );
+  const inChairAppointments = activeDayAppointments.filter(
+    (appointment) => appointment.status === "In chair",
+  );
+  const occupiedChairAppointments = visibleAppointments.filter(
+    (appointment) =>
+      Boolean(appointment.chairId) &&
+      appointment.status === "In chair" &&
+      (clinicFilter === "all" || appointment.clinicId === clinicFilter),
+  );
+  const readyChairCount = filteredChairs.filter(
+    (chair) =>
+      chair.operationalStatus !== "BUSY" &&
+      !occupiedChairAppointments.some((appointment) => appointment.chairId === chair.id),
+  ).length;
+  const readyProviderCount = filteredProviders.filter(
+    (provider) => provider.operationalStatus !== "BUSY",
+  ).length;
   const scheduleResourceClinics = activeVisibleClinics.filter(
     (clinic) =>
       clinicFilter === "all" ? visibleClinicIds.has(clinic.id) : clinic.id === clinicFilter,
   );
+  const groupedChairs = scheduleResourceClinics
+    .map((clinic) => {
+      const chairs = filteredChairs.filter((chair) => chair.clinicId === clinic.id);
+      const readyCount = chairs.filter(
+        (chair) =>
+          chair.operationalStatus !== "BUSY" &&
+          !occupiedChairAppointments.some((appointment) => appointment.chairId === chair.id),
+      ).length;
+
+      return {
+        clinic,
+        chairs,
+        readyCount,
+      };
+    })
+    .filter((group) => group.chairs.length > 0 || clinicFilter !== "all");
+  const groupedProviders = scheduleResourceClinics
+    .map((clinic) => {
+      const providers = filteredProviders.filter((provider) =>
+        provider.clinicIds.includes(clinic.id),
+      );
+      const readyCount = providers.filter(
+        (provider) => provider.operationalStatus !== "BUSY",
+      ).length;
+
+      return {
+        clinic,
+        providers,
+        readyCount,
+      };
+    })
+    .filter((group) => group.providers.length > 0 || clinicFilter !== "all");
   const bookingReadinessMessage =
     formReady
       ? null
@@ -206,14 +343,6 @@ export function ScheduleBoard({
   // Cancelled and missed visits free their chair, so the grid leaves them to the list unless they are asked for.
   const gridAppointments = statusFilter === "all" ? activeDayAppointments : dayAppointments;
   const gridView = view !== "list" && rangeDays <= maxGridDays ? view : null;
-  // A day belongs to one clinic: its chairs side by side. The others are one press away.
-  const dayClinics = scheduleResourceClinics.filter((clinic) => filteredChairs.some((chair) => chair.clinicId === clinic.id) || dayAppointments.some((item) => item.clinicId === clinic.id));
-  const dayClinic = dayClinics.find((clinic) => clinic.id === dayClinicId)
-    ?? dayClinics.find((clinic) => dayAppointments.some((appointment) => appointment.clinicId === clinic.id)) ?? dayClinics[0];
-  const shownClinics = gridView && oneDay && dayClinic ? [dayClinic] : scheduleResourceClinics, shownClinicIds = new Set(shownClinics.map((clinic) => clinic.id));
-  const shownChairs = filteredChairs.filter((chair) => shownClinicIds.has(chair.clinicId));
-  const shownProviders = filteredProviders.filter((provider) => (providerFilter === "all" || provider.id === providerFilter) && provider.clinicIds.some((id) => shownClinicIds.has(id)));
-  const shownAppointments = gridAppointments.filter((item) => shownClinicIds.has(item.clinicId));
   const openAppointment = visibleAppointments.find((appointment) => appointment.id === openAppointmentId);
   const createChairs = formChairs?.filter((chair) => chair.clinicId === createClinicId) ?? [];
   const scheduleFilterContext = {
@@ -256,111 +385,31 @@ export function ScheduleBoard({
     try {
       const saved = scheduleViews.find((item) => item === window.localStorage.getItem(scheduleViewKey));
       if (saved) setView(saved);
-    } catch { /* Storage can be blocked; the chairs stay the default. */ }
+    } catch { /* Storage can be blocked; the list stays the default. */ }
   }, []);
 
-  // Dentists with visits stand first; whoever is free follows, to be booked.
-  const works = (id: string) => shownAppointments.some((item) => resourceIdOf(item, "provider") === id);
-  const dayColumns = gridView ? gridResources({ appointments: shownAppointments, chairs: shownChairs, onlyInUse: false, providers: shownProviders, unassignedLabel: labels.noChair, view: gridView })
-    .sort((left, right) => gridView === "provider" ? Number(works(right.id)) - Number(works(left.id)) : 0) : [];
-  const due = scheduleWorkspace?.amountDueByPatient, cautions = scheduleWorkspace?.cautionsByPatient;
-  const people = placePeople(shownAppointments, shownChairs, due);
-  const waitingCount = isToday ? people.waiting.length + people.paying.length + people.coming.filter((item) => minutesLate(item, Date.now()) > 5 || item.status === "Requested").length
-    : shownAppointments.filter((item) => item.status === "Requested").length;
-  const deskTabs: DeskTab[] = [
-    { id: "people", label: labels.deskPeople, count: waitingCount, content: <DayQueue amountDue={due} appointments={shownAppointments} canMutate={canMutate} chairs={shownChairs} isToday={isToday} language={language} onOpen={setOpenAppointmentId} /> },
-    ...tabs,
-    { id: "places", label: labels.deskPlaces, content: <ResourceStatus appointments={activeDayAppointments} canMutate={canMutate} chairs={shownChairs} clinics={shownClinics} empty={text.available} labels={labels} providers={shownProviders} scheduleContext={scheduleFilterContext} /> },
-  ];
-
   return (
-    <Desk label={labels.deskLabel} tabs={deskTabs} onClose={() => setOpenAppointmentId(null)} openedKey={openAppointment?.id} openedLabel={labels.detailTitle}
-      opened={openAppointment ? <VisitPanel amountDue={due?.[openAppointment.patientId]} appointment={openAppointment} appointments={visibleAppointments} canMutate={canMutate} caution={cautions?.[openAppointment.patientId]}
-        chairs={formChairs ?? []} language={language} onClose={() => setOpenAppointmentId(null)} patient={formPatients.find((patient) => patient.id === openAppointment.patientId)} permittedViews={permittedViews} scheduleContext={scheduleFilterContext} /> : null}>
-      <WorkspaceNotice message={message ?? workspaceMessageText(scheduleWorkspace?.message, language)} notice={notice}/>
+    <section className="view-stack">
+      <WorkspaceNotice message={workspaceMessageText(scheduleWorkspace?.message, language)} notice={notice}/>
 
-      <div className="desk-bar">
-        <div className="desk-when">
-          <IconButton small label={labels.previousRange} onClick={() => showRange(shiftRange(scheduleStartDate, scheduleEndDate, -1))}><ChevronLeft size={18} /></IconButton>
-          <label className="desk-date"><span aria-live="polite">{scheduleRangeLabel}</span>
-            <input aria-label={labels.goToDate} type="date" value={scheduleStartDate} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => { if (event.target.value) showRange(rangeAround(shownRange ?? "day", event.target.value)); }} /></label>
-          <IconButton small label={labels.nextRange} onClick={() => showRange(shiftRange(scheduleStartDate, scheduleEndDate, 1))}><ChevronRight size={18} /></IconButton>
-          {!isToday && <Button onClick={() => showRange(rangeAround("day", today))}>{labels.presetToday}</Button>}
-        </div>
-        {gridView && oneDay && dayClinics.length > 1 && <select className="desk-clinic" aria-label={text.clinic} value={dayClinic?.id} onChange={(event) => setDayClinicId(event.target.value)}>{dayClinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}</select>}
-        {isToday && <p className="desk-count">{shownAppointments.length} {labels.visits}</p>}
-        <div className="desk-tools">
-          <div className="segmented" role="group" aria-label={labels.quickRange}>
-            {([["day", labels.rangeDay], ["week", labels.rangeWeek], ["month", labels.rangeMonth]] as const).map(([kind, label]) =>
-              <button aria-pressed={shownRange === kind} className={shownRange === kind ? "active" : ""} key={kind} type="button" onClick={() => showRange(rangeAround(kind, scheduleStartDate <= today && today <= scheduleEndDate ? today : scheduleStartDate))}>{label}</button>)}
-          </div>
-          <div className="segmented schedule-view-switch" role="group" aria-label={text.scheduleView}>
-            {([["chair", labels.viewChair], ["provider", labels.viewProvider], ["list", labels.viewList]] as const).map(([key, label]) => (
-              <button aria-pressed={view === key} className={view === key ? "active" : ""} key={key} type="button" onClick={() => chooseView(key)}>{label}</button>
-            ))}
-          </div>
-          <FilterBar
-            activeCount={activeFilterCount}
-            folded
-            label={labels.filters}
-            onOpenChange={setFiltersOpen}
-            open={filtersOpen}
-          >
-            <label>
-              {text.clinic}
-              <select value={clinicFilter} onChange={(event) => setClinicFilter(event.target.value)}>
-                <option value="all">{labels.allClinics}</option>
-                {activeVisibleClinics.map((clinic) => (
-                  <option value={clinic.id} key={clinic.id}>
-                    {clinic.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {labels.dateFrom}
-              <input
-                type="date"
-                value={selectedStartDate}
-                onChange={(event) => {
-                  setSelectedStartDate(event.target.value);
-                }}
-              />
-            </label>
-            <label>
-              {labels.dateTo}
-              <input
-                type="date"
-                value={selectedEndDate}
-                onChange={(event) => {
-                  setSelectedEndDate(event.target.value);
-                }}
-              />
-            </label>
-            <label>
-              {text.provider}
-              <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
-                <option value="all">{labels.allProviders}</option>
-                {filteredProviders.map((provider) => (
-                  <option value={provider.id} key={provider.id}>
-                    {provider.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {labels.status}
-              <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-                <option value="all">{labels.allStatuses}</option>
-                {["Requested", "Confirmed", "Arrived", "In chair", "Completed", "No-show", "Cancelled"].map((status) => (
-                  <option value={status} key={status}>
-                    {displayStatus(status, language)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </FilterBar>
-          <Button variant="primary" disabled={!canMutate} onClick={() => openCreateDialog()}><CalendarDays size={16} />{text.createBooking}</Button>
+      <div className="service-action-row schedule-toolbar">
+        <Button
+          variant="primary"
+          disabled={!canMutate}
+          onClick={() => openCreateDialog()}
+        >
+          <CalendarDays size={16} />
+          {text.createBooking}
+        </Button>
+        <dl className="schedule-summary">
+          <div><dt>{labels.booked}</dt><dd>{dayAppointments.length}</dd></div>
+          <div><dt>{labels.waiting}</dt><dd>{arrivedAppointments.length}</dd></div>
+          <div><dt>{labels.busy}</dt><dd>{inChairAppointments.length}</dd></div>
+        </dl>
+        <div className="segmented schedule-view-switch" role="group" aria-label={text.scheduleView}>
+          {([["list", labels.viewList], ["chair", labels.viewChair], ["provider", labels.viewProvider]] as const).map(([key, label]) => (
+            <button aria-pressed={view === key} className={view === key ? "active" : ""} key={key} type="button" onClick={() => chooseView(key)}>{label}</button>
+          ))}
         </div>
       </div>
 
@@ -422,6 +471,9 @@ export function ScheduleBoard({
                   selectedPatient={createSelectedPatient}
                   selectLabel={text.patient}
                 />
+                {canMutate && !createSelectedPatient ? (
+                  <small className="field-helper warning">{labels.selectPatientRequired}</small>
+                ) : null}
               </div>
               <label>
                 {text.provider}
@@ -510,22 +562,139 @@ export function ScheduleBoard({
         </OperationalDialog>
       )}
 
-      {gridView && oneDay ? (
-        <DayBoard appointments={shownAppointments} cautions={cautions} chairs={shownChairs} date={scheduleStartDate} isToday={isToday} language={language} openId={openAppointmentId} onOpen={setOpenAppointmentId}
-          onBook={canMutate && scheduleStartDate >= today ? openCreateDialog : undefined} providers={formProviders ?? []} view={gridView}
-          columns={dayColumns} />
-      ) : gridView ? (
-        <WeekGrid appointments={shownAppointments} canBook={canMutate} chairs={shownChairs} clinics={shownClinics} endDate={scheduleEndDate} labels={labels} language={language} onBook={openCreateDialog}
-          onOpen={setOpenAppointmentId} providers={shownProviders} startDate={scheduleStartDate} today={today} view={gridView} />
-      ) : <div className="desk-list">
-        {view !== "list" ? <p className="schedule-grid-hint">{labels.gridTooWide}</p> : null}
-        <div className="schedule-table">
+      {openAppointment ? (
+        <OperationalDialog label={labels.detailTitle} onClose={() => setOpenAppointmentId(null)}>
+          <div className="progress-modal schedule-detail-modal" onClick={(event) => event.stopPropagation()} onSubmit={() => setOpenAppointmentId(null)}>
+            <div className="progress-modal-header">
+              <div><h3>{labels.detailTitle}</h3></div>
+              <IconButton small label={language === "vi" ? "Đóng" : "Close"} onClick={() => setOpenAppointmentId(null)}><X size={16} /></IconButton>
+            </div>
+            <ScheduleAppointmentRow
+              appointment={openAppointment}
+              chairs={filteredChairs}
+              canMutate={canMutate}
+              labels={labels}
+              language={language}
+              scheduleContext={scheduleFilterContext}
+              text={text}
+            />
+          </div>
+        </OperationalDialog>
+      ) : null}
+
+      <FilterBar
+        activeCount={activeFilterCount}
+        folded
+        label={labels.filters}
+        leading={
+          <div className="filter-presets" role="group" aria-label={labels.quickRange}>
+            {scheduleRangePresets.map((preset) => (
+              <button
+                className={activeRangePreset === preset.key ? "active" : ""}
+                aria-pressed={activeRangePreset === preset.key}
+                key={preset.key}
+                type="button"
+                onClick={() => applyScheduleRangePreset(preset.key)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        }
+        onOpenChange={setFiltersOpen}
+        open={filtersOpen}
+      >
+        <label>
+          {text.clinic}
+          <select value={clinicFilter} onChange={(event) => setClinicFilter(event.target.value)}>
+            <option value="all">{labels.allClinics}</option>
+            {activeVisibleClinics.map((clinic) => (
+              <option value={clinic.id} key={clinic.id}>
+                {clinic.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {labels.dateFrom}
+          <input
+            type="date"
+            value={selectedStartDate}
+            onChange={(event) => {
+              setSelectedStartDate(event.target.value);
+              setScheduleRangePreset("custom");
+            }}
+          />
+        </label>
+        <label>
+          {labels.dateTo}
+          <input
+            type="date"
+            value={selectedEndDate}
+            onChange={(event) => {
+              setSelectedEndDate(event.target.value);
+              setScheduleRangePreset("custom");
+            }}
+          />
+        </label>
+        <label>
+          {text.provider}
+          <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
+            <option value="all">{labels.allProviders}</option>
+            {filteredProviders.map((provider) => (
+              <option value={provider.id} key={provider.id}>
+                {provider.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {labels.status}
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="all">{labels.allStatuses}</option>
+            {["Requested", "Confirmed", "Arrived", "In chair", "Completed", "No-show", "Cancelled"].map((status) => (
+              <option value={status} key={status}>
+                {displayStatus(status, language)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </FilterBar>
+
+      <section className={gridView ? "schedule-ops-layout has-grid" : "schedule-ops-layout"}>
+        <section className="panel schedule-table-panel">
+          <PanelHeader icon={CalendarDays} title={labels.booked} action={
+            <span className="schedule-range-nav">
+              <IconButton small label={labels.previousRange} onClick={() => shiftRange(-1)}><ChevronLeft size={16} /></IconButton>
+              <span aria-live="polite">{scheduleRangeLabel}</span>
+              <IconButton small label={labels.nextRange} onClick={() => shiftRange(1)}><ChevronRight size={16} /></IconButton>
+            </span>
+          } />
+          {view !== "list" && !gridView ? <p className="schedule-grid-hint">{labels.gridTooWide}</p> : null}
+          {gridView ? (
+            <ScheduleGrid
+              appointments={gridAppointments}
+              canBook={canMutate}
+              chairs={filteredChairs}
+              clinics={scheduleResourceClinics}
+              endDate={scheduleEndDate}
+              labels={labels}
+              language={language}
+              onBook={openCreateDialog}
+              onOpen={setOpenAppointmentId}
+              providers={providerFilter === "all" ? filteredProviders : filteredProviders.filter((provider) => provider.id === providerFilter)}
+              startDate={scheduleStartDate}
+              today={today}
+              view={gridView}
+            />
+          ) : <div className="schedule-table">
             <div className="schedule-row schedule-row-head">
               <span>{text.time}</span>
               <span>{text.patient}</span>
               <span>{text.provider}</span>
               <span>{text.chair}</span>
               <span>{labels.status}</span>
+              <span>{labels.actions}</span>
             </div>
             {dayAppointments.length > 0 ? (
               dayAppointments.map((appointment) => (
@@ -536,15 +705,104 @@ export function ScheduleBoard({
                   canMutate={canMutate}
                   labels={labels}
                   language={language}
-                  onOpen={setOpenAppointmentId}
                   scheduleContext={scheduleFilterContext}
+                  text={text}
                 />
               ))
             ) : (
               <div className="schedule-empty-row">{text.available}</div>
             )}
-        </div>
-      </div>}
-    </Desk>
+          </div>}
+        </section>
+
+        <aside className="schedule-side-stack">
+          <details className="panel schedule-availability-details">
+            <summary>
+              <span>
+                <Inbox size={16} />
+                <strong>{labels.chairBoard}</strong>
+              </span>
+              <b>{readyChairCount}/{filteredChairs.length} {labels.chairSummary}</b>
+            </summary>
+            <div className="schedule-resource-groups schedule-availability-body">
+              {groupedChairs.map((group) => (
+                <section className="schedule-resource-group" key={group.clinic.id}>
+                  <div className="schedule-resource-group-header">
+                    <strong>{group.clinic.name}</strong>
+                    <span>{group.readyCount}/{group.chairs.length} {labels.chairSummary}</span>
+                  </div>
+                  <div className="chair-status-grid">
+                    {group.chairs.length > 0 ? (
+                      group.chairs.map((chair) => {
+                        const currentAppointment = occupiedChairAppointments.find(
+                          (appointment) => appointment.chairId === chair.id,
+                        );
+
+                        return (
+                          <ChairStatusCard
+                            key={chair.id}
+                            chair={chair}
+                            appointment={currentAppointment}
+                            canMutate={canMutate}
+                            labels={labels}
+                            scheduleContext={scheduleFilterContext}
+                          />
+                        );
+                      })
+                    ) : (
+                      <EmptyState label={text.available} />
+                    )}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </details>
+
+          <details className="panel schedule-availability-details">
+            <summary>
+              <span>
+                <Stethoscope size={16} />
+                <strong>{labels.doctorBoard}</strong>
+              </span>
+              <b>{readyProviderCount}/{filteredProviders.length} {labels.providerSummary}</b>
+            </summary>
+            <div className="schedule-resource-groups schedule-availability-body">
+              {groupedProviders.map((group) => (
+                <section className="schedule-resource-group" key={group.clinic.id}>
+                  <div className="schedule-resource-group-header">
+                    <strong>{group.clinic.name}</strong>
+                    <span>{group.readyCount}/{group.providers.length} {labels.providerSummary}</span>
+                  </div>
+                  <div className="provider-status-list">
+                    {group.providers.length > 0 ? (
+                      group.providers.map((provider) => {
+                        const currentAppointment = inChairAppointments.find(
+                          (appointment) => appointment.providerId === provider.id,
+                        );
+                        const providerIsBusy = provider.operationalStatus === "BUSY";
+
+                        return (
+                          <ProviderStatusCard
+                            key={provider.id}
+                            provider={provider}
+                            appointment={currentAppointment}
+                            busy={providerIsBusy}
+                            canMutate={canMutate}
+                            labels={labels}
+                            scheduleContext={scheduleFilterContext}
+                          />
+                        );
+                      })
+                    ) : (
+                      <EmptyState label={text.available} />
+                    )}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </details>
+        </aside>
+      </section>
+    </section>
   );
 }

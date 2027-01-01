@@ -1,7 +1,7 @@
 .dashboard-provider-row span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .dashboard-provider-row {
@@ -20,13 +20,13 @@
   flex-wrap: wrap;
   gap: 8px;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .danger-icon {
   background: var(--rose-soft);
-  color: var(--rose);
+  color: #be123c;
 }
 
 .comment-list {
@@ -39,7 +39,8 @@
 .comment-row {
   display: grid;
   gap: 3px;
-  background: var(--surface-muted);
+  border-radius: 8px;
+  background: #f6f9fa;
   padding: 9px;
 }
 
@@ -50,8 +51,8 @@
 
 .comment-row span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .comment-form {
@@ -63,6 +64,7 @@
 .comment-form input {
   min-height: 34px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
@@ -70,23 +72,26 @@
 
 .comment-form button {
   border: 1px solid var(--line);
+  border-radius: 8px;
   min-height: 34px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 12px;
-  font-weight: 600;
+  font-weight: 900;
 }
 
 .phone-frame {
   width: min(100%, 340px);
   margin: 0 auto;
   min-height: 620px;
-  border: 10px solid var(--ink);
-  background: var(--surface-muted);
+  border: 10px solid #15242b;
+  border-radius: 28px;
+  background: #f8fbfb;
   padding: 18px;
   display: grid;
   gap: 14px;
   align-content: start;
+  box-shadow: var(--shadow);
 }
 
 .phone-top {
@@ -94,7 +99,7 @@
   align-items: center;
   justify-content: space-between;
   color: var(--teal);
-  font-weight: 600;
+  font-weight: 900;
 }
 
 .phone-brand {
@@ -108,6 +113,7 @@
   display: block;
   width: 24px;
   height: 24px;
+  border-radius: 6px;
   flex: 0 0 auto;
 }
 
@@ -132,9 +138,10 @@
 .mobile-actions button {
   border: 0;
   min-height: 42px;
+  border-radius: 8px;
   background: var(--ink);
-  color: #fff;
-  font-weight: 600;
+  color: #ffffff;
+  font-weight: 800;
 }
 
 .mobile-actions form {
@@ -155,13 +162,14 @@
   display: grid;
   gap: 4px;
   padding: 14px;
+  border-radius: 8px;
   background: var(--teal-soft);
 }
 
 .mobile-card span,
 .mobile-card small {
   color: var(--teal);
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .mobile-card form {
@@ -169,8 +177,8 @@
 }
 
 .employee-income-card {
-  background: var(--surface-muted);
-  border: 1px solid var(--line);
+  background: #eef7ff;
+  border: 1px solid #bfdbfe;
   gap: 10px;
 }
 
@@ -197,13 +205,13 @@
   display: flex;
   gap: 12px;
   justify-content: space-between;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid rgba(37, 99, 235, 0.16);
   padding-top: 8px;
 }
 
 .employee-income-row small {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .employee-income-row strong {
@@ -230,6 +238,7 @@
 
 .employee-formula-list > div {
   border: 1px solid var(--line);
+  border-radius: 8px;
   display: grid;
   gap: 4px;
   padding: 12px;
@@ -237,8 +246,9 @@
 
 .employee-formula-list span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
 }
 
 .employee-formula-list strong {
@@ -259,14 +269,15 @@
   gap: 10px;
   align-items: center;
   border: 1px solid var(--line);
-  background: var(--surface-muted);
+  border-radius: 8px;
+  background: #fbfcfd;
   padding: 10px;
 }
 
 .portal-row span {
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .accounting-layout {
@@ -291,14 +302,16 @@
 .accounting-period-form label {
   color: var(--muted);
   display: grid;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 700;
   gap: 6px;
+  text-transform: uppercase;
 }
 
 .accounting-period-form input {
-  background: var(--surface);
+  background: #fff;
   border: 1px solid var(--line);
+  border-radius: 8px;
   color: var(--text);
   min-height: 38px;
   padding: 8px 10px;
@@ -316,8 +329,8 @@
   align-items: center;
   color: var(--accent);
   display: inline-flex;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
   gap: 8px;
   margin-top: 8px;
   text-decoration: none;
@@ -325,6 +338,7 @@
 
 .accounting-attachment-link img {
   border: 1px solid var(--line);
+  border-radius: 6px;
   height: 42px;
   object-fit: cover;
   width: 42px;
@@ -359,8 +373,9 @@
 
 .accounting-budget-summary-row {
   align-items: center;
-  background: var(--surface-muted);
+  background: #fbfcfd;
   border: 1px solid var(--line);
+  border-radius: 8px;
   display: grid;
   gap: 10px;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -374,7 +389,7 @@
 
 .accounting-budget-summary-row small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.45;
   margin-top: 3px;
 }
@@ -382,8 +397,9 @@
 .accounting-pnl-row,
 .accounting-budget-row {
   align-items: center;
-  background: var(--surface-muted);
+  background: #fbfcfd;
   border: 1px solid var(--line);
+  border-radius: 8px;
   display: grid;
   gap: 10px;
   padding: 10px;
@@ -404,13 +420,13 @@
 .accounting-budget-row small,
 .accounting-entry-row small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.45;
   margin-top: 3px;
 }
 
 .accounting-pnl-row > span {
-  font-weight: 600;
+  font-weight: 900;
   white-space: nowrap;
 }
 
@@ -422,6 +438,7 @@
 .accounting-budget-row select {
   min-height: 38px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
   padding: 0 10px;
@@ -429,10 +446,11 @@
 
 .accounting-budget-row button {
   border: 1px solid var(--line);
+  border-radius: 8px;
   min-height: 38px;
   background: var(--ink);
   color: #fff;
-  font-weight: 600;
+  font-weight: 900;
   padding: 0 12px;
 }
 
@@ -452,6 +470,12 @@
 
 .mobile-app-view {
   gap: 14px;
+}
+
+.mobile-app-grid > .panel:first-child {
+  background:
+    linear-gradient(180deg, rgba(15, 118, 110, 0.08), rgba(255, 255, 255, 0)),
+    var(--surface);
 }
 
 .mobile-app-view .phone-frame {
@@ -474,6 +498,7 @@
   align-items: flex-start;
   gap: 10px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 12px;
   color: var(--ink);
 }
@@ -489,6 +514,7 @@
   place-items: center;
   color: var(--muted);
   border: 1px dashed var(--line);
+  border-radius: 8px;
 }
 
 .login-shell {
@@ -496,6 +522,9 @@
   display: grid;
   place-items: center;
   padding: 24px;
+  background:
+    linear-gradient(180deg, rgba(15, 118, 110, 0.08), rgba(37, 99, 235, 0.05)),
+    var(--bg);
 }
 
 .login-panel {
@@ -504,7 +533,9 @@
   gap: 20px;
   background: var(--surface);
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 24px;
+  box-shadow: var(--shadow);
 }
 
 .login-brand {
@@ -515,7 +546,7 @@
   color: var(--muted);
   display: block;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
   margin-top: 6px;
 }
 
@@ -529,37 +560,40 @@
   gap: 7px;
   color: var(--muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .login-form input {
   min-height: 44px;
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 0 12px;
   color: var(--ink);
 }
 
 .login-error {
   margin: 0;
-  color: var(--rose);
+  color: #be123c;
   background: var(--rose-soft);
+  border-radius: 8px;
   padding: 10px 12px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .login-success {
   margin: 0;
-  color: var(--green);
-  background: var(--surface-muted);
+  color: #047857;
+  background: #ecfdf5;
+  border-radius: 8px;
   padding: 10px 12px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .login-help {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .forgot-password-panel {
@@ -571,7 +605,7 @@
   color: var(--blue);
   cursor: pointer;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 900;
 }
 
 .forgot-password-panel .login-form {
@@ -592,7 +626,9 @@
   gap: 16px;
   background: var(--surface);
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 22px;
+  box-shadow: var(--shadow);
 }
 
 .error-mark {
@@ -600,8 +636,9 @@
   height: 44px;
   display: grid;
   place-items: center;
+  border-radius: 8px;
   background: var(--rose-soft);
-  color: var(--rose);
+  color: #be123c;
 }
 
 .error-panel h1 {
@@ -631,7 +668,7 @@
 .print-shell {
   min-height: 100vh;
   padding: 32px 20px;
-  background: var(--surface-muted);
+  background: #edf2f4;
 }
 
 .print-actions {
@@ -655,6 +692,8 @@
   margin: 0 auto;
   background: var(--surface);
   border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
   padding: 42px;
 }
 
@@ -682,6 +721,7 @@
   width: 44px;
   height: 44px;
   margin: 0 0 10px auto;
+  border-radius: 8px;
 }
 
 .invoice-brand strong,
@@ -695,7 +735,7 @@
 
 .invoice-brand span {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 800;
 }
 
 .invoice-meta-grid,
@@ -714,8 +754,9 @@
 .invoice-meta-grid div,
 .invoice-notes-grid div {
   border: 1px solid var(--line);
+  border-radius: 8px;
   padding: 14px;
-  background: var(--surface-muted);
+  background: #f9fbfb;
 }
 
 .invoice-meta-grid span,
@@ -724,8 +765,8 @@
 .invoice-signature-grid span {
   display: block;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .invoice-meta-grid strong,
@@ -738,8 +779,9 @@
 .invoice-total-band {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 22px 0;
-  border: 1px solid var(--line);
-  background: var(--surface-muted);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
   padding: 16px;
 }
 
@@ -749,6 +791,7 @@
 
 .invoice-ledger {
   border: 1px solid var(--line);
+  border-radius: 8px;
   overflow: hidden;
   margin-top: 14px;
 }
@@ -770,8 +813,9 @@
 .invoice-ledger-row.head {
   background: var(--surface-muted);
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 900;
+  text-transform: uppercase;
 }
 
 .invoice-ledger-row strong {

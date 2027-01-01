@@ -49,10 +49,7 @@ const statusText: Record<Language, Record<string, string>> = {
     en: {},
 };
 export function displayStatus(status: string, language: Language) {
-    const known = statusText[language][status];
-    if (known || language !== "vi") return known ?? status;
-    // Progress labels carry their own percentage: "Step 2 (40%)", "Completed (100%)".
-    return status.replace(/^Step \((\d+%)\)$/, "Đang thực hiện ($1)").replace(/^Step (\d+) \(/, "Bước $1 (").replace(/^Completed \(/, "Hoàn tất (").replace(/^Planned \(/, "Đã lên kế hoạch (").replace(/^In progress$/, "Đang thực hiện");
+    return statusText[language][status] ?? status;
 }
 export function StatusPill({ status }: {
     status: string;

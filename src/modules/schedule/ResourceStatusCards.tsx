@@ -25,17 +25,25 @@ export function ChairStatusCard({
         <span>{isBusy ? labels.busy : labels.ready}</span>
       </div>
       {appointment ? (
-        <small>{appointment.patient}, {appointment.provider}</small>
+        <small>{appointment.patient} · {appointment.provider}</small>
       ) : null}
       {canMutate ? (
         <div className="status-toggle-actions">
           <ChairOperationalStatusForm
             appointment={appointment}
             chair={chair}
-            label={!isBusy ? labels.setBusy : labels.setReady}
+            label={labels.busyAction}
             patientId={appointment?.patientId}
             scheduleContext={scheduleContext}
-            status={isBusy ? "READY" : "BUSY"}
+            status="BUSY"
+          />
+          <ChairOperationalStatusForm
+            appointment={appointment}
+            chair={chair}
+            label={appointment ? labels.chairReady : labels.readyAction}
+            patientId={appointment?.patientId}
+            scheduleContext={scheduleContext}
+            status="READY"
           />
         </div>
       ) : null}
@@ -91,15 +99,22 @@ export function ProviderStatusCard({
         <strong>{provider.name}</strong>
         <span>{busy ? labels.busy : labels.ready}</span>
       </div>
-      {appointment ? <small>{appointment.patient}</small> : null}
+      <small>{appointment ? appointment.patient : provider.role}</small>
       {canMutate ? (
         <div className="status-toggle-actions">
           <ProviderOperationalStatusForm
-            label={busy ? labels.setReady : labels.setBusy}
+            label={labels.busyAction}
             patientId={appointment?.patientId}
             provider={provider}
             scheduleContext={scheduleContext}
-            status={busy ? "READY" : "BUSY"}
+            status="BUSY"
+          />
+          <ProviderOperationalStatusForm
+            label={labels.readyAction}
+            patientId={appointment?.patientId}
+            provider={provider}
+            scheduleContext={scheduleContext}
+            status="READY"
           />
         </div>
       ) : null}

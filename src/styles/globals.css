@@ -15,8 +15,7 @@
   *::before,
   *::after {
     scroll-behavior: auto !important;
-    /* None at all: a duration, however short, would give every element a transition of everything. */
-    transition: none !important;
+    transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }

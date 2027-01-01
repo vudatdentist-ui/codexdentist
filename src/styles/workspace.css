@@ -1,217 +1,143 @@
-/* A tool people keep open all day: a white page for the work, a tinted side for where to go and whom it is about, one
-   typeface with a large size for the title. Nothing is framed; what is chosen sits on a patch. Colour is left to what it
-   means and to the work itself, the appointments and the teeth. */
-.app-shell, .workspace-dialog, .login-shell { color: var(--ink); }
-.app-shell { --page-gutter: 24px; --page-edge: max(var(--page-gutter), calc((100% - 1760px) / 2)); position: relative; display: block; min-height: 100dvh; overflow-x: clip; background: var(--bg); }
-.app-shell .workspace { min-width: 0; margin: 0; padding: 0 var(--page-edge) 64px; }
-
-/* Where to go: a bar on smaller screens, a rail where there is room. */
-.app-shell .story-sidebar { position: relative; z-index: 36; display: flex; flex-direction: row; align-items: stretch; gap: 0 20px; height: 52px; padding: 0 calc(var(--page-edge) + 262px) 0 var(--page-edge); overflow: visible; border: 0; background: var(--side); color: var(--ink); }
-.workspace-brand { display: flex; flex: none; align-items: center; gap: 8px; }
-.workspace-brand img { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 8px; }
-.workspace-brand strong { display: block; font-size: 16px; font-weight: 800; letter-spacing: -.03em; }
-.workspace-desktop-navigation { display: flex; flex: 1; align-items: stretch; min-width: 0; }
-.story-nav, .story-nav-chapter { display: flex; }
-.workspace-desktop-navigation > .story-nav .story-nav-chapter h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.story-nav-link, .workspace-nav-more { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); font: 600 14px/1.2 var(--font-body), sans-serif; text-decoration: none; white-space: nowrap; cursor: pointer; }
-.story-nav-link:hover, .workspace-nav-more:hover, .workspace-nav-more[aria-expanded="true"] { color: var(--ink); background: var(--surface-muted); }
-.workspace-desktop-navigation > .story-nav .story-nav-link.is-current { color: var(--teal); font-weight: 700; }
-/* Everything else the clinic has, one press away and out of the way again. */
-.workspace-directory { position: absolute; top: 100%; left: 0; right: 0; z-index: 3; padding: 16px var(--page-edge) 24px; background: var(--surface); box-shadow: var(--shadow-md); }
-.workspace-directory .story-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 32px; margin-top: 14px; }
-.workspace-directory .story-nav-chapter { display: grid; align-content: start; }
-.workspace-directory .story-nav-link, .workspace-menu-dialog .story-nav-link { gap: 10px; min-height: 42px; padding: 0 12px; margin-inline: -12px; border-radius: var(--radius-sm); color: var(--ink); font-size: 14.5px; white-space: normal; }
-:is(.workspace-directory, .workspace-menu-dialog) .story-nav-link svg { flex: none; color: var(--muted); }
-:is(.workspace-directory, .workspace-menu-dialog) .story-nav-link.is-current { background: var(--side); color: var(--teal); font-weight: 700; }
-.story-nav-chapter h2 { margin: 0; padding: 6px 0; color: var(--muted); font-size: 13px; font-weight: 700; line-height: 1.4; }
-.workspace-nav-search { display: flex; align-items: center; gap: 8px; max-width: 360px; min-height: 42px; padding: 0 12px; border-radius: var(--radius-sm); background: var(--fill); color: var(--muted); }
-.workspace-nav-search input { width: 100%; min-width: 0; min-height: 34px; border: 0; background: transparent; color: var(--ink); font-size: 14px; outline-offset: -2px; }
-.workspace-shortcuts, .workspace-menu-button { display: none; }
-.workspace-skip { position: fixed; z-index: 100; left: 12px; top: -100px; background: var(--surface); color: var(--ink); padding: 12px 16px; }
+/* The clinic journal: editorial navigation, quiet work surfaces, explicit states.
+   Scoped to the working app so public landing layouts retain their own system. */
+.app-shell, .workspace-dialog, .login-shell {
+  --bg: #f6f4ee;
+  --surface: #fffefa;
+  --surface-raised: #fffefa;
+  --surface-muted: #f2f1e9;
+  --surface-tint: #edf2eb;
+  --soft: #f2f1e9;
+  --line: #dedfd4;
+  --line-strong: #b7c4b5;
+  --ink: #233b31;
+  --muted: #59655c;
+  --subtle: #657064;
+  --teal: #28533f;
+  --teal-strong: #193e2d;
+  --teal-soft: #e5eee0;
+  --radius: 5px;
+  --radius-sm: 4px;
+  --shadow: none;
+  --shadow-raised: 0 20px 60px rgb(20 39 27 / 14%);
+  --focus-ring: 0 0 0 3px #bacbbb;
+  color: var(--ink);
+  background: var(--bg);
+}
+.app-shell { grid-template-columns: 256px minmax(0, 1fr); overflow-x: visible; }
+.app-shell .workspace { min-width: 0; padding: 0 clamp(20px, 3vw, 48px) 100px; }
+.app-shell .story-sidebar {
+  background: #efeee5; border-right: 1px solid var(--line); color: var(--ink);
+  padding: 28px 16px 24px; gap: 28px; height: 100dvh; top: 0;
+  position: sticky; display: flex; flex-direction: column; overflow-y: auto;
+}
+.workspace-brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.workspace-brand img { flex: 0 0 38px; }
+.workspace-brand strong { display: block; font-family: var(--font-editorial), Georgia, serif; font-size: 22px; font-weight: 600; letter-spacing: -.7px; }
+.workspace-brand span { display: block; margin-top: 5px; font-size: 10px; color: var(--muted); letter-spacing: .02em; }
+.workspace-desktop-navigation { display: grid; gap: 24px; }
+.workspace-nav-search { display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--line-strong); padding: 0 6px; color: var(--muted); }
+.workspace-nav-search input { min-height: 42px; width: 100%; min-width: 0; background: transparent; border: 0; color: var(--ink); font-size: 12px; outline-offset: -2px; }
+.story-nav { display: grid; gap: 22px; }
+.story-nav-chapter { display: grid; gap: 2px; }
+.story-nav-chapter h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 10px 9px; font-size: 10px; line-height: 1.5; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.story-nav-chapter h2 span { color: #725137; font-variant-numeric: tabular-nums; }
+.story-nav-link { display: flex; align-items: center; gap: 11px; min-height: 41px; padding: 8px 10px; border-left: 2px solid transparent; color: var(--ink); text-decoration: none; font-size: 13px; line-height: 1.6; }
+.story-nav-link svg { flex: 0 0 20px; color: #536851; }
+.story-nav-link:hover { background: #e5e8dc; }
+.story-nav-link.is-current { border-left-color: #94603f; background: #e0e7d9; font-weight: 650; }
+.workspace-nav-more { display: flex; align-items: center; gap: 11px; min-height: 41px; padding: 8px 12px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.workspace-nav-more:hover { background: #e5e8dc; color: var(--ink); }
+.workspace-nav-more svg { flex: 0 0 20px; }
+.workspace-nav-more[aria-expanded="true"] svg { transform: rotate(180deg); }
+.workspace-shortcuts { display: none; }
+.workspace-menu-button { display: none; }
+.workspace-skip { position: fixed; z-index: 100; left: 12px; top: -100px; background: var(--teal-strong); color: white; padding: 12px 16px; }
 .workspace-skip:focus { top: 12px; }
-
-.app-shell .story-topbar { position: static; display: block; min-height: 0; margin: 0; padding: 0; background: transparent; border: 0; gap: 0; }
-.workspace-utility-bar { display: flex; align-items: center; gap: 8px 24px; min-height: 60px; padding: 10px 0; }
-.app-shell .workspace-utility-bar .topbar-actions { position: absolute; top: 0; width: auto; margin: 0; padding: 0; border: 0; background: none; right: var(--page-edge); z-index: 37; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; height: 52px; }
-.workspace-utility-bar .icon-button { position: relative; width: 40px; height: 40px; border-color: transparent; background: transparent; }
+.app-shell .story-topbar { position: relative; inset: auto; z-index: 35; margin: 0 0 20px; padding: 0; background: transparent; border: 0; gap: 0; }
+/* One header row: where I am, find a patient, my tools. Narrower screens stack the same areas. */
+.workspace-utility-bar { position: relative; display: grid; grid-template: "org controls actions" auto "title controls actions" auto / auto minmax(0, 1fr) auto; align-items: center; column-gap: 24px; min-height: 76px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.workspace-organization { grid-area: org; color: var(--muted); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.workspace-utility-bar .topbar-actions { grid-area: actions; flex-wrap: nowrap; }
+.workspace-utility-bar .icon-button { width: 40px; height: 40px; background: transparent; border-color: transparent; position: relative; }
 .workspace-account { position: relative; }
-.workspace-account summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 0 6px 8px; font-size: 14px; font-weight: 500; list-style: none; cursor: pointer; }
+.workspace-account summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; font-size: 12px; list-style: none; padding: 6px; }
 .workspace-account summary::-webkit-details-marker { display: none; }
 .workspace-account summary span { max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.workspace-account-menu { display: grid; gap: 8px; position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; width: min(300px, 85vw); padding: 18px; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); font-size: 14px; overflow-wrap: anywhere; }
-.workspace-account-menu > span { color: var(--muted); }
-.workspace-account-menu form { margin-top: 4px; }
-.workspace-account-menu .language-switch { justify-self: start; margin-block: 4px; }
-.workspace-page-heading { flex: none; min-width: 0; }
-.app-shell .workspace-page-heading h1 { margin: 0; color: var(--ink); font-size: 32px; font-weight: 800; line-height: 1.2; letter-spacing: -.045em; }
-/* Inside a record the patient's name is the title of the page. */
-.app-shell .workspace:has(.patient-record-header) .workspace-page-heading h1 { color: var(--muted); font-size: 14px; font-weight: 500; letter-spacing: 0; }
-.app-shell .workspace:has(.patient-record-header) .workspace-utility-bar { min-height: 56px; padding-block: 8px; }
-.workspace-context-controls { display: flex; flex: 1; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.workspace-account-menu { display: grid; gap: 10px; position: absolute; right: 0; top: calc(100% + 8px); z-index: 45; width: min(280px, 85vw); padding: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-raised); font-size: 13px; overflow-wrap: anywhere; }
+.workspace-account-menu span { color: var(--muted); }
+.workspace-account-menu form { margin-top: 8px; }
+.workspace-page-heading { grid-area: title; min-width: 0; }
+.app-shell .workspace-page-heading h1 { margin: 0; color: var(--ink); font-family: var(--font-editorial), Georgia, serif; font-style: normal; font-size: 26px; font-weight: 400; line-height: 1.35; letter-spacing: -.5px; text-wrap: balance; }
+.workspace-context-controls { grid-area: controls; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; min-width: 0; }
 .workspace-context-controls:empty { display: none; }
-.workspace-context-controls .topbar-controls { width: auto; flex: 0 1 520px; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; min-width: 0; }
+.workspace-context-controls .topbar-controls { width: auto; flex: 0 1 560px; flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
 .workspace-context-controls .patient-search-combobox { flex: 1 1 260px; min-width: 0; max-width: 380px; }
 .workspace-context-controls .search-field { min-width: 0; }
-/* In the narrow pane a long name ends in dots inside its box. */
-.app-shell .workspace-context-controls .search-field input { width: 100%; min-width: 0; text-overflow: ellipsis; }
-.workspace-context-controls .search-field svg { flex: none; }
-/* One frame per search box: the outermost wrapper carries it. */
-:is(.app-shell, .workspace-dialog) :is(.search-field, .patient-search-combobox) { gap: 8px; border: 0; border-radius: 12px; background: var(--fill); }
-:is(.app-shell, .workspace-dialog) :is(.search-field, .patient-search-combobox, .workspace-nav-search) input:is([type], :not([type])) { border: 0; background: transparent; outline-offset: -3px; }
-:is(.app-shell, .workspace-dialog) :is(.search-field .patient-search-combobox, .patient-search-combobox .search-field) { background: none; }
-.booking-form .booking-patient-search .patient-search-combobox { padding: 0; }
-/* Every field hangs from its label, so a hint under one never pushes its neighbour out of line. */
-.app-shell .booking-form, .workspace-dialog .booking-form { align-items: start; }
-/* Beside the search its two helpers are signs; their words stay for those who listen. */
-.app-shell .workspace-context-controls :is(.topbar-clear-search, .journey-patient-menu-trigger) { display: grid; flex: 0 0 auto; place-items: center; align-content: center; width: 42px; min-height: 42px; padding: 0; overflow: hidden; font-size: 0; gap: 0; }
-.workspace-context-controls .topbar-clear-search::before { content: "×"; font-size: 20px; line-height: 1; }
-.app-shell .workspace-context-controls .topbar-chain-field { display: flex; align-items: center; gap: 10px; width: auto; max-width: 340px; min-height: 0; padding: 0; border: 0; background: none; }
-.app-shell .workspace-context-controls .topbar-chain-field select { flex: 1; width: auto; min-width: 0; max-width: none; padding: 0 10px; }
-
-.app-shell :is(.primary-button, .secondary-button), .workspace-dialog :is(.primary-button, .secondary-button) { justify-content: center; min-height: 42px; padding: 7px 16px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; }
-.app-shell .primary-button, .workspace-dialog .primary-button { background: var(--teal); color: #fff; }
+.workspace-context-controls :is(.topbar-clear-search, .journey-patient-menu-trigger) { flex: 0 0 auto; width: auto; }
+.workspace-context-controls .topbar-chain-field { max-width: 280px; }
+.app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented, .search-field, .select-field, .metric-card, .panel, .table-row, .invoice-row, .permission-row, .record-tile, .journey-billing-item, .service-catalog-card, .pharmacy-medication-card, .mobile-card, .portal-row) { box-shadow: none; }
+.app-shell :is(.primary-button, .secondary-button), .workspace-dialog :is(.primary-button, .secondary-button) { min-height: 44px; font-size: 13px; font-weight: 600; padding: 10px 14px; text-decoration: none; }
+.app-shell .primary-button, .workspace-dialog .primary-button { background: var(--teal); color: white; border-color: var(--teal); }
 .app-shell .primary-button:hover, .workspace-dialog .primary-button:hover { background: var(--teal-strong); }
-.app-shell .primary-button.danger { background: var(--rose); }
-.app-shell .secondary-button, .workspace-dialog .secondary-button { background: var(--fill); color: var(--ink); }
-.app-shell .secondary-button:hover, .workspace-dialog .secondary-button:hover { background: var(--fill-strong); }
-/* On the tinted side a patch is white. */
-.app-shell .desk-pane .secondary-button { background: var(--surface); }
-.app-shell :is(.primary-button, .secondary-button):disabled, .workspace-dialog :is(.primary-button, .secondary-button):disabled { opacity: .5; }
-.app-shell .topbar-clear-search { min-height: 42px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); font-size: 14px; font-weight: 500; }
-/* A choice between a few views: words in a row, the chosen one on a patch. */
-.app-shell .segmented { padding: 0; gap: 2px; border: 0; border-radius: var(--radius-sm); background: none; }
-.app-shell .segmented button { border-radius: var(--radius-sm); color: var(--muted); font-weight: 600; }
-.app-shell .segmented button:hover { color: var(--ink); }
-.app-shell .segmented button.active { background: var(--side); color: var(--ink); font-weight: 700; }
-.app-shell .desk-pane .segmented button.active { background: var(--surface); }
-.app-shell .language-switch button { min-height: 34px; min-width: 40px; font-size: 13px; padding: 4px 7px; }
-
-.app-shell .view-stack { gap: 20px; }
-.app-shell .view-stack > :empty { display: none; }
-/* A section is a heading, a rule and its content. Nothing is put in a box. */
-.app-shell .panel { position: relative; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.app-shell .view-stack > :is(.panel, .content-grid) + :is(.panel, .content-grid) { margin-top: 8px; padding-top: 24px; border-top: 1px solid var(--line); }
-/* Inside a section nothing is boxed again: figures stand under their label and rows are lines. */
-.app-shell :is(.record-tile, .patient-chart-stats > div, .patient-admin-list > div, .journey-billing-stats > span, .payroll-line-list > span, .settings-permission-modules > span, .code-chip,
-  .staff-workflow-details, .patient-admin-details, .consent-actions, .settings-clinic-form, .settings-provider-readiness, .settings-archive-note, .staff-today-list, .staff-day-picker, .phone-frame .mobile-card) { padding-inline: 0; border: 0; background: transparent; }
-.app-shell :is(.inventory-settings-card, .journey-billing-item, .payroll-accrual-card, .settings-archive-row, .settings-clinic-row, .settings-chair-row, .settings-provider-tile, .report-aging-row, .report-trend-row, .report-service-row,
-  .inventory-alert-row, .portal-row, .schedule-resource-group, .chair-status-card, .provider-status-card) { padding: 10px 0; border-width: 1px 0 0; border-color: var(--line); background: transparent; }
-.app-shell .billing-admin-details { padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); background: transparent; }
-.app-shell .billing-admin-details > summary { font-size: 15px; font-weight: 700; }
-.app-shell .phone-frame { padding: 0; border: 0; background: transparent; }
-/* Side by side they are columns with a rule between them. */
-.app-shell :is(.content-grid, .day-work-grid, .patient-layout) { display: grid; gap: 0 56px; align-items: start; }
-.app-shell :is(.content-grid, .day-work-grid) > .panel + .panel { position: relative; }
-.app-shell :is(.content-grid, .day-work-grid) > .panel + .panel::before { content: ""; position: absolute; inset: 0 auto 0 -28px; width: 1px; background: var(--line); }
-.app-shell .panel-header { align-items: baseline; margin: 0 0 8px; padding: 0; border: 0; }
-.app-shell .panel-header strong, .app-shell .panel-title { margin: 0; color: var(--ink); font-size: 18px; font-weight: 800; line-height: 1.35; letter-spacing: -.025em; }
-.app-shell .panel-header-action { padding: 0; border: 0; background: none; color: var(--muted); font-weight: 500; }
-.app-shell .metric-card { border: 0; background: transparent; padding: 0; min-height: 0; }
-.app-shell .metric-card strong { color: var(--ink); font-weight: 800; letter-spacing: -.02em; }
+.app-shell .primary-button.danger { background: var(--rose); border-color: var(--rose); }
+.app-shell .secondary-button, .workspace-dialog .secondary-button { background: var(--surface); border-color: var(--line-strong); color: var(--ink); }
+.app-shell .segmented { background: var(--surface-muted); border: 1px solid var(--line); box-shadow: none; }
+.app-shell .segmented button { font-weight: 600; }
+.app-shell .segmented button.active { background: var(--surface); color: var(--teal-strong); box-shadow: none; }
+.app-shell .language-switch { border: 0; background: transparent; }
+.app-shell .language-switch button { min-height: 34px; min-width: 34px; font-size: 11px; padding: 4px 7px; }
+.app-shell .language-switch button.active { background: #e0e7d9; }
+.app-shell .view-stack { gap: 24px; }
+.app-shell .panel { border: 1px solid var(--line); background: var(--surface); padding: 22px; border-radius: 5px; }
+.app-shell .panel-header { margin: 0 0 16px; padding-bottom: 14px; border-color: var(--line); }
+.app-shell .panel-header strong, .app-shell .panel-title { color: var(--ink); font-size: 15px; font-weight: 600; margin: 0; font-family: inherit; }
+.app-shell .panel-header-action { color: var(--muted); font-weight: 400; }
+.app-shell .metric-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: 12px 2px 20px; min-height: 0; }
+.app-shell .metric-card strong { color: var(--ink); font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .app-shell .metric-card span { color: var(--muted); }
-.app-shell :is(.table-row, .invoice-row, .permission-row) { border-width: 0 0 1px; border-color: var(--line); background: transparent; padding: 11px 10px; margin-inline: -10px; }
-.app-shell :is(.table-row, .invoice-row, .permission-row):hover {  background: var(--surface-muted); }
-.app-shell .table-row.active { border-radius: var(--radius-sm); background: var(--side); }
-.app-shell .empty-state { color: var(--muted); background: transparent; border: 0; padding: 12px 0; min-height: 0; text-align: left; justify-items: start; font-size: 14px; line-height: 1.6; }
-/* A state is a word with a dot in its colour. */
-.app-shell .status, .workspace-dialog .status { gap: 7px; min-height: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 13px; font-weight: 500; white-space: nowrap; }
-.app-shell .status::before, .workspace-dialog .status::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
-:is(.app-shell, .workspace-dialog) .status:is(.completed, .paid, .accepted, .locked, .active, .presented, .signed, .dispensed, .closed)::before { background: var(--green); }
-:is(.app-shell, .workspace-dialog) .status:is(.arrived, .in-progress, .partial, .claim-pending, .pending, .medium)::before { background: var(--mark-waits); }
-:is(.app-shell, .workspace-dialog) .status.in-chair::before { background: var(--blue); }
-:is(.app-shell, .workspace-dialog) .status:is(.needs-follow-up, .overdue, .draft, .cancelled, .no-show, .void, .high)::before { background: var(--rose); }
-:is(.app-shell, .workspace-dialog) .status:is(.requested, .inactive)::before { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.app-shell :is(.table-row, .invoice-row, .permission-row) { border-radius: 0; border-width: 0 0 1px; border-color: var(--line); background: transparent; padding-block: 15px; }
+.app-shell :is(.table-row, .invoice-row, .permission-row):hover { box-shadow: none; background: var(--surface-muted); }
+.app-shell .table-row.active { background: var(--surface-tint); border-left: 2px solid var(--teal); }
+.app-shell .empty-state { color: var(--muted); background: transparent; border: 0; padding: 26px 10px; text-align: left; font-size: 13px; line-height: 1.7; }
+.app-shell .status { border: 0; font-weight: 550; min-height: 24px; border-radius: 4px; }
+.app-shell :is(input, select, textarea) { border-radius: 4px; }
 .app-shell :is(input, select, textarea):not([type=checkbox]):not([type=radio]) { color: var(--ink); }
 .app-shell :is(button, a, input, select, textarea, summary):focus-visible,
-.workspace-dialog :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; box-shadow: none; }
-:where(.app-shell, .workspace-dialog) a:where(:not([class])) { color: var(--teal); text-underline-offset: 3px; }
-.workspace-caption { color: inherit; font-size: 14px; line-height: 1.6; margin: 12px 0; }
-.workspace-text-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--teal); font-size: 14px; font-weight: 500; text-decoration: none; }
-.workspace-text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.workspace-text-link svg { display: none; }
-.workspace-text-button { border: 0; padding: 8px 0; background: none; color: var(--teal); font-size: 14px; font-weight: 500; }
-
+.workspace-dialog :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid #527448; outline-offset: 3px; box-shadow: none; }
+.workspace-caption { color: var(--muted); font-size: 12px; line-height: 1.7; margin: 12px 0; }
+.workspace-text-link { display: inline-flex; align-items: center; gap: 8px; color: var(--teal-strong); font-size: 12px; font-weight: 600; text-decoration-thickness: 1px; text-underline-offset: 4px; min-height: 36px; }
+.workspace-text-button { border: 0; padding: 8px 0; background: none; color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; font-size: 12px; }
 /* Native dialogs supply focus containment, inert background, Escape and focus return. */
-.workspace-dialog { pointer-events: auto; width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); margin: auto; padding: 0; overflow: auto; border: 0; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); color: var(--ink); }
-.workspace-dialog button[type="submit"]:not([class]) { min-height: 42px; padding: 7px 16px; border: 0; border-radius: 12px; background: var(--teal); color: #fff; font-weight: 700; }
-.workspace-dialog::backdrop { background: rgb(28 38 35 / .34); }
-.workspace-dialog-surface { padding: 24px 28px 28px; background: var(--surface); min-width: 0; }
-.workspace-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
-.workspace-dialog-heading h2 { margin: 0; color: var(--ink); font-size: 24px; font-weight: 800; line-height: 1.25; letter-spacing: -.04em; }
-.workspace-dialog .icon-button { flex-shrink: 0; min-width: 40px; min-height: 40px; border-color: transparent; background: transparent; }
+.workspace-dialog { pointer-events: auto; padding: 0; border: 1px solid var(--line); border-radius: 8px; width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); margin: auto; overflow: auto; color: var(--ink); box-shadow: var(--shadow-raised); }
+.workspace-dialog::backdrop { background: rgb(24 42 31 / 40%); }
+.workspace-dialog-surface { padding: 24px; background: var(--surface); min-width: 0; }
+.workspace-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+.workspace-dialog-heading h2 { font-family: var(--font-editorial), Georgia, serif; font-size: 24px; font-weight: 400; line-height: 1.25; margin: 0; color: var(--ink); }
+.workspace-dialog .icon-button { flex-shrink: 0; min-width: 40px; min-height: 40px; }
 .workspace-menu-dialog { width: min(380px, calc(100vw - 24px)); margin: 12px auto 12px 12px; max-height: calc(100dvh - 24px); }
-.workspace-menu-dialog .story-nav { display: grid; gap: 12px; margin-top: 14px; }
-.workspace-menu-dialog .story-nav-chapter { display: grid; }
-.workspace-menu-dialog .story-nav-link { min-height: 44px; }
-.workspace-menu-dialog .workspace-nav-search { max-width: none; min-height: 44px; }
+.workspace-menu-dialog .story-nav { margin-top: 24px; }
+.workspace-menu-dialog .story-nav-link { font-size: 14px; min-height: 44px; }
+.story-notifications .notification-tabs { flex-wrap: wrap; padding: 0 0 16px; gap: 4px; }
+.story-notifications .notification-tabs button { min-height: 38px; }
 .story-notifications .notification-list { max-height: none; }
-.story-notifications .notification-row { display: flex; align-items: flex-start; gap: 16px; padding: 12px 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); }
+.story-notifications .notification-row { display: flex; align-items: flex-start; gap: 16px; padding: 16px 0; background: transparent; border: 0; border-bottom: 1px solid var(--line); }
 .story-notifications .notification-row-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .story-notifications small { color: var(--muted); }
-.workspace-dialog .notification-targets { border: 0; border-radius: var(--radius-md); background: var(--surface-muted); padding: 16px; }
-
-/* What the day asks for besides the visits: the work to hand on and the figures. */
-.day-pulse { margin: 0; }
-.day-work-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-.day-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; margin-bottom: 4px; }
-.day-section-heading h2 { margin: 0; color: var(--ink); font-size: 18px; font-weight: 800; line-height: 1.35; letter-spacing: -.025em; }
-.day-appointment-list { list-style: none; padding: 0; margin: 0; }
-.day-appointment-list li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: baseline; gap: 2px 14px; padding: 8px 0; border-top: 1px solid var(--line); }
-.day-appointment-list time { font-variant-numeric: tabular-nums; }
-.day-appointment-person { display: flex; flex-wrap: wrap; gap: 0 12px; min-width: 0; overflow-wrap: anywhere; }
-.day-appointment-person strong { font-size: 14px; font-weight: 600; }
-.day-appointment-person span, .day-appointment-person small { font-size: 14px; line-height: 1.5; }
-.day-appointment-person small { flex: 1 0 100%; color: var(--muted); font-size: 13px; }
-.day-appointment-list .status { justify-self: end; }
-.day-preview-note { color: var(--muted); font-size: 13px; line-height: 1.65; }
-.day-task { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; padding: 8px 0; border-top: 1px solid var(--line); }
-.day-task > :is(strong, p, small) { grid-column: 1; }
-.day-task strong { font-size: 14px; font-weight: 600; }
-.day-task p { margin: 0; font-size: 14px; line-height: 1.5; }
-.day-task small { color: var(--muted); font-size: 13px; }
-.day-task-actions { grid-column: 2; grid-row: 1 / span 3; display: flex; align-items: center; gap: 16px; }
-.desk-panel .day-task { grid-template-columns: minmax(0, 1fr); }
-.desk-panel .day-task-actions { grid-column: 1; grid-row: auto; justify-content: space-between; padding-top: 4px; }
-.desk-panel .day-section-heading { min-height: 44px; }
-.desk-panel :is(.day-section-heading h2, .panel-header h2) { font-size: 15px; letter-spacing: -.01em; }
-.desk-panel :is(.day-task, .day-appointment-list li, .day-review-details, .day-risk-list a):first-child, .desk-panel .day-pulse > div:first-child { border-top: 0; }
-.desk-panel .day-review-lists { gap: 18px; margin-top: 18px; }
-.desk-panel .staff-form { grid-template-columns: minmax(0, 1fr); }
-.day-handoff { display: grid; gap: 0; }
-.day-handoff summary { padding: 8px 0; color: var(--teal); font-size: 14px; font-weight: 500; cursor: pointer; }
-.day-handoff .staff-form { margin-block: 8px 16px; }
-.day-financial-summary { margin: 0; }
-:is(.day-pulse, .day-financial-summary) > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
-:is(.day-pulse, .day-financial-summary) dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.day-review-lists { display: grid; gap: 28px; margin-top: 28px; }
-.day-review-details { padding: 6px 0; border-top: 1px solid var(--line); }
-.day-review-details summary { display: flex; align-items: center; gap: 12px; color: var(--teal); font-size: 14px; font-weight: 500; cursor: pointer; }
-.day-review-details summary svg { display: none; }
-.day-clinic-list article { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 32px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.day-clinic-list strong { display: block; font-size: 14px; }
-.day-clinic-list small { display: block; color: var(--muted); font-size: 13px; }
-.day-clinic-list dl { display: flex; flex-wrap: wrap; gap: 24px; margin: 0; }
-.day-clinic-list dt { font-size: 13px; color: var(--muted); }
-.day-clinic-list dd { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
-.day-risk-list a { display: flex; align-items: center; gap: 16px; color: var(--ink); text-decoration: none; padding: 8px 0; border-top: 1px solid var(--line); }
-.day-risk-list a:hover { background: var(--surface-muted); }
-.day-risk-list a > div { flex: 1; min-width: 0; }
-.day-risk-list a > svg { display: none; }
-.day-risk-list strong { display: block; font-size: 14px; font-weight: 600; }
-.day-risk-list small { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.day-risk-list a > span { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.app-shell .dashboard-provider-row { background: transparent; border: 0; border-top: 1px solid var(--line); padding: 8px 0; }
-
-.ai-native-assistant > summary { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--radius-sm); list-style: none; cursor: pointer; color: var(--ink); }
+.workspace-dialog .notification-targets { border: 1px solid var(--line); padding: 16px; }
+/* The working day is a reading order, not a wall of KPI cards. */
+.day-opening { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.day-context { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+.day-context small { font-size: 11px; }
+.ai-native-assistant > summary { position: relative; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 4px; list-style: none; cursor: pointer; color: var(--teal-strong); }
 .ai-native-assistant > summary::-webkit-details-marker { display: none; }
-.ai-native-assistant > summary:hover, .ai-native-assistant[open] > summary { background: var(--surface-muted); }
+.ai-native-assistant > summary:hover, .ai-native-assistant[open] > summary { background: #e0e7d9; }
 .ai-native-label, .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ai-native-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 45; width: min(460px, calc(100vw - 24px)); max-height: min(640px, calc(100dvh - 80px)); overflow-y: auto; padding: 18px 22px 22px; border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-md); }
-.ai-native-assistant-note { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 0 0 12px; }
-.ai-native-assistant input[type=search] { width: 100%; min-width: 0; padding: 10px 12px; font: inherit; font-size: 14px; }
+.ai-native-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 45; width: min(480px, 100%); max-height: min(640px, calc(100dvh - 120px)); overflow-y: auto; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow-raised); }
+.ai-native-assistant-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0 0 12px; }
+.ai-native-assistant input[type=search] { width: 100%; min-width: 0; border: 1px solid var(--line-strong); padding: 10px; font: inherit; font-size: 14px; border-radius: 4px; }
 .ai-native-topics, .ai-native-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
 .ai-native-topics { padding-block: 8px; }
-.ai-native-topics button { background: none; color: var(--teal-strong); border: 0; font-size: 13px; padding: 8px 0; cursor: pointer; text-align: left; }
+.ai-native-topics button { background: none; color: var(--teal-strong); border: 0; font-size: 12px; padding: 8px 0; cursor: pointer; text-align: left; }
 .ai-native-row { border-top: 1px solid var(--line); padding: 10px 0; }
 .ai-native-suggestion { flex: 1 1 230px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; color: var(--ink); text-decoration: none; }
 .ai-native-suggestion:hover strong, .ai-native-topics button:hover { text-decoration: underline; }
@@ -219,169 +145,194 @@
 .ai-native-assistant .staff-form > * { min-width: 0; }
 .ai-native-assistant .staff-form button { justify-content: center; }
 .ai-native-suggestion strong { display: block; font-size: 13px; font-weight: 600; }
-.ai-native-suggestion small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ai-native-suggestion small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .ai-native-priority { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.ai-native-suggestion.high .ai-native-priority { background: var(--rose); }
-.ai-native-suggestion.medium .ai-native-priority { background: var(--mark-waits); }
-.ai-native-suggestion.low .ai-native-priority { background: var(--teal); }
-
-/* The directory is a table; opening a row opens the whole record in its place. */
-.directory-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; }
-.directory-head > .patient-directory-tabs { flex: 1; }
-.app-shell .directory-head > .primary-button { flex: none; margin-left: auto; }
-.row-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
-.data-table tr:has(.row-link) { position: relative; cursor: pointer; }
-/* The whole row answers, though only the name is the button. */
-.row-link::after { content: ""; position: absolute; inset: 0; }
-.data-table tr:has(.row-link):hover .row-link { text-decoration: underline; text-underline-offset: 3px; }
-.app-shell .patient-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.ai-native-suggestion.high .ai-native-priority { background: #a65353; }
+.ai-native-suggestion.medium .ai-native-priority { background: #b6803c; }
+.ai-native-suggestion.low .ai-native-priority { background: var(--teal-strong); }
+.day-pulse { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 4px 0 26px; border-bottom: 1px solid var(--line-strong); }
+.day-pulse > div { padding: 0 24px; border-left: 1px solid var(--line); }
+.day-pulse > div:first-child { border: 0; padding-left: 0; }
+.day-pulse dt { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.day-pulse dd { margin: 10px 0 0; font-size: 42px; font-family: var(--font-editorial), Georgia, serif; line-height: 1; font-variant-numeric: tabular-nums; }
+.day-work-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.day-section-heading { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; margin-bottom: 18px; }
+.day-section-heading h2 { font-family: var(--font-editorial), Georgia, serif; color: var(--ink); font-size: 25px; font-weight: 400; line-height: 1.25; }
+.day-appointment-list { list-style: none; padding: 0; margin: 0; }
+.day-appointment-list li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 5px 14px; padding: 18px 0; border-top: 1px solid var(--line); }
+.day-appointment-list time { color: var(--teal-strong); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.day-appointment-person { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.day-appointment-person strong { font-size: 14px; font-weight: 600; }
+.day-appointment-person span, .day-appointment-person small { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.day-appointment-list .status { grid-column: 2; justify-self: start; margin-top: 3px; }
+.day-preview-note { color: var(--muted); font-size: 11px; line-height: 1.65; }
+.day-task { padding: 18px 0; border-top: 1px solid var(--line); }
+.day-task strong { font-size: 14px; font-weight: 600; }
+.day-task p { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 6px 0; }
+.day-task small { color: var(--muted); font-size: 11px; }
+.day-task-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
+.day-handoff { display: grid; gap: 12px; }
+.day-handoff details { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.day-handoff summary { cursor: pointer; min-height: 38px; font-size: 13px; font-weight: 600; padding: 8px 0; }
+.day-handoff .staff-form { margin-top: 16px; }
+.day-practice-review { padding-top: 16px; }
+.day-financial-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; border-block: 1px solid var(--line); margin: 20px 0 24px; padding: 22px 0; }
+.day-financial-summary dt { color: var(--muted); font-size: 12px; }
+.day-financial-summary dd { margin: 8px 0 0; font-size: clamp(17px, 1.8vw, 23px); font-weight: 550; overflow-wrap: anywhere; }
+.day-review-details { margin: 20px 0; }
+.day-review-details summary { display: flex; align-items: center; gap: 12px; font-size: 14px; cursor: pointer; min-height: 36px; }
+.day-review-details summary::after { content: "+"; font-size: 22px; margin-left: auto; }
+.day-review-details[open] summary::after { content: "−"; }
+.day-clinic-list article { display: grid; gap: 14px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.day-clinic-list strong { display: block; font-size: 14px; }
+.day-clinic-list small { display: block; color: var(--muted); margin-top: 6px; }
+.day-clinic-list dl { display: flex; flex-wrap: wrap; gap: 24px; margin: 0; }
+.day-clinic-list dt { font-size: 11px; color: var(--muted); }
+.day-clinic-list dd { margin: 4px 0 0; font-size: 14px; }
+.day-review-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.day-risk-list a { display: flex; align-items: center; gap: 16px; color: var(--ink); text-decoration: none; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.day-risk-list a > div { flex: 1; min-width: 0; }
+.day-risk-list strong { display: block; font-size: 13px; font-weight: 600; }
+.day-risk-list small { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.day-risk-list a > span { font-size: 20px; }
+.app-shell .dashboard-provider-row { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 16px 0; }
+/* Patient directory and longitudinal record use the same journal hierarchy. */
+.app-shell .patient-layout { grid-template-columns: minmax(300px, .85fr) minmax(0, 1.3fr); align-items: start; }
+.app-shell .patient-layout .table-row { grid-template-columns: 1fr; gap: 7px; }
+.app-shell .patient-layout .table-row > span:not(:first-child) { font-size: 11px; }
+.app-shell .patient-profile-strip { background: var(--surface-muted); border: 0; padding: 18px; gap: 18px; }
+.app-shell .patient-operation-strip { border-block: 1px solid var(--line); border-radius: 0; background: transparent; padding-block: 16px; }
 .app-shell .patient-quick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-
-.login-shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); align-items: center; gap: clamp(40px, 8vw, 150px); padding: 64px max(6vw, 24px); }
-.login-shell .login-panel { width: 100%; max-width: none; padding: 34px 36px; border: 0; border-radius: 24px; background: var(--side); }
-.login-shell .login-panel h2 { color: var(--ink); font-size: 28px; font-weight: 800; line-height: 1.2; letter-spacing: -.045em; }
+.app-shell :is(.journey-timeline .chart-timeline-event, .journey-billing-item) { box-shadow: none; border-radius: 4px; }
+.app-shell .phone-frame { box-shadow: none; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.app-shell .phone-top { background: var(--surface-muted); color: var(--ink); }
+.app-shell .mobile-card { background: var(--surface); }
+/* Login is the opening page of the same journal. */
+.login-shell { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 480px); align-items: center; gap: clamp(40px, 8vw, 150px); padding: 64px max(6vw, 24px); }
+.login-shell .login-panel { width: 100%; max-width: none; background: var(--surface); padding: 36px; border: 1px solid var(--line); border-radius: 6px; box-shadow: none; }
+.login-shell .login-panel h2 { font-family: var(--font-editorial), Georgia, serif; font-size: 30px; font-weight: 400; color: var(--ink); }
 .login-shell .login-brand { display: none; }
-.login-shell .primary-button { min-height: 48px; border: 0; border-radius: 12px; background: var(--teal); font-weight: 700; }
-/* A finger needs more than a mouse. */
-@media (max-width: 760px), (pointer: coarse) { .app-shell { --field-height: 44px; } }
-
-/* With room for it, the places to go stand in a rail on the left, so the whole height of a tablet or laptop is left for work. */
-@media (min-width: 1101px) {
-  .app-shell { --rail: 76px; --pane: 304px; padding-left: var(--rail); }
-  .app-shell .story-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 40; flex-direction: column; align-self: stretch; gap: 6px; width: var(--rail); height: 100svh; padding: 0 0 150px; background: var(--rail-ground); color: var(--rail-ink); }
-  .workspace-brand { justify-content: center; padding: 16px 0 10px; }
-  .workspace-brand img { flex-basis: 34px; width: 34px; height: 34px; border-radius: 10px; }
-  .workspace-brand strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .workspace-desktop-navigation { flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-  .workspace-desktop-navigation > .story-nav, .workspace-desktop-navigation > .story-nav .story-nav-chapter { flex-direction: column; }
-  .workspace-desktop-navigation > .story-nav .story-nav-link, .workspace-nav-more { flex: none; flex-direction: column; justify-content: center; gap: 5px; width: calc(100% - 10px); min-height: 58px; margin: 0 5px 2px; padding: 6px 0; border-radius: 12px; color: var(--rail-ink); font-size: 12px; font-weight: 600; line-height: 1.2; }
-  .workspace-desktop-navigation > .story-nav .story-nav-link svg { display: block; width: 21px; height: 21px; }
-  .workspace-desktop-navigation > .story-nav .story-nav-link:hover, .workspace-nav-more:hover, .workspace-nav-more[aria-expanded="true"] { background: rgb(255 255 255 / .5); color: var(--ink); }
-  .workspace-desktop-navigation > .story-nav .story-nav-link.is-current { background: var(--surface); color: var(--teal); }
-  .story-sidebar :focus-visible { outline-offset: -3px; }
-  .workspace-directory { position: fixed; inset: 0 auto 0 var(--rail); width: min(620px, calc(100vw - var(--rail))); padding: 22px 30px 30px; overflow-y: auto; color: var(--ink); }
-  .workspace-directory .story-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 32px; }
-  .workspace-directory :focus-visible { outline-color: var(--blue); outline-offset: 2px; }
-  .app-shell .workspace-utility-bar .topbar-actions { position: fixed; inset: auto auto 10px 0; z-index: 42; flex-direction: column; align-items: center; width: var(--rail); height: auto; color: var(--rail-ink); }
-  .workspace-utility-bar .topbar-actions :is(.icon-button, .ai-native-assistant > summary, .workspace-account > summary) { justify-content: center; width: 48px; height: 44px; padding: 0; border-radius: var(--radius-sm); background: none; color: var(--rail-ink); }
-  .workspace-utility-bar .topbar-actions :is(.icon-button, .ai-native-assistant > summary, .workspace-account > summary):is(:hover, [open] > *) { background: rgb(255 255 255 / .6); color: var(--ink); }
-  .workspace-account summary :is(span, svg + span + svg) { display: none; }
-  .workspace-account-menu, .ai-native-panel { inset: auto auto 0 calc(100% + 24px); color: var(--ink); }
-  .workspace-utility-bar { min-height: 84px; padding: 20px 0 14px; }
-  /* What a page can do stands on the line of its title, unless its search is there. */
-  .app-shell .workspace:not(:has(.workspace-context-controls > *)) .view-stack > .workspace-actions:first-child { position: absolute; top: 21px; right: var(--page-edge); z-index: 2; }
-
-  /* The working screen starts at the very top; finding somebody stands at the head of its pane. */
-  .app-shell .workspace:has(.desk) { padding: 0; }
-  .app-shell .workspace:has(.desk, .patient-record-header) .workspace-utility-bar { min-height: 0; padding: 0; }
-  .workspace:has(.desk, .patient-record-header) .workspace-page-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .workspace:has(.desk, .patient-record-header) .workspace-context-controls { position: fixed; top: 0; left: var(--rail); z-index: 7; width: var(--pane); padding: 16px 16px 0; }
-  /* In the tinted side a field is a white patch. */
-  .workspace:has(.desk, .patient-record-header) .workspace-context-controls :is(.search-field, .patient-search-combobox, .topbar-clear-search, .journey-patient-menu-trigger, select) { background: var(--surface); }
-  .workspace:has(.desk, .patient-record-header) .topbar-controls { flex: 1 1 100%; }
-  .app-shell .workspace:has(.desk, .patient-record-header) .topbar-chain-field { width: 100%; max-width: none; }
-  .workspace:has(.topbar-controls) :is(.desk-pane, .patient-record-header) { padding-top: 66px; }
-  .workspace:has(.topbar-chain-field) :is(.desk-pane, .patient-record-header) { padding-top: 64px; }
-  .workspace:has(.topbar-controls):has(.topbar-chain-field) :is(.desk-pane, .patient-record-header) { padding-top: 114px; }
+.login-shell .primary-button { background: var(--teal); box-shadow: none; min-height: 44px; }
+@media (min-width: 1800px) {
+  .app-shell .workspace { max-width: 1570px; width: 100%; margin: 0 auto; }
+}
+@media (max-width: 1400px) {
+  .workspace-utility-bar { grid-template: "org actions" auto "title actions" auto "controls controls" auto / minmax(0, 1fr) auto; }
+  .workspace-context-controls, .workspace-context-controls .topbar-controls { justify-content: flex-start; }
+  .workspace-context-controls:not(:empty) { margin-top: 10px; }
 }
 @media (max-width: 1100px) {
-  .app-shell .story-sidebar { align-items: center; }
-  .workspace-brand strong { display: block; }
+  .app-shell { display: block; }
+  .app-shell .story-sidebar { height: auto; min-height: 72px; width: 100%; padding: 16px 24px; position: relative; flex-direction: row; justify-content: space-between; align-items: center; gap: 16px; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); }
   .workspace-desktop-navigation { display: none; }
-  /* The day names itself on the board. */
-  .app-shell .workspace:has(.desk) .workspace-context-controls { justify-content: flex-start; }
-  .workspace-menu-button { display: flex; order: -1; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px 0 8px; margin-left: -8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: 600 14px/1.2 var(--font-body), sans-serif; }
-}
-@media (min-width: 761px) and (max-width: 1100px) {
-  .workspace:has(.desk) .workspace-page-heading { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .workspace:has(.desk) .workspace-context-controls .topbar-controls { justify-content: flex-start; }
+  .workspace-menu-button { display: flex; align-items: center; gap: 8px; background: transparent; color: var(--ink); border: 1px solid var(--line-strong); border-radius: 4px; min-height: 42px; padding: 8px 12px; font-size: 12px; }
+  .app-shell .workspace { padding-inline: 24px; }
+  .app-shell .patient-layout { grid-template-columns: minmax(280px, .8fr) minmax(0, 1.2fr); }
 }
 @media (max-width: 760px) {
-  .app-shell { --page-gutter: 16px; }
-  .app-shell .directory-head > .primary-button { width: 44px; padding: 0; font-size: 0; gap: 0; }
-  .app-shell :is(.content-grid, .day-work-grid, .patient-layout) { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .app-shell :is(.content-grid, .day-work-grid) > .panel + .panel { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
-  .app-shell :is(.content-grid, .day-work-grid) > .panel + .panel::before { display: none; }
+  .day-work-grid, .day-review-grid, .app-shell .patient-layout { grid-template-columns: 1fr; }
+  .app-shell .panel { padding: 20px; }
+  .day-work-grid { gap: 24px; }
+  .workspace-utility-bar { grid-template: "org actions" auto "title title" auto "controls controls" auto / minmax(0, 1fr) auto; column-gap: 12px; min-height: 0; padding: 6px 0 12px; }
+  .app-shell .workspace-page-heading h1 { font-size: 24px; }
   /* Phones navigate from the bottom edge, so the brand row gives its space back to the work. */
   .app-shell .story-sidebar { display: contents; }
   .workspace-brand, .workspace-menu-button { display: none; }
-  .workspace-utility-bar { flex-wrap: wrap; min-height: 52px; padding: 8px 0 12px; }
-  .app-shell .workspace-page-heading h1 { font-size: 27px; }
-  .app-shell .workspace-utility-bar .topbar-actions { position: relative; right: auto; order: 1; height: 40px; margin-left: auto; }
-  .workspace-context-controls { order: 2; flex-basis: 100%; justify-content: flex-start; }
-  .workspace-context-controls .topbar-controls { flex: 1 1 100%; justify-content: flex-start; }
-  .workspace-shortcuts { position: fixed; z-index: 40; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 0 0 env(safe-area-inset-bottom); background: var(--side-deep); }
-  .workspace-shortcuts > * { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 58px; min-width: 0; padding: 4px 2px; border: 0; background: transparent; color: var(--rail-ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; }
-  .workspace-shortcuts > [aria-current="page"] { color: var(--teal); font-weight: 700; }
-  body:has(.workspace-shortcuts) .pwa-install-banner { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .workspace-shortcuts { position: fixed; z-index: 40; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 4px 4px max(4px, env(safe-area-inset-bottom)); background: #efeee5; border-top: 1px solid var(--line-strong); }
+  .workspace-shortcuts > * { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; min-width: 0; padding: 4px 2px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; line-height: 1.3; text-align: center; text-decoration: none; }
+  .workspace-shortcuts > [aria-current="page"] { background: #e0e7d9; color: var(--teal-strong); font-weight: 600; }
+  body:has(.workspace-shortcuts) .pwa-install-banner { bottom: calc(61px + env(safe-area-inset-bottom)); }
   .workspace-account summary span { display: none; }
+  .workspace-utility-bar .topbar-actions { gap: 4px; }
+  .workspace-organization { font-size: 11px; }
   .login-shell { grid-template-columns: 1fr; padding: 32px 24px; gap: 32px; }
-  .login-shell .login-panel { max-width: 540px; padding: 24px; }
+  .login-shell .login-panel { max-width: 540px; padding: 26px; }
   .app-shell :is(.primary-button, .secondary-button, .icon-button, .segmented button) { min-height: 44px; }
+  .app-shell .language-switch button { min-width: 36px; }
 }
 @media (max-width: 480px) {
-  .app-shell .workspace { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
-  .app-shell .workspace-context-controls .topbar-chain-field { width: 100%; max-width: none; }
-  .workspace-context-controls .patient-search-combobox { max-width: none; }
-  .day-appointment-list li { grid-template-columns: 48px minmax(0, 1fr); }
-  .day-appointment-list .status { grid-column: 2; justify-self: start; }
-  .workspace-dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
-  .workspace-dialog-surface { padding: 16px; }
-  .workspace-menu-dialog { margin: 8px; }
+  .app-shell .workspace { padding: 0 16px calc(92px + env(safe-area-inset-bottom)); }
+  .workspace-context-controls .topbar-chain-field { width: 100%; max-width: none; }
+  .workspace-context-controls .topbar-controls { flex-basis: 100%; }
+  /* A selected patient adds a clear button; let it drop below instead of squeezing the name. */
+  .workspace-context-controls .topbar-controls { flex-wrap: wrap; gap: 8px; }
+  .workspace-context-controls .patient-search-combobox { flex-basis: 200px; max-width: none; }
+  .day-opening { align-items: flex-start; flex-direction: column; }
+  .day-pulse { padding-bottom: 20px; }
+  .day-pulse > div { padding-inline: 12px; }
+  .day-pulse dt { font-size: 10px; min-height: 30px; }
+  .day-pulse dd { font-size: 34px; }
+  .app-shell .panel { padding: 18px 16px; }
+  .day-section-heading h2 { font-size: 23px; }
+  .day-section-heading { align-items: flex-start; flex-wrap: wrap; gap: 4px; }
+  .day-financial-summary { grid-template-columns: 1fr; gap: 20px; }
+  .day-financial-summary > div { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; }
+  .day-financial-summary dd { font-size: 18px; margin: 0; }
+  .workspace-dialog { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); }
+  .workspace-dialog-surface { padding: 20px 16px; }
+  .workspace-dialog-heading h2 { font-size: 22px; }
+  .workspace-menu-dialog { margin: 10px; }
   .story-notifications .notification-row { flex-wrap: wrap; }
+  .app-shell .patient-profile-strip { grid-template-columns: 1fr 1fr; }
 }
 /* Legacy mobile portal rules must not remove the shared navigation or account controls. */
 @media (max-width: 620px) {
   body:has(.mobile-app-view) .app-shell .story-sidebar { display: contents; }
-  body:has(.mobile-app-view) .app-shell .workspace { padding: 0 12px calc(92px + env(safe-area-inset-bottom)); }
+  body:has(.mobile-app-view) .app-shell .workspace { padding: 0 16px calc(92px + env(safe-area-inset-bottom)); }
+  body:has(.mobile-app-view) .app-shell .story-topbar { position: relative; margin: 0 0 16px; padding: 0; }
   body:has(.mobile-app-view) .app-shell .topbar-actions { display: flex; }
   body:has(.mobile-app-view) .app-shell .topbar-controls :is(.select-field, .search-field, .topbar-clear-search) { display: flex; }
 }
 @media print {
-  .story-sidebar, .topbar-actions, .workspace-context-controls { display: none !important; }
+  .story-sidebar, .workspace-organization, .topbar-actions, .workspace-context-controls { display: none !important; }
   .app-shell { display: block; }
   .app-shell .workspace { padding: 0; }
+  .app-shell .story-topbar { position: static; }
 }
 
 /* Operational controls share one density, selection model and keyboard surface. */
 body { font-family: var(--font-body), system-ui, sans-serif; font-synthesis: none; }
-.app-shell, .workspace-dialog { font-size: 14px; line-height: 1.5; letter-spacing: -.006em; }
+.app-shell, .workspace-dialog { font-size: 14px; line-height: 1.6; }
 .workspace-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .workspace-actions:empty { display: none; }
 .workspace-actions > :only-child { margin-left: 0; }
 .app-shell .workspace-tabs {
-  display: flex; flex-wrap: nowrap; align-items: stretch; gap: 0; min-width: 0; max-width: 100%;
-  overflow-x: auto; border: 0; background: transparent; padding: 0; scrollbar-width: none; scroll-padding-inline: 10px;
+  display: flex; flex-wrap: nowrap; align-items: stretch; gap: 4px; min-width: 0; max-width: 100%;
+  overflow-x: auto; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0;
+  background: transparent; padding: 0; scrollbar-width: thin; scroll-padding-inline: 10px;
 }
 .app-shell .workspace-tabs > button {
-  position: relative; flex: 0 0 auto; min-height: 40px; margin-right: 2px; padding: 7px 14px; border: 0; border-radius: var(--radius-sm); background: transparent;
-  color: var(--muted); font-size: 14px; line-height: 1.5; font-weight: 600; white-space: nowrap;
+  position: relative; flex: 0 0 auto; min-height: 48px; padding: 12px 16px; border: 0;
+  border-bottom: 3px solid transparent; border-radius: 0; background: transparent;
+  color: var(--muted); font-size: 13px; line-height: 1.6; font-weight: 500; white-space: nowrap;
 }
-.app-shell .workspace-tabs > button[aria-selected="true"] { background: var(--side); color: var(--ink); font-weight: 700; }
-.app-shell .workspace-tabs > button:not([aria-selected="true"]):hover { color: var(--ink); }
-.app-shell .workspace-tabs > button:focus-visible { outline-offset: -3px; }
-@media (min-width: 761px) { .app-shell .workspace-tabs.segmented { flex-wrap: wrap; } }
-.app-shell .workspace-tabs > button > span { margin-left: 8px; padding: 0; background: none; color: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
-.app-shell .workspace :is(input, select):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]) { min-height: var(--field-height, 42px); line-height: 1.5; }
-.app-shell .workspace :is(label, input, select, textarea) { font-weight: 400; }
+.app-shell .workspace-tabs > button[aria-selected="true"] { color: var(--teal-strong); border-bottom-color: var(--teal); background: transparent; font-weight: 600; }
+.app-shell .workspace-tabs > button:hover { color: var(--teal-strong); background: var(--surface-tint); }
+.app-shell .workspace-tabs > button:focus-visible { outline-offset: -4px; }
+.app-shell .workspace-tabs > button > span { margin-left: 6px; font-variant-numeric: tabular-nums; }
+.app-shell .workspace :is(input, select):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]) { min-height: 44px; line-height: 1.5; }
+.app-shell .workspace :is(label, button, input, select, textarea) { font-weight: 500; }
 .app-shell .workspace textarea { line-height: 1.7; }
 .app-shell .panel-header > div { min-width: 0; align-items: center; }
-.app-shell .panel-header > div > svg { display: none; }
-.app-shell .metric-card { align-content: start; gap: 0; }
-.app-shell .metric-card span { font-size: 13px; line-height: 1.5; font-weight: 400; }
-.app-shell .metric-card strong { font-size: 18px; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.app-shell .panel-header svg { color: var(--teal); flex-shrink: 0; }
+.app-shell .panel-title { line-height: 1.6; }
+.app-shell .metric-grid { gap: 20px; }
+.app-shell .metric-card { align-content: start; gap: 8px; }
+.app-shell .metric-card span { font-size: 12px; line-height: 1.6; font-weight: 500; }
+.app-shell .metric-card strong { font-size: clamp(20px, 2vw, 26px); line-height: 1.5; overflow-wrap: anywhere; }
 .workspace-dialog.operational-dialog { width: min(880px, calc(100vw - 32px)); }
 .operational-dialog .workspace-dialog-surface { padding: 0; }
 .operational-dialog .progress-modal {
-  width: 100%; max-width: none; min-width: 0; max-height: none; overflow: visible;  border: 0;  padding: 24px 28px 28px; gap: 18px;
+  width: 100%; max-width: none; min-width: 0; max-height: none; overflow: visible;
+  box-shadow: none; border: 0; border-radius: 0; padding: 28px; gap: 24px;
 }
 .operational-dialog .appointment-reschedule-modal { display: grid; grid-template-columns: minmax(0, 1fr); }
 .operational-dialog .appointment-reschedule-modal .booking-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
-.operational-dialog .progress-modal-header { gap: 16px; align-items: flex-start; padding: 0; border: 0; }
-.operational-dialog .progress-modal-header h3 { margin: 0; font-size: 24px; line-height: 1.25; font-weight: 800; letter-spacing: -.04em; }
-.operational-dialog :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { min-height: 40px; font-size: 14px; line-height: 1.5; width: 100%; max-width: 100%; }
+.operational-dialog .progress-modal-header { gap: 16px; align-items: flex-start; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.operational-dialog .progress-modal-header h3 { font-family: var(--font-editorial), Georgia, serif; font-size: 26px; line-height: 1.5; font-weight: 400; margin: 0; }
+.operational-dialog :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { min-height: 44px; font-size: 14px; line-height: 1.6; width: 100%; max-width: 100%; }
 .operational-dialog :is(label, .field-helper) { font-size: 13px; line-height: 1.6; }
-.operational-dialog .progress-modal-actions { gap: 12px; padding-top: 6px; border: 0; }
+.operational-dialog .progress-modal-actions { gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
 @media (max-width: 760px) {
   /* The compact shell hides the marker; give the body its full remaining column. */
   .app-shell .journey-timeline .chart-timeline-event > summary { grid-template-columns: 44px minmax(0, 1fr); }
@@ -389,23 +340,36 @@ body { font-family: var(--font-body), system-ui, sans-serif; font-synthesis: non
   .app-shell .journey-timeline .chart-timeline-event > summary > .status { grid-column: 2; grid-row: 2; }
 }
 @media (max-width: 700px) {
-  .app-shell .workspace-tabs > button { min-height: 46px; padding-inline: 13px; }
+  .app-shell .workspace-tabs > button { padding-inline: 12px; }
+  .app-shell .metric-grid { gap: 14px; }
   .workspace-dialog.operational-dialog { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); }
-  .operational-dialog .progress-modal { padding: 16px; }
+  .operational-dialog .progress-modal { padding: 20px 16px; }
+  .operational-dialog .progress-modal-header h3 { font-size: 23px; }
   .app-shell .workspace :is(input, select, textarea):not([type="hidden"]),
   .operational-dialog :is(input, select, textarea):not([type="hidden"]) { font-size: 16px; }
 }
 
 /* Schedule: the day's list starts as high on the page as possible; secondary filters fold away. */
+.app-shell .schedule-toolbar { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 12px 28px; }
+.schedule-summary { display: flex; gap: 24px; margin: 0; }
+.schedule-summary > div { display: flex; align-items: baseline; gap: 8px; }
+.schedule-summary dt { color: var(--muted); font-size: 13px; }
+.schedule-summary dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Fit the list panel beside the availability column and on tablets without hidden sideways scrolling. */
 @media (min-width: 761px) {
   .app-shell .schedule-row { min-width: 0; grid-template-columns: 56px minmax(120px, 1.35fr) minmax(96px, 0.85fr) minmax(64px, 0.55fr) 112px minmax(104px, 0.95fr); }
 }
 @media (max-width: 760px) {
+  .app-shell .schedule-toolbar { flex-direction: row; gap: 10px 14px; }
+  .app-shell .schedule-toolbar .primary-button { width: auto; padding-inline: 12px; }
+  .schedule-summary { gap: 14px; }
+  .schedule-summary > div { gap: 5px; }
+  .schedule-summary dt { font-size: 12px; }
+  .schedule-summary dd { font-size: 16px; }
 }
 
 .app-shell.access-denied { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 520px); place-content: center; padding: 24px; }
-.access-denied h1 { margin: 0 0 8px; font-size: 32px; font-weight: 800; line-height: 1.2; letter-spacing: -.045em; }
+.access-denied h1 { margin: 0 0 12px; font-family: var(--font-editorial), Georgia, serif; font-size: 26px; font-weight: 400; line-height: 1.35; }
 .access-denied p { margin: 0 0 24px; color: var(--muted); }
 .access-denied-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 

@@ -2,7 +2,6 @@ import Link from "@/shared/navigation/Link";
 import { useEffect, useState } from "react";
 import { createInAppNotificationAction } from "@/spa/actions/notifications";
 import type { TaskInboxWorkspace } from "@/lib/task-inbox-types";
-import { taskTitle } from "@/workspaces/task-text";
 import type { StoryLanguage } from "@/workspaces/workspace-story";
 import { Button } from "@/shared/ui";
 
@@ -75,7 +74,7 @@ export function WorkspaceNotifications({ currentPath, language, workspace, onClo
     {filter === "send" ? <NotificationComposer currentPath={currentPath} language={language} workspace={workspace} /> : <>
       <div className="notification-list-toolbar"><span>{visible.length} {vi ? "mục" : "items"}</span>{items.length > 0 && <button type="button" onClick={() => markRead(items.map(item => item.id))}>{vi ? "Đánh dấu tất cả đã đọc" : "Mark all read"}</button>}</div>
       <div className="notification-list">{visible.map(item => <article className={`notification-row${readIds.has(item.id) ? " is-read" : ""}`} key={item.id}>
-        <div className="notification-row-main"><strong>{taskTitle(item.title, language)}</strong><p>{item.detail}</p><small>{[item.patientName, item.clinicName, item.dueAt ?? item.createdAt].filter(Boolean).join(" · ")}</small></div>
+        <div className="notification-row-main"><strong>{item.title}</strong><p>{item.detail}</p><small>{[item.patientName, item.clinicName, item.dueAt ?? item.createdAt].filter(Boolean).join(" · ")}</small></div>
         <div className="notification-row-actions"><Link className="secondary-button compact-button" href={item.actionUrl ?? item.href} onClick={() => { markRead([item.id]); onClose(); }}>{vi ? "Xem" : "View"}</Link>
           {!readIds.has(item.id) && <button className="workspace-text-button" type="button" onClick={() => markRead([item.id])}>{vi ? "Đã đọc" : "Mark read"}</button>}
         </div>
