@@ -1,3 +1,4 @@
+import { Initials } from "@/components/Initials";
 import { PatientReceiptForm } from "./PatientReceiptForm";
 import { BillingCollectionSection } from "./BillingCollectionSection";
 import { BillingAdjustmentsSection } from "./BillingAdjustmentsSection";
@@ -80,7 +81,7 @@ export function BillingPanelView({ permittedViews, ...model }: BillingPanelModel
             rowKey={(row) => row.patient.id}
             rows={patientBillingRows}
             columns={[
-              { key: "name", header: language === "vi" ? "Bệnh nhân" : "Patient", cell: (row) => <button className="row-link" type="button" onClick={() => { selectBillingPatient(row.patient.id); setBillingSection("collection"); }}>{row.patient.name}</button> },
+              { key: "name", header: language === "vi" ? "Bệnh nhân" : "Patient", cell: (row) => <><Initials name={row.patient.name} /><button className="row-link" type="button" onClick={() => { selectBillingPatient(row.patient.id); setBillingSection("collection"); }}>{row.patient.name}</button></> },
               { key: "code", header: language === "vi" ? "Mã hồ sơ" : "Record", cell: (row) => patientCodeFor(row.patient) },
               { key: "services", header: bt.serviceTitle, align: "end", cell: (row) => row.progressedServices.length },
               { key: "minimum", header: bt.minimumDue, align: "end", cell: (row) => formatVnd(row.minimumDueAmount) },

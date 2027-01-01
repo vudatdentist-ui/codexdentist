@@ -61,7 +61,7 @@ try {
   await page.waitForFunction(() => document.documentElement.lang === 'vi');
 
   await check('Vietnamese glyphs use the actual self-hosted typeface in text and headings, including decomposed accents', async () => {
-    for (const [asset, complete] of [['archivo-400.ttf', 100_000], ['archivo-500.ttf', 100_000], ['archivo-600.ttf', 100_000], ['archivo-700.ttf', 100_000]]) {
+    for (const [asset, complete] of [['manrope-400.ttf', 90_000], ['manrope-500.ttf', 90_000], ['manrope-600.ttf', 90_000], ['manrope-700.ttf', 90_000], ['manrope-800.ttf', 90_000]]) {
       const response = await page.request.get(`${base}/fonts/${asset}`);
       assert.equal(response.status(), 200, `${asset}: expected a self-hosted font response`);
       assert.ok((await response.body()).length > complete, `${asset}: expected a complete font face`);
@@ -69,7 +69,7 @@ try {
     const cdp = await context.newCDPSession(page);
     await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
     const sample = 'Ti\u1ebfp t\u1ee5c ch\u0103m s\u00f3c \u0111\u1ec3 ng\u01b0\u1eddi b\u1ec7nh y\u00ean t\u00e2m. \u0103 \u00e2 \u0111 \u00ea \u00f4 \u01a1 \u01b0 \u1eef \u1ed7 \u1ef5 \u1ea5 \u1eab \u1ed9 \u1ec7';
-    for (const [kind, weight] of [['body', 400], ['body', 700], ['heading', 600]]) {
+    for (const [kind, weight] of [['body', 400], ['body', 700], ['heading', 800]]) {
       await page.evaluate(async ({ kind, weight, sample }) => {
         const probe = document.createElement('span'); probe.id = 'typography-probe';
         probe.textContent = `${sample} ${sample.toUpperCase()} ${sample.normalize('NFD')}`;
@@ -86,7 +86,7 @@ try {
       const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
       fontEvidence.push({ kind, weight, fonts });
       assert.ok(fonts.length > 0, 'Browser must report fonts that actually shaped glyphs');
-      assert.ok(fonts.every(font => font.isCustomFont && /Archivo/i.test(font.familyName)), JSON.stringify(fonts));
+      assert.ok(fonts.every(font => font.isCustomFont && /Manrope/i.test(font.familyName)), JSON.stringify(fonts));
       await page.locator('#typography-probe').evaluate(node => node.remove());
     }
     await cdp.detach();

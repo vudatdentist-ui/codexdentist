@@ -2,6 +2,7 @@ import Link from "@/shared/navigation/Link";
 import type { ReactNode } from "react";
 import { updateAppointmentStatusAction } from "@/spa/actions/schedule";
 import type { Language } from "@/components/AppLanguage";
+import { Initials } from "@/components/Initials";
 import { formatVnd, type Appointment } from "@/lib/data";
 import type { ScheduleChairOption } from "@/lib/schedule-types";
 import { Button } from "@/shared/ui";
@@ -26,7 +27,7 @@ export function DayQueue({ amountDue, appointments, canMutate, chairs, isToday, 
   const late = people.coming.filter(item => minutesLate(item, now) > 5);
   const calls = appointments.filter(item => item.status === "Requested" && !late.includes(item));
   const person = (item: Appointment, note: string, urgent = false) => {
-    const content = <><strong>{item.patient}</strong><span className={urgent ? "is-urgent" : undefined}>{note}</span><small>{item.procedure}</small></>;
+    const content = <><Initials name={item.patient} /><strong>{item.patient}</strong><span className={urgent ? "is-urgent" : undefined}>{note}</span><small>{item.procedure}</small></>;
     return picture ? <div className="day-person">{content}</div> : <button className="day-person" type="button" onClick={() => onOpen(item.id)}>{content}</button>;
   };
   const group = (title: string, items: Appointment[], row: (item: Appointment) => ReactNode, empty?: string) => (items.length > 0 || empty) && <section>
@@ -47,7 +48,7 @@ export function DayQueue({ amountDue, appointments, canMutate, chairs, isToday, 
     }, text.nobody)}
     {isToday && group(text.late, late, item => person(item, text.lateBy(minutesLate(item, now)), true))}
     {isToday && amountDue && group(text.paying, people.paying, item => {
-      const content = <><strong>{item.patient}</strong><span>{formatVnd(amountDue[item.patientId] ?? 0)}</span><small>{item.procedure}</small></>;
+      const content = <><Initials name={item.patient} /><strong>{item.patient}</strong><span>{formatVnd(amountDue[item.patientId] ?? 0)}</span><small>{item.procedure}</small></>;
       return picture ? <div className="day-person">{content}</div> : <Link className="day-person" href={`/billing?patientId=${encodeURIComponent(item.patientId)}`}>{content}</Link>;
     })}
     {group(text.calls, calls, item => person(item, isToday ? item.time : `${item.time} ${dayOf(item)}`), isToday ? undefined : text.settled)}

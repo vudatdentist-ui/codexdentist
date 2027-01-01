@@ -18,7 +18,7 @@ const words = {
   },
 };
 /** The least an hour takes on the board, in pixels; the style sheet draws by the same number. */
-const hourHeight = 76;
+const hourHeight = 80;
 const kinds: Partial<Record<Appointment["status"], string>> = { "In chair": "is-seated", Arrived: "is-waiting", Completed: "is-done", Requested: "is-asked", Cancelled: "is-gone", "No-show": "is-gone" };
 
 /** The part of a Vietnamese name people are called by. */
@@ -26,6 +26,8 @@ const called = (name: string) => name.trim().split(/\s+/).slice(-2).join(" ");
 
 /** How many lines a visit is tall enough for, the name included; a press shows the rest. */
 const linesFor = (minutes: number) => Math.max(1, Math.floor((minutes * hourHeight / 60 - 3) / 17));
+/** Below this many minutes the lines fill the whole visit. */
+const shortVisit = 40;
 
 /** One day, a column per chair or per dentist. Everything about a visit that decides the next step is written on it. */
 export function DayBoard({ appointments, cautions, chairs, clinicNames, columns, date, isToday, language, now: fixedNow, onBook, onOpen, openId, picture = false, providers, view }: {
@@ -88,7 +90,7 @@ export function DayBoard({ appointments, cautions, chairs, clinicNames, columns,
       <div><strong>{column.name}</strong><small>{state(column, visitsOf(column))}</small></div>
       {onBook && <button type="button" aria-label={`${text.book} ${column.name}`} onClick={() => onBook(slot(column, pressedTime(span, 0, now ?? span.from + 3_600_000)))}><Plus size={16} aria-hidden="true" /></button>}
     </div>)}
-    <div className="day-scale" aria-hidden="true">{span.hours.map(time => <time key={time} style={{ top: at(time) }}>{clockLabel(time)}</time>)}{now !== null && <b style={{ top: at(now) }}>{clockLabel(now)}</b>}</div>
+    <div className="day-scale" aria-hidden="true">{span.hours.filter(time => now === null || Math.abs(time - now) > 13 * 60_000).map(time => <time key={time} style={{ top: at(time) }}>{clockLabel(time)}</time>)}{now !== null && <b style={{ top: at(now) }}>{clockLabel(now)}</b>}</div>
     {columns.map(column => <section className="day-column" key={column.id} data-chair={view === "chair" ? column.id : undefined} aria-label={column.name}>
       {/* A shortcut for the hand: the button in the head of the column does the same from the keyboard. */}
       {onBook && <button className="day-open" type="button" aria-hidden="true" tabIndex={-1} onClick={event => pressed(event, column)} />}
@@ -100,8 +102,8 @@ export function DayBoard({ appointments, cautions, chairs, clinicNames, columns,
           <strong><span>{item.patient}</span><span aria-hidden="true">{called(item.patient)}</span>{caution && <TriangleAlert size={14} aria-label={caution} />}</strong>
           {[said && <b className={said[1] ? "is-urgent" : undefined} key="state">{said[0]}</b>, <span key="procedure">{item.procedure}</span>, <small key="time">{time}, {other}</small>].filter(Boolean).slice(0, linesFor((to - from) / 60_000) - 1)}
         </>;
-        const shared = { className: `day-visit ${kinds[item.status] ?? ""}${openId === item.id ? " is-open" : ""}`, "data-person": item.id, "data-tone": tone(item.providerId),
-          style: { top: at(from), height: `calc(${(to - from) / length * 100}% - 2px)`, left: `calc(${lane / lanes * 100}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` } as CSSProperties };
+        const shared = { className: `day-visit ${kinds[item.status] ?? ""}${to - from < shortVisit * 60_000 ? " is-short" : ""}${openId === item.id ? " is-open" : ""}`, "data-person": item.id, "data-tone": tone(item.providerId),
+          style: { top: at(from), height: `calc(${(to - from) / length * 100}% - 2px)`, left: `calc(${lane / lanes * 100}% + 1px)`, width: `calc(${100 / lanes}% - 6px)` } as CSSProperties };
         return picture ? <div key={item.id} {...shared}>{content}</div>
           : <button key={item.id} {...shared} type="button" aria-pressed={openId === item.id} aria-label={[time, item.patient, item.procedure, other, said?.[0], caution].filter(Boolean).join(", ")} title={`${time} ${item.patient}, ${item.procedure}, ${other}`} onClick={() => onOpen(item.id)}>{content}</button>;
       })}

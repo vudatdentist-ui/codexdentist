@@ -206,10 +206,14 @@ changes. The desk itself never scrolls, only its two parts do, so nothing jumps 
 pane shows opens over the board. Before adding a section to a screen, ask whether it belongs in the pane, in the record, or
 nowhere. A dialog is for creating something, never for looking at it.
 
-The look stays out of the way: white paper, thin rules, one typeface (Archivo), sentence case, no illustration standing in for
-information, no row of large figures that leads to no decision, no card around a thing that is already a row. Colours are named
-in `legacy/01-foundation-shell.css`. On the board a visit has the colour of its dentist, its state is said in words and in the
-band on its left, and yellow means waiting; red is an allergy, a visit over its time or money owed. `DayBoard.tsx` and
+The look, chosen by the owner from three directions, is flat and calm with one large size: a white page for the work and a
+tinted side (`--side`) for where to go and whom it is about, one typeface (Manrope) whose title is 32 px at weight 800, no
+frames. What can be pressed or filled in is a soft patch (`--fill`), and what is chosen sits on a patch: tinted on the white
+page, white on the tinted side. Rows are parted by a hair line; only what floats over the work (a dialog, a menu, a notice)
+casts a shadow. Sentence case, no illustration standing in for information, no row of large figures that leads to no decision,
+no card around a thing that is already a row. Colours are named in `legacy/01-foundation-shell.css`. On the board a visit has
+the colour of its dentist, stronger once the patient is in the chair; its state is said in words, and yellow means waiting; red
+is an allergy, a visit over its time or money owed. `DayBoard.tsx` and
 `DayQueue.tsx` also draw the public front page. They only read appointments and send the same actions as the list;
 `day-board-model.ts` decides the hours, the places and whom to ask in next. The tooth chart is our own library
 (`vudatdentist-ui/Odontogram`), packed in `vendor/`: it draws every tooth and symbol as SVG, so there are no pictures

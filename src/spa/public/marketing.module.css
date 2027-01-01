@@ -10,15 +10,14 @@
   color: var(--public-ink);
   min-height: 100vh;
 }
-.publicShell :is(h1, h2, h3) { font-weight: 600; line-height: 1.2; }
+.publicShell :is(h1, h2, h3) { font-weight: 800; line-height: 1.12; letter-spacing: -.045em; }
 
 .publicHeader {
   align-items: center;
   background: var(--surface);
-  border-bottom: 1px solid var(--line);
   display: grid;
   grid-template-columns: auto 1fr auto;
-  min-height: 58px;
+  min-height: 68px;
   padding: 0 max(24px, calc((100vw - 1240px) / 2));
   position: sticky;
   top: 0;
@@ -29,13 +28,15 @@
   align-items: center;
   color: inherit;
   display: inline-flex;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: 18px;
+  font-weight: 800;
   gap: 10px;
+  letter-spacing: -.03em;
   text-decoration: none;
 }
 
 .wordmark img {
+  border-radius: 10px;
   height: 34px;
   width: 34px;
 }
@@ -68,12 +69,13 @@
 .secondaryCta {
   align-items: center;
   display: inline-flex;
-  font-size: 14px;
-  font-weight: 600;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
   gap: 9px;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 16px;
+  min-height: 46px;
+  padding: 0 18px;
   text-decoration: none;
 }
 
@@ -99,14 +101,13 @@ button.primaryCta {
 }
 
 .secondaryCta {
-  background: transparent;
-  border: 1px solid var(--public-line);
+  background: var(--fill);
+  border: 0;
   color: var(--public-ink);
 }
 
 .secondaryCta:hover {
-  border-color: var(--public-teal);
-  color: var(--public-teal);
+  background: var(--fill-strong);
 }
 
 .hero {

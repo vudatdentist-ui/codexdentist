@@ -44,9 +44,9 @@ test('font families use checksum-pinned complete self-hosted Vietnamese faces', 
   const manifest = text('src/styles/legacy/index.css');
   const globals = [...manifest.matchAll(/@import "([^"]+)";/g)].map(([, file]) => readFileSync(new URL(file, new URL('src/styles/legacy/index.css', root)), 'utf8')).join('\n');
   const packageJson = JSON.parse(text('package.json'));
-  assert.equal([...assets.matchAll(/sha256: "[0-9a-f]{64}"/g)].length, 4);
-  assert.equal([...globals.matchAll(/@font-face/g)].length, 4);
-  assert.match(globals, /--font-body: "Archivo"/);
+  assert.equal([...assets.matchAll(/sha256: "[0-9a-f]{64}"/g)].length, 5);
+  assert.equal([...globals.matchAll(/@font-face/g)].length, 5);
+  assert.match(globals, /--font-body: "Manrope"/);
   assert.doesNotMatch(globals, /--font-editorial/, "Hierarchy comes from place, size and weight, not from a second typeface");
   assert.match(packageJson.scripts['build:spa'], /npm run fonts:assets/);
   assert.match(text('src/styles/workspace.css'), /font-synthesis: none/);

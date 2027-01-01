@@ -14,6 +14,7 @@ import {
   updatePatientLeadSourceAction,
 } from "@/spa/actions/patients";
 import { useAppLanguage, type Language } from "@/components/AppLanguage";
+import { Initials } from "@/components/Initials";
 import { formatVnd, type Clinic, type Patient } from "@/lib/data";
 import type { PatientWorkspace } from "@/lib/patient-types";
 import { PatientDirectoryTabs } from "@/workspaces/patients/PatientDirectoryTabs";
@@ -389,7 +390,7 @@ export function PatientsPanel({
             rowKey={(patient) => patient.id}
             rows={operationalPatients}
             columns={[
-              { key: "name", header: text.fullName, cell: (patient) => <button className="row-link" type="button" onClick={() => selectPatient(patient.id)}>{patient.name}</button> },
+              { key: "name", header: text.fullName, cell: (patient) => <><Initials name={patient.name} /><button className="row-link" type="button" onClick={() => selectPatient(patient.id)}>{patient.name}</button></> },
               { key: "code", header: language === "vi" ? "Mã hồ sơ" : "Record", cell: patientCodeFor },
               { key: "phone", header: text.phone, cell: (patient) => patient.phone },
               { key: "last", header: text.lastVisit, cell: (patient) => patient.lastVisit ? patientVisitLabel(patient.lastVisit, language) : text.unknown },

@@ -5,26 +5,26 @@
   --color-bg: #ffffff;
   --color-surface: #ffffff;
   --color-surface-subtle: #f6f8f7;
-  --color-surface-emphasis: #eef3f0;
-  --color-text: #17231e;
-  --color-text-muted: #5a6862;
-  --color-text-subtle: #5a6862;
+  --color-surface-emphasis: #eff3f1;
+  --color-text: #1c1f1e;
+  --color-text-muted: #5f6865;
+  --color-text-subtle: #5f6865;
   --color-text-inverse: #ffffff;
-  --color-border: #e2e7e4;
-  --color-border-strong: #b7c1bb;
+  --color-border: #e9edeb;
+  --color-border-strong: #cdd5d1;
 
   /* Brand and semantic state. Color communicates meaning, not decoration. */
-  --color-accent: #1f6150;
-  --color-accent-hover: #174c3f;
-  --color-accent-soft: #e6efeb;
-  --color-success: #23794f;
-  --color-success-soft: #e2f1e8;
-  --color-warning: #855600;
-  --color-warning-soft: #fbf0d0;
-  --color-danger: #b2321f;
-  --color-danger-soft: #fbe8e3;
-  --color-info: #1f62a3;
-  --color-info-soft: #e4eef8;
+  --color-accent: #0e6e62;
+  --color-accent-hover: #0a564c;
+  --color-accent-soft: #dff0ec;
+  --color-success: #17734f;
+  --color-success-soft: #e0f5ec;
+  --color-warning: #825100;
+  --color-warning-soft: #fff3d6;
+  --color-danger: #c0361f;
+  --color-danger-soft: #fbe7e2;
+  --color-info: #1b5f9e;
+  --color-info-soft: #e4f0fb;
 
   /* Spacing: 4px base rhythm */
   --space-0: 0;
@@ -38,17 +38,18 @@
   --space-10: 2.5rem;
   --space-12: 3rem;
 
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
+  --radius-xs: 7px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
   --radius-pill: 0;
 
   --shadow-sm: none;
-  --shadow-md: 0 8px 28px -12px rgb(23 35 30 / .32);
-  --shadow-lg: 0 24px 64px -24px rgb(23 35 30 / .45);
+  /* Only what floats over the work casts a shadow; it then needs no frame. */
+  --shadow-md: 0 0 0 1px rgb(28 31 30 / .05), 0 16px 44px -10px rgb(28 31 30 / .24);
+  --shadow-lg: 0 32px 90px -24px rgb(28 31 30 / .5);
 
-  --focus-ring-color: #1f62a3;
+  --focus-ring-color: #1b5f9e;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
 
@@ -61,7 +62,7 @@
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700;
+  --font-weight-bold: 800;
 
   --control-height-sm: 2rem;
   --control-height-md: 2.5rem;

@@ -4,24 +4,29 @@ import { fileURLToPath } from "node:url";
 
 const assets = [
   {
-    file: "archivo-400.ttf",
-    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTTNDNp8A.ttf",
-    sha256: "01170409e32e22123a354fbaa7dcb5ca5300790bb77c05d569ec8fdc394e78c9",
+    file: "manrope-400.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk79FO_F.ttf",
+    sha256: "ed335894f8d954263675f7e457bf657374d8b7be629be4dc43aef97c309ad3ae",
   },
   {
-    file: "archivo-500.ttf",
-    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTTBjNp8A.ttf",
-    sha256: "bf52802dc93c0d9933f92a8d0da0126124f8c37a838b3cc513190036df14587d",
+    file: "manrope-500.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk7PFO_F.ttf",
+    sha256: "437dc9f921739a6893128fa4dfc299424951148475815a9a213a46457878c42b",
   },
   {
-    file: "archivo-600.ttf",
-    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTT6jRp8A.ttf",
-    sha256: "f3a513d89abf3bf1d5aa906b15f21eefe7a7c98a6cf6463929a0a4032639d264",
+    file: "manrope-600.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk4jE-_F.ttf",
+    sha256: "68ed4be49ec7d32f07b42f9232dc01ca1df7a77be1d9b0731aac74db58235f34",
   },
   {
-    file: "archivo-700.ttf",
-    url: "https://fonts.gstatic.com/s/archivo/v25/k3k6o8UDI-1M0wlSV9XAw6lQkqWY8Q82sJaRE-NWIDdgffTT0zRp8A.ttf",
-    sha256: "bed60488c2f5c0b24e01d931760b6f3e9a82619dcd081ed9bff643d9f4fd9e3d",
+    file: "manrope-700.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk4aE-_F.ttf",
+    sha256: "ea1f264039fed13fd36e6d6f49fcae4fe7007def02cf2972b5c7f6d6f1349d06",
+  },
+  {
+    file: "manrope-800.ttf",
+    url: "https://fonts.gstatic.com/s/manrope/v23/xn7_YHE41ni1AdIRqAuZuw1Bx9mbZk59E-_F.ttf",
+    sha256: "a8291b05b2732801abdbbb6d06866c57431c3b990638462423e692151b5e0895",
   },
 ];
 
