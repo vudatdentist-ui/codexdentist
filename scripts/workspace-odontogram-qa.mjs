@@ -36,6 +36,7 @@ try {
         const chart = root.querySelector('[class*="_chartPanel_"]');
         const inspector = root.querySelector('aside');
         return { chart: chart.getBoundingClientRect().toJSON(), inspector: inspector.getBoundingClientRect().toJSON(),
+          planner: [...root.querySelectorAll('.odontogram-planner :is(input:not([type=hidden]), select, button)')].map(node => node.getBoundingClientRect().toJSON()),
           chartScrollWidth: chart.scrollWidth, chartClientWidth: chart.clientWidth,
           chartOverflow: getComputedStyle(chart).overflowX,
           viewport: innerWidth, documentWidth: document.documentElement.scrollWidth, cut: cutOff(root),
@@ -59,6 +60,9 @@ try {
       if (width >= 1000) assert.deepEqual(layout.bars, [0, 0], 'A wide page needs no scrollbar on the chart');
       assert.ok(layout.chart.right <= layout.inspector.left + 2 || layout.chart.bottom <= layout.inspector.top + 2,
         `The tooth chart must never overlap its inspector: ${JSON.stringify(layout)}`);
+      assert.ok(layout.planner.length, 'The services form must stand below the chart');
+      for (const box of layout.planner) assert.ok(box.right <= layout.inspector.left + 2 || box.bottom <= layout.inspector.top + 2 || box.top >= layout.inspector.bottom - 2,
+        `The services form must never run under the inspector: ${JSON.stringify(box)}`);
       assert.ok(layout.documentWidth <= width + 2, 'Only the chart may scroll horizontally, never the whole page');
       assert.equal(await chart.locator('button[aria-label^="Ch\u1ecdn r\u0103ng "]:is([data-fdi^="1"], [data-fdi^="2"], [data-fdi^="3"], [data-fdi^="4"])').count(), 32,
         'The CSS integration must retain every permanent FDI tooth');

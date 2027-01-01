@@ -62,6 +62,10 @@
   /* The symbols stop below the record header, which stays in view. */
   --odontogram-top: 120px;
 }
+/* The form below the mouth is as wide as the mouth, not as the page, so it wraps instead of running under the symbols. */
+.patient-odontogram-editor .odontogram-planner { display: flex; flex-wrap: wrap; }
+.patient-odontogram-editor .odontogram-planner label { flex: 1 1 180px; min-width: 0; }
+.patient-odontogram-editor .odontogram-planner label:has(select) { flex: 2 1 260px; }
 .app-shell .patient-odontogram-editor [data-odontogram] :is(button, select) { min-height: 38px; }
 .patient-odontogram-editor [class*="_toolbarStats_"] strong { font-weight: 700; }
 /* The five groups of symbols keep one line beside the mouth. */
