@@ -329,6 +329,7 @@ try {
           assert.ok(work.left >= box.x + box.width && work.top < 120, `${route} must start beside the pane: ${JSON.stringify(work)}`);
           await page.evaluate(() => scrollTo(0, 600));
           assert.equal((await header.boundingBox()).y, 0, 'The pane stays while the work scrolls');
+          assert.deepEqual(await page.locator('.workspace-context-controls .search-field').evaluateAll(fields => fields.filter(field => [...field.children].some(part => part.getBoundingClientRect().right > field.getBoundingClientRect().right + 1 || !part.getBoundingClientRect().width)).length), 0, 'The name in the search box stays inside it');
           await page.evaluate(() => scrollTo(0, 0));
         } else assert.ok(box.width <= width && box.height < 200, `The record header must stay compact at ${width}px: ${JSON.stringify(box)}`);
       }

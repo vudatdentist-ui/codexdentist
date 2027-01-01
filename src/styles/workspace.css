@@ -52,6 +52,9 @@
 .workspace-context-controls .topbar-controls { width: auto; flex: 0 1 520px; flex-wrap: nowrap; justify-content: flex-end; gap: 8px; min-width: 0; }
 .workspace-context-controls .patient-search-combobox { flex: 1 1 260px; min-width: 0; max-width: 380px; }
 .workspace-context-controls .search-field { min-width: 0; }
+/* In the narrow pane a long name ends in dots inside its box. */
+.app-shell .workspace-context-controls .search-field input { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.workspace-context-controls .search-field svg { flex: none; }
 /* One frame per search box: the outermost wrapper carries it. */
 :is(.app-shell, .workspace-dialog) :is(.search-field, .patient-search-combobox) { gap: 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: #fff; }
 :is(.app-shell, .workspace-dialog) :is(.search-field, .patient-search-combobox, .workspace-nav-search) input:is([type], :not([type])) { border: 0; background: transparent; outline-offset: -3px; }
